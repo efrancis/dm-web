@@ -9,7 +9,7 @@ export interface DisplayOptions {
   integerScale: boolean
   /**
    * Width:height ratio of a single source pixel. 1 = square pixels.
-   * 1.2 reproduces a 320x200 image stretched to a 4:3 CRT, as on a real ST.
+   * 1.2 reproduces a 320x200 image stretched to a 4:3 CRT, as on a real Amiga.
    */
   pixelAspect: number
 }

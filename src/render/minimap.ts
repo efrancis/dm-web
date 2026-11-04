@@ -3,15 +3,16 @@ import { type DungeonMap, Element, SquareMask, getDoor, getSquareAttributes, get
 import { type Party, relativeSquare } from '../dungeon/party.ts'
 import type { Group } from '../creatures/groups.ts'
 import type { Explosion, Projectile } from '../dungeon/projectiles.ts'
-import { ZONES } from '../ui/layout.ts'
-import { VIEWED_SQUARES } from './a36m/viewport.ts'
-import { drawInZone } from './zone.ts'
+import { VIEWED_SQUARES, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from './a36m/viewport.ts'
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 
 const CELL = 4
 /** Top-right corner of the dungeon view, inside a 1-pixel black margin. */
-const ORIGIN_X = ZONES.viewport.width - 42
+const ORIGIN_X = VIEWPORT_WIDTH - 42
+/** C007_ZONE_VIEWPORT's position on the screen. */
+const VIEWPORT_X = 0
+const VIEWPORT_Y = 33
 const ORIGIN_Y = 2
 
 /**
@@ -28,7 +29,13 @@ export function drawMinimap(
   explosions: readonly Explosion[],
   groups: readonly Group[],
 ): void {
-  drawInZone(ctx, ZONES.viewport, (c) => {
+  const c = ctx
+  c.save()
+  c.beginPath()
+  c.rect(VIEWPORT_X, VIEWPORT_Y, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+  c.clip()
+  c.translate(VIEWPORT_X, VIEWPORT_Y)
+  {
     c.fillStyle = '#000'
     c.fillRect(ORIGIN_X - 2, ORIGIN_Y - 2, map.width * CELL + 3, map.height * CELL + 3)
 
@@ -78,7 +85,8 @@ export function drawMinimap(
       [px, py + 1, 1, 1], // West
     ][party.direction]
     c.fillRect(nose[0], nose[1], nose[2], nose[3])
-  })
+  }
+  c.restore()
 }
 
 /** Walls grey, floor dark, doors brown (bright while they block the way). */

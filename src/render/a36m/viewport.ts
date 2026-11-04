@@ -40,14 +40,10 @@ import type { Explosion, Projectile } from '../../dungeon/projectiles.ts'
 import type { FloorItem } from '../../items/items.ts'
 import { CREATURE_ASPECTS, CREATURE_INFO } from '../../data/tables.ts'
 
-type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 
 /** G2073 / G2074. */
 export const VIEWPORT_WIDTH = 224
 export const VIEWPORT_HEIGHT = 136
-/** G2067 / G2068_i_ViewportScreenX/Y. */
-const VIEWPORT_SCREEN_X = 0
-const VIEWPORT_SCREEN_Y = 33
 
 /** C10_COLOR_FLESH: the transparent colour of everything drawn here except the centre walls and the floor. */
 const COLOR_FLESH = 10
@@ -514,7 +510,6 @@ export class ViewportA36M {
   /** G0296_puc_Bitmap_Viewport: one palette index per pixel. */
   readonly pixels = new Uint8Array(VIEWPORT_WIDTH * VIEWPORT_HEIGHT)
   private readonly data: A36MData
-  private readonly image = new ImageData(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
   private readonly colors = new WeakMap<DungeonMap, MapColors>()
   /** The current map's colours, for the creatures drawn by things.ts. */
   private mapColors: MapColors = mapColors([])
@@ -524,8 +519,11 @@ export class ViewportA36M {
     this.objectGrabBoxes = objectGrabBoxes
   }
 
-  /** F128_DUNGEONVIEW_Draw, then the viewport shown with the light level's palette. */
-  draw(ctx: Ctx2D, map: DungeonMap, party: Party, contents: ViewContentsA36M): void {
+  /**
+   * F128_DUNGEONVIEW_Draw into `pixels`. The screen shows them with
+   * palette(paletteIndex) (F0097_DUNGEONVIEW_DrawViewport).
+   */
+  draw(map: DungeonMap, party: Party, contents: ViewContentsA36M): void {
     const { direction, x, y } = party
     const flipped = ((x + y + direction) & 1) === 1
     this.frontOrnamentBox = null
@@ -551,7 +549,11 @@ export class ViewportA36M {
       const sq = relativeSquare(direction, square.forward, square.right, x, y)
       this.drawSquare(map, square, sq.x, sq.y, direction, flipped, contents)
     }
-    this.present(ctx, contents.paletteIndex)
+  }
+
+  /** G0021_aaui_Graphic562_Palette_DungeonView[paletteIndex] with the last drawn map's replacement colours (F093), as 24-bit RGB. */
+  palette(paletteIndex: number): Uint32Array {
+    return this.mapColors.view[paletteIndex]
   }
 
   /**
@@ -930,20 +932,6 @@ export class ViewportA36M {
         if (c !== transparent) dest.pixels[dy * dest.width + dx] = c
       }
     }
-  }
-
-  /** Show the viewport bitmap with the map's dungeon view palette (the screen palette switch below the status boxes). */
-  private present(ctx: Ctx2D, paletteIndex: number): void {
-    const palette = this.mapColors.view[paletteIndex]
-    const out = this.image.data
-    for (let i = 0; i < this.pixels.length; i++) {
-      const rgb = palette[this.pixels[i]]
-      out[i * 4] = rgb >> 16
-      out[i * 4 + 1] = (rgb >> 8) & 0xff
-      out[i * 4 + 2] = rgb & 0xff
-      out[i * 4 + 3] = 255
-    }
-    ctx.putImageData(this.image, VIEWPORT_SCREEN_X, VIEWPORT_SCREEN_Y)
   }
 }
 

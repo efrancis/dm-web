@@ -24,7 +24,6 @@ const defsPath = process.argv[3] ?? fileURLToPath(new URL('../../ReDMCSB_pp/A36M
 const outDir = process.argv[4] ?? fileURLToPath(new URL('../public/a36m/', import.meta.url))
 
 const dat = new GraphicsDat(new Uint8Array(readFileSync(datPath)))
-if (dat.format !== 1) throw new Error('Not a 3.x GRAPHICS.DAT')
 const LAYOUT = 696
 
 // Several names can share a number (DEFS.H reuses some for different views).
@@ -35,7 +34,7 @@ for (const m of readFileSync(defsPath, 'latin1').matchAll(/^#define [CM]\d+_ZONE
 }
 const sizes = Array.from({ length: dat.count }, (_, i) => {
   const s = dat.size(i)
-  return s ? [s.width, s.height] : [0, 0]
+  return [s.width, s.height]
 })
 
 mkdirSync(outDir, { recursive: true })

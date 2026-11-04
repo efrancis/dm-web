@@ -6,7 +6,6 @@ import { CREATURE_NAMES, CreatureType } from './creatures/creatureInfo.ts'
 import { BEHAVIOR_NAMES, Creatures } from './creatures/groups.ts'
 import { Command, executeCommand, isStepDisabled } from './dungeon/commands.ts'
 import { doorStatus } from './dungeon/doors.ts'
-import { loadGraphics } from './data/graphics.ts'
 import { loadDungeon } from './dungeon/DungeonLoader.ts'
 import { Element, MOCK_DUNGEON, MOCK_FLOOR_ITEMS, MOCK_PARTY_START, SquareMask, getLocationAfterLevelChange, getSensors, getSquareAttributes, getSquareType, registerDoorEvents, stepDoors } from './dungeon/mockMap.ts'
 import { Mover } from './dungeon/move.ts'
@@ -18,32 +17,28 @@ import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
 import { getSpellFromSymbols } from './magic/spells.ts'
 import { itemName } from './items/items.ts'
 import { clickOnSlot } from './items/leaderHand.ts'
-import { drawText } from './render/text.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { MOCK_TORCH_LIGHT_POWERS, createMockParty } from './party/mockParty.ts'
-import { drawZoneOutlines } from './render/debug.ts'
 import { LayoutOverlay } from './render/layoutOverlay.ts'
 import { A36MData } from './data/a36m.ts'
-import { ViewportA36M } from './render/a36m/viewport.ts'
+import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH, ViewportA36M } from './render/a36m/viewport.ts'
 import { Display } from './render/Display.ts'
+import { amigaRgb } from './render/surface.ts'
+import { INTERFACE_PALETTE } from './data/tables.ts'
 import { drawMinimap } from './render/minimap.ts'
 import { ActionArea } from './ui/actionArea.ts'
 import { PointerInput } from './ui/input.ts'
 import { InventoryView } from './ui/inventory.ts'
-import { validateLayout, zoneAt } from './ui/layout.ts'
 import { MessageArea } from './ui/messageArea.ts'
 import { MovementArrows } from './ui/movementArrows.ts'
 import { SoftwarePointer } from './ui/pointer.ts'
-import { FONT_RUNE_GLYPHS, VECTOR_RUNE_GLYPHS } from './ui/runeGlyphs.ts'
 import { SpellArea } from './ui/spellArea.ts'
 import { StatusPanel } from './ui/statusPanel.ts'
 import { ViewportClicks } from './ui/viewportClicks.ts'
-
-validateLayout()
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
@@ -54,15 +49,24 @@ const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
  * creatures and objects); the champions come from the file's mirrors either way.
  */
 const LOADED_MAP_COUNT = 2
-// The dungeon and the dungeon view's graphics are Amiga 3.6 (public/a36m/, tools/export-a36m.ts); the
-// interface still draws with the ST bitmaps tools/dump-sprites.ts writes to public/assets/.
-const [loaded, , a36m] = await Promise.all([
-  loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`, LOADED_MAP_COUNT),
-  loadGraphics(`${import.meta.env.BASE_URL}assets/`),
-  A36MData.load(`${import.meta.env.BASE_URL}a36m/`),
-])
+// The dungeon and the graphics are Amiga 3.6 (public/a36m/, tools/export-a36m.ts).
+const [loaded, a36m] = await Promise.all([loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`, LOADED_MAP_COUNT), A36MData.load(`${import.meta.env.BASE_URL}a36m/`)])
 if (!a36m) throw new Error("Can't load public/a36m/Graphics.DAT (run npm run export-a36m)")
 const viewport = new ViewportA36M(a36m)
+/** G0348_Bitmap_Screen and G0296_puc_Bitmap_Viewport (shared with the dungeon view renderer). */
+const screen = a36m.surface(SCREEN_WIDTH, SCREEN_HEIGHT)
+const viewportBitmap = a36m.surface(VIEWPORT_WIDTH, VIEWPORT_HEIGHT, viewport.pixels)
+/** C007_ZONE_VIEWPORT, C017_ZONE_LEADER_HAND_OBJECT_NAME. */
+const ZONE_VIEWPORT = 7
+const ZONE_LEADER_HAND_OBJECT_NAME = 17
+const viewportZone = screen.zone(ZONE_VIEWPORT)!
+/** The screen's two palettes: G3088 for the top and bottom, the dungeon view's (or G3088) for the rows in between. */
+const interfacePalette = amigaRgb(INTERFACE_PALETTE)
+const MIDDLE_ROWS = { first: viewportZone.y, last: viewportZone.y + viewportZone.height }
+/** C014_OBJECT_NAME_MAXIMUM_LENGTH: F0768 pads the name with spaces. */
+const OBJECT_NAME_LENGTH = 14
+const COLOR_BLACK = 0
+const COLOR_CYAN = 4
 for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const useMockDungeon = new URLSearchParams(location.search).has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
@@ -101,7 +105,7 @@ const engine = new TickEngine({
   },
 })
 const projectiles = new Projectiles(dungeon, engine, party)
-const messages = new MessageArea(engine)
+const messages = new MessageArea(engine, screen, a36m)
 registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
 registerChampionActionEvents(engine, party)
@@ -134,16 +138,17 @@ if (useMockDungeon) {
 }
 
 const input = new PointerInput(display)
-const pointer = new SoftwarePointer()
+const pointer = new SoftwarePointer(a36m)
 // Registration order = DM's input priority: primary (status boxes) first,
 // then the secondary lists (movement arrows, or the inventory when open).
 // A hand in a status box: takes its object, puts the held one there, or swaps them (F302).
-const statusPanel = new StatusPanel(input, party, (championIndex, slot) => clickOnSlot(party, championIndex, slot))
-const spellArea = new SpellArea(input, { party, engine, projectiles, messages, experience })
-const actionArea = new ActionArea(input, engine, dungeon, party, creatures, projectiles, experience)
+const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, slot) => clickOnSlot(party, championIndex, slot))
+const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience })
+const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
+statusPanel.actingChampion = () => actionArea.actingChampion
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION
-const movementArrows = new MovementArrows(input, runCommand, movementEnabled)
-const inventory = new InventoryView(input, party)
+const movementArrows = new MovementArrows(input, screen, a36m, runCommand, movementEnabled)
+const inventory = new InventoryView(input, screen, viewportBitmap, a36m, party)
 new ViewportClicks(
   input,
   dungeon,
@@ -235,7 +240,7 @@ window.addEventListener('keydown', (e) => {
 })
 
 // Debug keys: F1 = debug overlay (minimap, zone outlines, HUD), F6 = integer scaling, F7 = square / 4:3 CRT pixels,
-// F8 = vector / font rune glyphs, F9 = dark / always-lit level,
+// F9 = dark / always-lit level,
 // F10 = Amiga 3.6 layout overlay (off / UI boxes / walls / viewport points).
 window.addEventListener('keydown', (e) => {
   switch (e.code) {
@@ -249,9 +254,6 @@ window.addEventListener('keydown', (e) => {
     case 'F7':
       display.options.pixelAspect = display.options.pixelAspect === 1 ? 1.2 : 1
       display.resize()
-      break
-    case 'F8':
-      spellArea.glyphs = spellArea.glyphs === VECTOR_RUNE_GLYPHS ? FONT_RUNE_GLYPHS : VECTOR_RUNE_GLYPHS
       break
     case 'F9':
       partyMap().difficulty = partyMap().difficulty ? 0 : 1
@@ -272,13 +274,13 @@ startLoop((dtMs) => {
   const now = performance.now()
   if (!isPartyDead(party)) engine.frame(dtMs)
   const ctx = display.ctx
-  ctx.fillStyle = '#000'
-  ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+  const map = partyMap()
+  const onMap = <T extends { mapIndex: number }>(things: readonly T[]) => things.filter((t) => t.mapIndex === map.index)
+  screen.pixels.fill(0)
 
-  if (inventory.isOpen) inventory.draw(ctx)
+  // The viewport bitmap holds the inventory or the dungeon view (F0097 picks the middle rows' palette accordingly).
+  if (inventory.isOpen) inventory.draw()
   else {
-    const map = partyMap()
-    const onMap = <T extends { mapIndex: number }>(things: readonly T[]) => things.filter((t) => t.mapIndex === map.index)
     // F112: an open pit in the square of the level above.
     const ceilingPitAt = (x: number, y: number) => {
       const above = getLocationAfterLevelChange(dungeon, map.index, -1, x, y)
@@ -286,7 +288,7 @@ startLoop((dtMs) => {
       const aboveMap = dungeon.maps[above.mapIndex]
       return getSquareType(aboveMap, above.x, above.y) === Element.Pit && (getSquareAttributes(aboveMap, above.x, above.y) & SquareMask.PitOpen) !== 0
     }
-    viewport.draw(ctx, map, party, {
+    viewport.draw(map, party, {
       paletteIndex: paletteIndex(),
       gameTime: engine.gameTime,
       ceilingPitAt,
@@ -296,19 +298,22 @@ startLoop((dtMs) => {
       projectiles: onMap(projectiles.projectiles),
       explosions: onMap(projectiles.explosions),
     })
-    if (showDebug) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   }
-  statusPanel.draw(ctx)
-  spellArea.draw(ctx, now)
-  actionArea.draw(ctx, now)
-  movementArrows.draw(ctx, now)
-  messages.draw(ctx)
-  // F034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).
+  screen.blit(viewportBitmap, viewportZone)
+  statusPanel.draw()
+  spellArea.draw(now)
+  actionArea.draw(now)
+  movementArrows.draw(now)
+  messages.draw()
+  // F0034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).
   if (party.leaderHandObject && !inventory.examiningHeldObject) {
-    drawText(ctx, 233, 37, 4, 0, itemName(party.leaderHandObject).padEnd(14))
+    screen.printZone(ZONE_LEADER_HAND_OBJECT_NAME, COLOR_CYAN, COLOR_BLACK, itemName(party.leaderHandObject).padEnd(OBJECT_NAME_LENGTH))
   }
 
-  if (showDebug) drawZoneOutlines(ctx)
+  screen.present(ctx, interfacePalette, 0, MIDDLE_ROWS.first)
+  screen.present(ctx, inventory.isOpen ? interfacePalette : viewport.palette(paletteIndex()), MIDDLE_ROWS.first, MIDDLE_ROWS.last)
+  screen.present(ctx, interfacePalette, MIDDLE_ROWS.last)
+  if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)
   pointer.draw(ctx, input.position, party)
 
@@ -320,7 +325,6 @@ function updateHud(): void {
   hud.hidden = !showDebug
   if (!showDebug) return
   const pos = input.position
-  const zone = pos && zoneAt(pos.x, pos.y)
   const { integerScale, pixelAspect } = display.options
   const caster = party.champions[party.magicCasterIndex]
   const spell = caster && getSpellFromSymbols(caster.symbols)
@@ -332,7 +336,6 @@ function updateHud(): void {
     `scale   ${integerScale ? 'integer' : 'fit'}  [F6]`,
     `aspect  ${pixelAspect === 1 ? 'square px' : '4:3 CRT'}  [F7]`,
     `mouse   ${pos ? `${pos.x},${pos.y}` : '-'}`,
-    `zone    ${zone ? zone.id : '-'}`,
     `a36m    ${layoutOverlay ? `${layoutOverlay.mode}  [F10]` : 'not exported (npm run export-a36m)'}`,
     ...(layoutOverlay && pos ? layoutOverlay.zonesAt(pos.x, pos.y).slice(0, 4).map((z) => `  zone ${z}`) : []),
     `dungeon ${useMockDungeon ? 'mock test levels (?mock)' : `DUNGEON.DAT, ${dungeon.maps.length} of ${loaded.dat.maps.length} maps, ${loaded.mirrors.length} mirrors`}`,
@@ -341,7 +344,6 @@ function updateHud(): void {
     `invent  ${party.champions[party.inventoryIndex]?.name ?? 'closed'}   hand ${party.leaderHandObject ? itemName(party.leaderHandObject) : '-'}`,
     `caster  ${caster ? `${caster.name} ${caster.currentMana}/${caster.maximumMana} mana, next: ${SYMBOL_STEP_NAMES[caster.symbolStep]}` : '-'}`,
     `runes   ${caster?.symbols.length ? `${runeSequenceName(caster.symbols)} = ${spell ? spell.name : 'meaningless'}` : '-'}`,
-    `glyphs  ${spellArea.glyphs.name}  [F8]`,
     `clock   tick ${engine.gameTime} (${TICK_MS.toFixed(0)} ms idle)  ${engine.timeline.eventCount} events  queue ${engine.queuedCommandCount}  step cooldown ${party.disabledMovementTicks}  projectile lock ${party.projectileDisabledMovementTicks}`,
     ...party.champions.map(
       (c) =>

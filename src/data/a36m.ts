@@ -1,25 +1,50 @@
 /**
- * The Amiga DM 3.6 (A36M) data the 3.6 renderer works from, loaded from
+ * The Amiga DM 3.6 (A36M) graphics the game draws with, loaded from
  * public/a36m/ (tools/export-a36m.ts): Graphics.DAT itself, decoded in the
- * browser with GraphicsDat, and its layout graphic #696.
+ * browser with GraphicsDat, its layout graphic #696 and its font.
  */
 
-import { GraphicsDat, type IndexedBitmap, flipHorizontal } from './graphicsDat.ts'
+import { Surface } from '../render/surface.ts'
+import { GraphicsDat, type IndexedBitmap, crop, flipHorizontal } from './graphicsDat.ts'
 import { ZoneLayout } from './zoneLayout.ts'
 
 /** C696_GRAPHIC_LAYOUT. */
 const LAYOUT_GRAPHIC = 696
+/** M653_GRAPHIC_FONT: 1 bit per pixel, 6 rows of 128 bytes. */
+const FONT_GRAPHIC = 695
+/** C042_GRAPHIC_OBJECT_ICONS_000_TO_031: 7 graphics of 32 icons, 16 per row (G0026). */
+const FIRST_OBJECT_ICONS_GRAPHIC = 42
+const OBJECT_ICON_SIZE = 16
 
 export class A36MData {
   readonly dat: GraphicsDat
   readonly layout: ZoneLayout
+  /** G0357_puc_InterfaceAndScrollsFont. */
+  readonly font: Uint8Array
+  private readonly icons = new Map<number, IndexedBitmap>()
   private readonly bitmaps = new Map<number, IndexedBitmap>()
   private readonly flipped = new Map<number, IndexedBitmap>()
 
   constructor(bytes: Uint8Array) {
     this.dat = new GraphicsDat(bytes)
-    if (this.dat.format !== 1) throw new Error('Not an Amiga 3.x GRAPHICS.DAT')
     this.layout = new ZoneLayout(this.dat.raw(LAYOUT_GRAPHIC))
+    this.font = this.dat.raw(FONT_GRAPHIC)
+  }
+
+  /** A surface to draw on with this layout and font (the screen, the viewport). */
+  surface(width: number, height: number, pixels?: Uint8Array): Surface {
+    return new Surface(this.layout, this.font, width, height, pixels)
+  }
+
+  /** F0036_OBJECT_ExtractIconFromBitmap: the 16 x 16 icon `icon`. */
+  objectIcon(icon: number): IndexedBitmap {
+    let bitmap = this.icons.get(icon)
+    if (!bitmap) {
+      const local = icon & 31
+      bitmap = crop(this.bitmap(FIRST_OBJECT_ICONS_GRAPHIC + (icon >> 5)), (local & 15) * OBJECT_ICON_SIZE, (local >> 4) * OBJECT_ICON_SIZE, OBJECT_ICON_SIZE, OBJECT_ICON_SIZE)
+      this.icons.set(icon, bitmap)
+    }
+    return bitmap
   }
 
   /** Load public/a36m/Graphics.DAT, or null if it hasn't been exported. */

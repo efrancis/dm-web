@@ -1,93 +1,60 @@
-import { type Box, boxContains } from '../core/geometry.ts'
-import { Graphic, graphic } from '../data/graphics.ts'
+import type { A36MData } from '../data/a36m.ts'
 import { NO_CHAMPION } from '../dungeon/party.ts'
-import { SYMBOL_STEP_COUNT, SYMBOLS_PER_STEP, runeOf } from '../magic/runes.ts'
+import { FIRST_SYMBOL_CHARACTER, SYMBOL_STEP_COUNT, SYMBOLS_PER_STEP } from '../magic/runes.ts'
 import { type MagicContext, SpellCastResult, addChampionSymbol, castMagicCasterSpell, deleteChampionSymbol } from '../magic/spells.ts'
-import { bitmapToCanvas, fillBox, highlightScreenBox } from '../render/bitmap.ts'
-import { drawText } from '../render/text.ts'
-import { SPELL_AREA_MOUSE_INPUT } from './stTables.ts'
+import { type Surface, areaToBox } from '../render/surface.ts'
 import { MouseButton, type PointerInput, type ScreenPoint } from './input.ts'
-import { type RuneGlyphRenderer, VECTOR_RUNE_GLYPHS } from './runeGlyphs.ts'
 
-type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+/** Zones (SPELDRAW.C, MENUDRAW.C, CLIKMENU.C). */
+const Zone = {
+  /** C013: the whole spell area. */
+  SpellArea: 13,
+  /** C221: the strip of champion tabs. */
+  SetMagicCaster: 221,
+  /** C224: 5 zones per caster: the 4 champions' tabs, then where the caster's name goes. */
+  MagicCasterTab: 224,
+  /** C245-C250: the 6 available runes' buttons. */
+  Symbol1: 245,
+  /** C252, C254. */
+  CastSpell: 252,
+  RecantSymbol: 254,
+  /** C255-C260: where available rune k is printed; C261-C264: keyed rune i. */
+  AvailableSymbol0: 255,
+  ChampionSymbol0: 261,
+} as const
 
-/** G000_s_Graphic562_Box_SpellArea: the spell area, just below the champion status boxes. */
-export const SPELL_AREA_BOX: Box = { x1: 224, x2: 319, y1: 42, y2: 74 }
-/** G504_s_Graphic560_Box_SpellAreaControls: the champion tabs strip. */
-const CONTROLS_BOX: Box = { x1: 233, x2: 319, y1: 42, y2: 49 }
-/** F370: clicks at or above this row are on the tabs. */
-const TABS_LAST_Y = 48
-
-/** DEFS.H C101..C108_COMMAND_CLICK_IN_SPELL_AREA_*. */
-const Command = { Symbol1: 101, RecantSymbol: 107, CastSpell: 108 } as const
-/** F369 highlights the cast button with this box rather than its mouse box. */
-const CAST_HIGHLIGHT_BOX: Box = { x1: 234, x2: 303, y1: 63, y2: 73 }
-
-/** Spell area lines 2 (available runes) and 3 (keyed runes) start at these rows (F394). */
-const LINE_Y = [50, 62] as const
-const LINE_HEIGHT = 12
-
+/** C009_GRAPHIC_MENU_SPELL_AREA_LINES (3.x): the area's lines and buttons. */
+const GRAPHIC_SPELL_AREA_LINES = 9
+/** F0362 / F0698: highlighting inverts bit plane 2 (black <-> cyan). */
+const HIGHLIGHT_XOR_MASK = 4
 /**
- * Glyph centres. F397 prints available rune k at x = 239 + 14k, F398 keyed
- * rune i at x = 241 + 9i, 5-pixel font glyphs with their top row at y 54
- * and 66: these are the centres of those glyphs.
+ * F0370 highlights a rune button for 2 vertical blanks (F0022_MAIN_Delay);
+ * the cast button stays highlighted until the tick ends (F0363).
  */
-const availableRuneCenter = (k: number) => ({ x: 241 + 14 * k, y: 56 })
-const keyedRuneCenter = (i: number) => ({ x: 243 + 9 * i, y: 68 })
-/** Vector glyph sizes: the rune buttons are 13x11, keyed runes sit 9 pixels apart. */
-const AVAILABLE_RUNE_SIZE = 9
-const KEYED_RUNE_SIZE = 7
-
-/**
- * F362/F363: a clicked box is highlighted for one vertical blank (Vsync)
- * before the click is processed: one 50 Hz frame.
- */
-const CLICK_HIGHLIGHT_MS = 20
-
+const SYMBOL_HIGHLIGHT_MS = 40
+const CAST_HIGHLIGHT_MS = 1000 / 6
 const COLOR_BLACK = 0
 const COLOR_CYAN = 4
 
 /**
- * F370 tab hit ranges, by current caster: [champion, x1, x2]. Literal port,
- * including the wider leftmost range when champion 4 is the caster.
- */
-const TAB_CLICK_RANGES: readonly (readonly (readonly [number, number, number])[])[] = [
-  [[1, 280, 291], [2, 294, 305], [3, 308, 319]],
-  [[0, 233, 244], [2, 294, 305], [3, 308, 319]],
-  [[0, 233, 244], [1, 247, 258], [3, 308, 319]],
-  [[1, 247, 258], [2, 261, 272], [0, 224, 244]],
-]
-
-/**
- * F393 tabs: the caster's is 45 pixels wide with their name; the others are
- * 12-pixel tabs on either side of it.
- */
-function tabBox(caster: number, champion: number): Box {
-  if (champion === caster) return { x1: 233 + 14 * caster, x2: 277 + 14 * caster, y1: 42, y2: 49 }
-  const x1 = champion < caster ? 233 + 14 * champion : 280 + 14 * (champion - 1)
-  return { x1, x2: x1 + 11, y1: 42, y2: 48 }
-}
-
-/**
- * The spell area (MENUS.C F392-F400, COMMAND.C F369-F370). Tabs along the
- * top pick the magic caster; below are the six runes of the caster's
- * current symbol step, then the runes keyed so far with the cast button
- * around them and the recant arrow on the right.
+ * The spell area (F0393, F0394, F0397, F0398, F0370). Tabs along the top
+ * pick the magic caster; below are the six runes of the caster's current
+ * symbol step, then the runes keyed so far in the cast button, and the
+ * recant arrow on the right. Runes are characters of the font.
  */
 export class SpellArea {
-  /** Rune art; swap for another RuneGlyphRenderer (e.g. bitmap tiles). */
-  glyphs: RuneGlyphRenderer = VECTOR_RUNE_GLYPHS
-
   private readonly ctx: MagicContext
-  private readonly background = bitmapToCanvas(graphic(Graphic.MenuSpellAreaBackground))
-  private readonly lines = bitmapToCanvas(graphic(Graphic.MenuSpellAreaLines))
-  private highlight: { box: Box; until: number } | null = null
+  private readonly screen: Surface
+  private readonly data: A36MData
+  private highlight: { zone: number; until: number } | null = null
 
-  constructor(input: PointerInput, ctx: MagicContext) {
+  constructor(input: PointerInput, screen: Surface, data: A36MData, ctx: MagicContext) {
     this.ctx = ctx
+    this.screen = screen
+    this.data = data
     // C100_COMMAND_CLICK_IN_SPELL_AREA, from the primary interface inputs.
     input.addRegion({
-      box: SPELL_AREA_BOX,
+      box: areaToBox(screen.zone(Zone.SpellArea)!),
       buttons: MouseButton.Left,
       enabled: () => ctx.party.magicCasterIndex !== NO_CHAMPION,
       onPress: (p) => this.click(p),
@@ -95,7 +62,7 @@ export class SpellArea {
   }
 
   /**
-   * Port of F394_MENUS_SetMagicCasterAndDrawSpellArea's state change: the
+   * Port of F0394_MENUS_SetMagicCasterAndDrawSpellArea's state change: the
    * caster can't be a dead champion, and each champion keeps their own runes.
    */
   setMagicCaster(index: number): void {
@@ -105,77 +72,71 @@ export class SpellArea {
     party.magicCasterIndex = index
   }
 
-  draw(ctx: Ctx2D, now: number): void {
-    const { party } = this.ctx
-    const caster = party.champions[party.magicCasterIndex]
-    if (!caster) return
-    const { x1, y1 } = SPELL_AREA_BOX
-
-    ctx.drawImage(this.background, x1, y1)
-    this.drawControls(ctx)
-    // Lines 2 and 3 of graphic #11, minus their first and last pixel rows.
-    LINE_Y.forEach((y, i) => ctx.drawImage(this.lines, 0, (i + 1) * LINE_HEIGHT + 1, 96, LINE_HEIGHT - 1, x1, y + 1, 96, LINE_HEIGHT - 1))
-
+  /** F0394's drawing: the lines, the tabs (F0393), the available runes (F0397) and the keyed ones (F0398). */
+  draw(now: number): void {
+    const { screen, ctx } = this
+    const caster = ctx.party.champions[ctx.party.magicCasterIndex]
+    if (!caster) {
+      screen.fillZone(Zone.SpellArea, COLOR_BLACK)
+      return
+    }
+    screen.blitZone(this.data.bitmap(GRAPHIC_SPELL_AREA_LINES), Zone.SpellArea)
+    this.drawControls()
     for (let k = 0; k < SYMBOLS_PER_STEP; k++) {
-      const { x, y } = availableRuneCenter(k)
-      this.glyphs.draw(ctx, runeOf(caster.symbolStep, k), x, y, AVAILABLE_RUNE_SIZE, COLOR_CYAN)
+      screen.printZone(Zone.AvailableSymbol0 + k, COLOR_CYAN, COLOR_BLACK, String.fromCharCode(FIRST_SYMBOL_CHARACTER + SYMBOLS_PER_STEP * caster.symbolStep + k))
     }
-    caster.symbols.slice(0, SYMBOL_STEP_COUNT).forEach((rune, i) => {
-      const { x, y } = keyedRuneCenter(i)
-      this.glyphs.draw(ctx, rune, x, y, KEYED_RUNE_SIZE, COLOR_CYAN)
-    })
-
+    for (let i = 0; i < SYMBOL_STEP_COUNT; i++) {
+      const rune = caster.symbols[i]
+      screen.printZone(Zone.ChampionSymbol0 + i, COLOR_CYAN, COLOR_BLACK, rune === undefined ? ' ' : String.fromCharCode(FIRST_SYMBOL_CHARACTER + rune))
+    }
     if (this.highlight && now >= this.highlight.until) this.highlight = null
-    if (this.highlight) {
-      const { box } = this.highlight
-      highlightScreenBox(ctx, box.x1, box.x2, box.y1, box.y2)
-    }
+    if (this.highlight) screen.xor(screen.zone(this.highlight.zone), HIGHLIGHT_XOR_MASK)
   }
 
-  /**
-   * F393_MENUS_DrawSpellAreaControls: highlight boxes (black to cyan) for
-   * the caster's tab, with their name, and for every other living champion.
-   */
-  private drawControls(ctx: Ctx2D): void {
+  /** F0393_MENUS_DrawSpellAreaControls: a cyan tab for each living champion, the caster's wide with their name. */
+  private drawControls(): void {
+    const { screen } = this
     const { party } = this.ctx
-    const caster = party.magicCasterIndex
-    fillBox(ctx, CONTROLS_BOX.x1, CONTROLS_BOX.x2, CONTROLS_BOX.y1, CONTROLS_BOX.y2, COLOR_BLACK)
+    screen.fillZone(Zone.SetMagicCaster, COLOR_BLACK)
+    const first = Zone.MagicCasterTab + party.magicCasterIndex * 5
     party.champions.forEach((champion, i) => {
-      if (i !== caster && !champion.currentHealth) return
-      const box = tabBox(caster, i)
-      fillBox(ctx, box.x1, box.x2, box.y1, box.y2, COLOR_CYAN)
-      if (i === caster) drawText(ctx, box.x1 + 2, 48, COLOR_BLACK, COLOR_CYAN, champion.name)
+      if (champion.currentHealth) screen.xor(screen.zone(first + i), HIGHLIGHT_XOR_MASK)
     })
+    screen.printZone(first + 4, COLOR_BLACK, COLOR_CYAN, party.champions[party.magicCasterIndex].name)
   }
 
-  /** Port of F370_COMMAND_ProcessType100_ClickInSpellArea. */
+  /** Port of F0370_COMMAND_ProcessType100_ClickInSpellArea (G0454_as_Graphic561_MouseInput_SpellArea). */
   private click(p: ScreenPoint): void {
-    const { party } = this.ctx
-    if (p.y <= TABS_LAST_Y) {
-      const tab = TAB_CLICK_RANGES[party.magicCasterIndex].find(([, x1, x2]) => p.x >= x1 && p.x <= x2)
-      if (tab && tab[0] < party.champions.length) this.setMagicCaster(tab[0])
+    const { screen, ctx } = this
+    const { party } = ctx
+    const caster = party.champions[party.magicCasterIndex]
+    const inZone = (zone: number) => screen.layout.contains(zone, p.x, p.y)
+    if (inZone(Zone.SetMagicCaster)) {
+      const first = Zone.MagicCasterTab + party.magicCasterIndex * 5
+      const index = party.champions.findIndex((_, i) => inZone(first + i))
+      if (index !== -1) this.setMagicCaster(index)
       return
     }
-    const input = SPELL_AREA_MOUSE_INPUT.find((m) => boxContains(m.box, p.x, p.y))
-    if (input) this.clickSymbolsArea(input.command, input.box)
-  }
-
-  /** Port of F369_COMMAND_ProcessTypes101To108_ClickInSpellSymbolsArea. */
-  private clickSymbolsArea(command: number, box: Box): void {
-    const caster = this.ctx.party.champions[this.ctx.party.magicCasterIndex]
-    if (command === Command.CastSpell) {
+    if (inZone(Zone.CastSpell)) {
       if (!caster.symbols.length) return
-      this.flash(CAST_HIGHLIGHT_BOX)
-      // F369: a successful spell ends the current tick (G321_B_StopWaitingForPlayerInput).
-      if (castMagicCasterSpell(this.ctx) === SpellCastResult.Success) this.ctx.engine.stopWaitingForInput()
+      this.flash(Zone.CastSpell, CAST_HIGHLIGHT_MS)
+      // F0408: a successful spell ends the current tick (G0321_B_StopWaitingForPlayerInput).
+      if (castMagicCasterSpell(ctx) === SpellCastResult.Success) ctx.engine.stopWaitingForInput()
       return
     }
-    this.flash(box)
-    if (command === Command.RecantSymbol) deleteChampionSymbol(caster)
-    else addChampionSymbol(caster, command - Command.Symbol1)
+    for (let k = 0; k < SYMBOLS_PER_STEP; k++) {
+      if (!inZone(Zone.Symbol1 + k)) continue
+      this.flash(Zone.Symbol1 + k, SYMBOL_HIGHLIGHT_MS)
+      addChampionSymbol(caster, k)
+      return
+    }
+    if (inZone(Zone.RecantSymbol)) {
+      this.flash(Zone.RecantSymbol, SYMBOL_HIGHLIGHT_MS)
+      deleteChampionSymbol(caster)
+    }
   }
 
-  private flash(box: Box): void {
-    this.highlight = { box, until: performance.now() + CLICK_HIGHLIGHT_MS }
+  private flash(zone: number, ms: number): void {
+    this.highlight = { zone, until: performance.now() + ms }
   }
 }

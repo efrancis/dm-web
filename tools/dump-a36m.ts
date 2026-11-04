@@ -28,7 +28,6 @@ const outDir = process.argv[3] ?? join(dataDir, 'dump')
 mkdirSync(join(outDir, 'graphics'), { recursive: true })
 
 const dat = new GraphicsDat(new Uint8Array(readFileSync(join(dataDir, 'Graphics.DAT'))))
-if (dat.format !== 1) throw new Error('Not a 3.x GRAPHICS.DAT')
 
 /** G021_aaui_Graphic562_Palette_DungeonView[0] from A36M DATA.C, Amiga $0RGB with 4-bit channels. */
 const INTERFACE_PALETTE = [0x000, 0x666, 0x888, 0x620, 0x0cc, 0x840, 0x080, 0x0c0, 0xf00, 0xfa0, 0xc86, 0xff0, 0x444, 0xaaa, 0x00f, 0xfff]
