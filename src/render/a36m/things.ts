@@ -1,5 +1,5 @@
 /**
- * Port of A36M F115_DUNGEONVIEW_DrawObjectsCreaturesProjectilesExplosions:
+ * Port of A36M F0115_DUNGEONVIEW_DrawObjectsCreaturesProjectilesExplosions_CPSEF:
  * the things on one view square, drawn through the layout zones. For each
  * view cell in the order the caller gives: the objects on that cell, then
  * at most one creature (or a pair of half-square creatures), then the
@@ -18,26 +18,26 @@ import { CREATURE_ASPECTS, OBJECT_ASPECTS } from '../../data/tables.ts'
 import { ZONE_SHIFT } from '../../data/zoneLayout.ts'
 import type { Box } from '../../core/geometry.ts'
 
-/** What F115 needs from the viewport renderer. */
+/** What F0115 needs from the viewport renderer. */
 export interface ThingPainter {
   readonly bitmap: (graphic: number) => Bitmap
-  /** F675: shrunk to scale / 32 with palette changes (null: none), mirrored by `flip` (bit 0 left-right, bit 1 upside down). */
+  /** F0675: shrunk to scale / 32 with palette changes (null: none), mirrored by `flip` (bit 0 left-right, bit 1 upside down). */
   readonly scaled: (graphic: number, flip: number, scale: number, palette: readonly number[] | null) => Bitmap
-  /** F791: place in zone (with ZONE_SHIFT, `shiftX` / `shiftY` move the anchor) and blit. */
+  /** F0791: place in zone (with ZONE_SHIFT, `shiftX` / `shiftY` move the anchor) and blit. */
   readonly blit: (bitmap: Bitmap, zone: number, transparent: number, shiftX: number, shiftY: number) => Box | null
-  /** G0222 / G0221 with the map's replacement colours (F093), for creatures at depth 2 / 3. */
+  /** G0222 / G0221 with the map's replacement colours (F0093), for creatures at depth 2 / 3. */
   readonly creaturePalette: (depth: number) => readonly number[]
-  /** F113 with the Fluxcage field, in zone C702 + the square's field aspect index. */
+  /** F0113 with the Fluxcage field, in zone C702 + the square's field aspect index. */
   readonly drawFluxcage: (viewSquare: number) => void
-  /** F133: explosion pattern graphic `graphic` (optionally recoloured) over zone C004, for an explosion on the party's square. */
+  /** F0133: explosion pattern graphic `graphic` (optionally recoloured) over zone C004, for an explosion on the party's square. */
   readonly drawExplosionPattern: (graphic: number, palette: readonly number[] | null) => void
 }
 
-/** The things of one square, as F115 walks its thing list. */
+/** The things of one square, as F0115 walks its thing list. */
 export interface SquareThings {
   readonly items: readonly FloorItem[]
   readonly group: Group | undefined
-  /** F176_GROUP_GetCreatureOrdinalInCell. */
+  /** F0176_GROUP_GetCreatureOrdinalInCell. */
   readonly creatureOrdinalInCell: (group: Group, cell: number) => number
   readonly projectiles: readonly Projectile[]
   readonly explosions: readonly Explosion[]
@@ -99,7 +99,7 @@ const CREATURE_SPECIAL_D2_FRONT_IS_FLIPPED_FRONT = 0x0100
 
 /** G2030_auc_ObjectScales, by shift set index 0-4 (D1 back .. D3 back / D4). */
 const OBJECT_SCALES = [27, 21, 18, 14, 12]
-/** G2031: palette changes by (shift set + 1) / 2: none, D2 (G214), D3 (G213). */
+/** G2031: palette changes by (shift set + 1) / 2: none, D2 (G0214), D3 (G0213). */
 const PALETTE_FLOOR_D3: readonly number[] = [0, 12, 1, 3, 4, 3, 0, 6, 3, 9, 10, 11, 0, 2, 14, 13]
 const PALETTE_FLOOR_D2: readonly number[] = [0, 1, 2, 3, 4, 3, 6, 7, 5, 9, 10, 11, 12, 13, 14, 15]
 const OBJECT_PALETTES: readonly (readonly number[] | null)[] = [null, PALETTE_FLOOR_D2, PALETTE_FLOOR_D3]
@@ -138,7 +138,7 @@ const PALETTE_SMOKE: readonly number[] = [0, 1, 2, 3, 4, 5, 12, 1, 8, 9, 10, 11,
 /** C0..C3_EXPLOSION_ASPECT_*. */
 const ExplosionAspect = { Fire: 0, Spell: 1, Poison: 2, Smoke: 3 } as const
 
-/** F142_DUNGEON_GetProjectileAspect: a projectile aspect index (spells, weapons that fly with their own image), or else the object aspect. */
+/** F0142_DUNGEON_GetProjectileAspect: a projectile aspect index (spells, weapons that fly with their own image), or else the object aspect. */
 function projectileAspect(p: Projectile): { projectile: number } | { object: number } {
   if (p.item) {
     const ordinal = ((weaponInfo(p.item)?.attributes ?? 0) >> 8) & 0x1f
@@ -167,7 +167,7 @@ function cellOrder(order: number): { doorPass: number; cells: number[] } {
 }
 
 /**
- * Draw the things of view square `viewSquare` for one F115 call with cell
+ * Draw the things of view square `viewSquare` for one F0115 call with cell
  * order `order` (a C0x... constant). `grabBoxes` receives the clickable box
  * of the top object of each reachable pile (G2210, by view cell).
  */
@@ -201,7 +201,7 @@ export function drawSquareThings(painter: ThingPainter, things: SquareThings, di
     }
     let box: Box | null
     if (zone === null) {
-      // A pile is spread a little (G217 / G223); a projectile drawn as an object is not.
+      // A pile is spread a little (G0217 / G0223); a projectile drawn as an object is not.
       const [sx, sy] = PILE_SHIFTS[shiftIndex]
       zone = alcove ? (ZONE_ALCOVE_OBJECT | ZONE_SHIFT) + aspect.coordinateSet * 7 + zoneSet : (ZONE_OBJECT | ZONE_SHIFT) + zoneSet * 4 + viewCell
       box = painter.blit(bitmap, zone, COLOR_FLESH, SHIFT_SETS[shiftSet][sx], SHIFT_SETS[shiftSet][sy])
@@ -259,7 +259,7 @@ export function drawSquareThings(painter: ThingPainter, things: SquareThings, di
   if (!alcove) drawExplosions(painter, things, direction, viewSquare, depth, doorPass)
 }
 
-/** F115's creature part for one view cell. Returns whether no more creatures are to be drawn on this square. */
+/** F0115's creature part for one view cell. Returns whether no more creatures are to be drawn on this square. */
 function drawCreatures(
   painter: ThingPainter, things: SquareThings, group: Group, direction: Direction, viewSquare: number, depth: number, creatureSet: number,
   processedViewCell: number, cell: number, cellsRemaining: boolean, doorPass: number, lastBackRowCell: boolean,
@@ -310,7 +310,7 @@ function drawCreatures(
   } else if (size !== CreatureSize.Quarter) {
     return false
   }
-  // Taken as is from F115: with the D0L / D0R cell orders this never lets a quarter-square creature through.
+  // Taken as is from F0115: with the D0L / D0R cell orders this never lets a quarter-square creature through.
   if (size === CreatureSize.Quarter && ((viewSquare === ViewSquareIndex.D0L && viewCell !== 2) || (viewSquare === ViewSquareIndex.D0R && viewCell !== 3))) return done
 
   // The bitmap choice uses the direction of the creature found in the cell, also for the second of a pair.
@@ -368,7 +368,7 @@ function drawCreatures(
   return done
 }
 
-/** F115's projectile part for a projectile with its own projectile aspect (spells, arrows...). */
+/** F0115's projectile part for a projectile with its own projectile aspect (spells, arrows...). */
 function drawProjectile(
   painter: ThingPainter, p: Projectile, aspect: { first: number; graphicInfo: number }, things: SquareThings, direction: Direction,
   lane: number, depth: number, viewCell: number, zone: number,
@@ -413,7 +413,7 @@ function drawProjectile(
   painter.blit(painter.scaled(native, flip, scale, palette), zone, COLOR_FLESH, 0, 0)
 }
 
-/** F115's explosion part (all explosions on the square, after everything else) and F114. */
+/** F0115's explosion part (all explosions on the square, after everything else) and F0114. */
 function drawExplosions(painter: ThingPainter, things: SquareThings, direction: Direction, viewSquare: number, depth: number, doorPass: number): void {
   const set = EXPLOSION_ZONE_SET[viewSquare]
   let fluxcage = false
@@ -458,7 +458,7 @@ function drawExplosions(painter: ThingPainter, things: SquareThings, direction: 
       zone = ZONE_EXPLOSION + set * 2 + (left ? 0 : 1)
     }
     const scale = (Math.max(48, e.attack + 1) * EXPLOSION_BASE_SCALES[depth]) >> 8
-    // F114: an even scale from 4 to 32.
+    // F0114: an even scale from 4 to 32.
     const bounded = Math.min(32, Math.max(4, scale & -2))
     const graphic = FIRST_EXPLOSION_GRAPHIC + Math.min(aspectIndex, ExplosionAspect.Poison)
     painter.blit(painter.scaled(graphic, flip, bounded, aspectIndex === ExplosionAspect.Smoke ? PALETTE_SMOKE : null), zone, COLOR_FLESH, 0, 0)

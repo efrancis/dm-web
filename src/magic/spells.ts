@@ -32,15 +32,15 @@ export interface Spell {
   readonly runes: readonly number[]
   readonly baseRequiredSkillLevel: number
   readonly skillIndex: number
-  /** M67_SPELL_KIND. */
+  /** M067_SPELL_KIND. */
   readonly kind: number
-  /** M68_SPELL_TYPE: potion type, explosion type or OtherSpellType, by kind. */
+  /** M068_SPELL_TYPE: potion type, explosion type or OtherSpellType, by kind. */
   readonly type: number
-  /** M69_SPELL_DURATION: ticks the caster's actions are disabled for. */
+  /** M069_SPELL_DISABLED_TICKS: ticks the caster's actions are disabled for. */
   readonly duration: number
 }
 
-/** Names for G487_as_Graphic560_Spells, in table order. */
+/** Names for G0487_as_Graphic560_Spells, in table order. */
 const SPELL_NAMES = [
   'Party Shield',
   'Magic Footprints',
@@ -97,7 +97,7 @@ export interface MagicContext {
 }
 
 /**
- * F399's mana cost for rune `index` of the champion's current symbol step:
+ * F0399's mana cost for rune `index` of the champion's current symbol step:
  * the base cost, scaled after the first step by the power rune's
  * multiplier (in eighths, rounded down).
  */
@@ -109,7 +109,7 @@ export function symbolManaCost(champion: Champion, index: number): number {
 }
 
 /**
- * Port of F399_MENUS_AddChampionSymbol: pay for and key rune `index` (0-5)
+ * Port of F0399_MENUS_AddChampionSymbol: pay for and key rune `index` (0-5)
  * of the current step. Does nothing if the champion lacks the mana. After
  * the fourth rune the step wraps to power, and the next rune starts over.
  */
@@ -124,7 +124,7 @@ export function addChampionSymbol(champion: Champion, index: number): boolean {
   return true
 }
 
-/** Port of F400_MENUS_DeleteChampionSymbol. The mana is not refunded. */
+/** Port of F0400_MENUS_DeleteChampionSymbol. The mana is not refunded. */
 export function deleteChampionSymbol(champion: Champion): void {
   if (!champion.symbols.length) return
   champion.symbolStep = (champion.symbolStep + SYMBOL_STEP_COUNT - 1) % SYMBOL_STEP_COUNT
@@ -132,7 +132,7 @@ export function deleteChampionSymbol(champion: Champion): void {
 }
 
 /**
- * Port of F409_MENUS_GetSpellFromSymbols: match the runes after the power
+ * Port of F0409_MENUS_GetSpellFromSymbols: match the runes after the power
  * rune against the spell table. A lone power rune is never a spell.
  */
 export function getSpellFromSymbols(symbols: readonly number[]): Spell | null {
@@ -141,21 +141,21 @@ export function getSpellFromSymbols(symbols: readonly number[]): Spell | null {
   return SPELL_TABLE.find((spell) => spell.runes.join(',') === key) ?? null
 }
 
-/** F412 results (DEFS.H C0_SPELL_CAST_FAILURE ..). */
+/** F0412 results (DEFS.H C0_SPELL_CAST_FAILURE ..). */
 export const SpellCastResult = { Failure: 0, Success: 1, FailureNeedsFlask: 3 } as const
 export type SpellCastResult = (typeof SpellCastResult)[keyof typeof SpellCastResult]
 
-/** F410 failure types. */
+/** F0410 failure types. */
 const SpellFailure = { NeedsMorePractice: 0, MeaninglessSpell: 1, NeedsFlaskInHand: 10 } as const
 type SpellFailure = (typeof SpellFailure)[keyof typeof SpellFailure]
 
 const COLOR_CYAN = 4
-/** C51_TEXT-C58_TEXT: each failure message is a prefix, the champion's name and the rest (3.x). */
+/** C51_TEXT-C58_TEXT: each failure message is a prefix, the champion's name and the rest. */
 const Text = { NeedsMoreWizardPractice: 51, NeedsMorePriestPractice: 53, MeaninglessSpell: 55, NeedsFlaskInHand: 57 } as const
 /** C03_SKILL_WIZARD. */
 const SKILL_WIZARD = 3
 
-/** M03_RANDOM: 0 .. n - 1. */
+/** M003_RANDOM: 0 .. n - 1. */
 const random = (n: number) => Math.floor(Math.random() * n)
 
 /** Port of F0410_MENUS_PrintSpellFailureMessage, with the 3.6 texts. */
@@ -172,13 +172,13 @@ function printSpellFailureMessage(messages: MessageArea, champion: Champion, fai
 }
 
 /**
- * Port of F412_MENUS_GetChampionSpellCastResult. The keyed runes' mana is
+ * Port of F0412_MENUS_GetChampionSpellCastResult. The keyed runes' mana is
  * already spent, so a failed spell fizzles and wastes it.
  *
  * Each missing skill level is a wisdom roll that can fail with "needs more
  * practice" (which still teaches a little). A successful spell teaches its
  * skill and disables the caster's action hand for the spell's duration
- * (F330). Not modelled yet: potions
+ * (F0330). Not modelled yet: potions
  * (there are no flasks, so they
  * always fail for lack of one) and the effects of party shield, fire shield,
  * invisibility, thieves' eye, footprints and Zokathra (cast, but do nothing).
@@ -230,12 +230,11 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
 }
 
 /**
- * F327_CHAMPION_IsProjectileSpellCast + F326_CHAMPION_ShootProjectile.
+ * F0327_CHAMPION_IsProjectileSpellCast + F0326_CHAMPION_ShootProjectile.
  * Champions with more maximum mana launch spells that lose less energy per
  * step. The projectile starts in the front cell on the caster's side.
- * As in 3.x (CHANGE8_07_FIX of BUG0_46), the party then can't step in
- * the projectile's direction for 4 ticks, so it doesn't run into it; the
- * Atari versions only did this for thrown objects.
+ * The party then can't step in the projectile's direction for 4 ticks, so
+ * it doesn't run into it (CHANGE8_07_FIX).
  */
 function castProjectileSpell(ctx: MagicContext, champion: Champion, type: ExplosionType, kineticEnergy: number): void {
   const { party } = ctx
@@ -251,7 +250,7 @@ function castProjectileSpell(ctx: MagicContext, champion: Champion, type: Explos
   party.lastProjectileDisabledMovementDirection = direction
 }
 
-/** F412, C3_SPELL_KIND_OTHER: light and darkness. */
+/** F0412, C3_SPELL_KIND_OTHER: light and darkness. */
 function castOtherSpell(ctx: MagicContext, type: number, spellPower: number): void {
   const { party, engine } = ctx
   switch (type) {
@@ -276,11 +275,11 @@ function castOtherSpell(ctx: MagicContext, type: number, spellPower: number): vo
   }
 }
 
-/** F026_MAIN_GetBoundedValue. */
+/** F0026_MAIN_GetBoundedValue. */
 const clamp = (min: number, value: number, max: number) => Math.min(Math.max(value, min), max)
 
 /**
- * Port of F408_MENUS_GetClickOnSpellCastResult: cast the magic caster's
+ * Port of F0408_MENUS_GetClickOnSpellCastResult: cast the magic caster's
  * runes, then clear them, unless the spell failed for want of a flask.
  */
 export function castMagicCasterSpell(ctx: MagicContext): SpellCastResult {

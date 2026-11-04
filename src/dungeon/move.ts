@@ -23,33 +23,33 @@ import { Effect, type Sensors, type SquareThing } from './sensors.ts'
 
 /** What moving things needs from the creature system. */
 export interface MoveCreatures {
-  /** F175_GROUP_GetThing on a map (same argument order as Creatures.groupAt). */
+  /** F0175_GROUP_GetThing on a map (same argument order as Creatures.groupAt). */
   groupAt(x: number, y: number, mapIndex: number): Group | undefined
   /** MASK0x0020_LEVITATION: levitating creatures float over pits and don't press plates. */
   isLevitating(group: Group): boolean
-  /** F139_DUNGEON_IsCreatureAllowedOnMap. */
+  /** F0139_DUNGEON_IsCreatureAllowedOnMap. */
   isAllowedOnMap(group: Group, mapIndex: number): boolean
-  /** F191 for a fall: 20 damage to each creature (their possessions drop at `landing`). Returns whether all died (the group is then gone). */
+  /** F0191 for a fall: 20 damage to each creature (their possessions drop at `landing`). Returns whether all died (the group is then gone). */
   fallDamage(group: Group, landing: { mapIndex: number; x: number; y: number }): boolean
-  /** F262_MOVE_GetTeleporterRotatedGroupResult: turn the group's creatures (and their cells) as the teleporter says. */
+  /** F0262_MOVE_GetTeleporterRotatedGroupResult: turn the group's creatures (and their cells) as the teleporter says. */
   rotate(group: Group, teleporter: Teleporter): void
-  /** Take the group off its square (F164); it is somewhere else, or nowhere, until placed. */
+  /** Take the group off its square (F0164); it is somewhere else, or nowhere, until placed. */
   unlinkGroup(group: Group): void
-  /** Put the group on a square of a map (F163). */
+  /** Put the group on a square of a map (F0163). */
   linkGroup(group: Group, mapIndex: number, x: number, y: number): void
-  /** F181_GROUP_DeleteEvents for a square of a map. */
+  /** F0181_GROUP_DeleteEvents for a square of a map. */
   deleteEvents(x: number, y: number, mapIndex: number): void
-  /** F182_GROUP_StopAttacking: no attack poses, no events. */
+  /** F0182_GROUP_StopAttacking: no attack poses, no events. */
   stopAttacking(group: Group, x: number, y: number, mapIndex: number): void
-  /** F180_GROUP_StartWandering for the group on a square of a map. */
+  /** F0180_GROUP_StartWandering for the group on a square of a map. */
   startWandering(x: number, y: number, mapIndex: number): void
-  /** F183_GROUP_AddActiveGroup: the group is now where the party is. */
+  /** F0183_GROUP_AddActiveGroup: the group is now where the party is. */
   activate(group: Group): void
-  /** F184_GROUP_RemoveActiveGroup: the group is no longer where the party is. */
+  /** F0184_GROUP_RemoveActiveGroup: the group is no longer where the party is. */
   deactivate(group: Group): void
-  /** F188 + F189: the group is removed from the dungeon (when the party lands on it, or it can't live on its new map). */
+  /** F0188 + F0189: the group is removed from the dungeon (when the party lands on it, or it can't live on its new map). */
   deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null): void
-  /** F003_MAIN_ProcessNewPartyMap: the groups of the old map are deactivated, those of the new one activated. */
+  /** F0003_MAIN_ProcessNewPartyMap_CPSE: the groups of the old map are deactivated, those of the new one activated. */
   partyChangedMap(oldMapIndex: number): void
 }
 
@@ -62,14 +62,14 @@ export interface MoveContext {
   readonly projectiles: Projectiles
 }
 
-/** F0267's chain limit: no more than 100 chained moves at once (teleporters and pits in a loop; 1000 in the Atari versions). */
+/** F0267's chain limit: no more than 100 chained moves at once (teleporters and pits in a loop). */
 const MAXIMUM_CHAINED_MOVES = 100
 /** MASK0x0010_LEGS | MASK0x0020_FEET: where a fall wounds. */
 const FALL_WOUNDS = (1 << 4) | (1 << 5)
-/** F265: a group that can't arrive yet tries again 5 ticks later. */
+/** F0265: a group that can't arrive yet tries again 5 ticks later. */
 const MOVE_GROUP_RETRY_TICKS = 5
 
-/** Where a move chain ended (G397-G401_*_MoveResult*). */
+/** Where a move chain ended (G0397-G0401_*_MoveResult*). */
 interface ChainResult {
   mapIndex: number
   x: number
@@ -90,7 +90,7 @@ type ChainThing =
   | { readonly kind: 'projectile'; readonly cell: number; readonly direction: Direction }
 
 /**
- * Things moving between squares (MOVE.C F267_MOVE_GetMoveResult and its
+ * Things moving between squares (MOVESENS.C F0267_MOVE_GetMoveResult_CPSCE and its
  * callers). Every move of the party, a creature group, an object or a
  * projectile goes through here, so that:
  *
@@ -101,7 +101,7 @@ type ChainThing =
  *     down: champions and creatures take about 20 damage (champions in
  *     the legs and feet), objects just fall;
  *   - floor sensors notice what leaves the old square and arrives on the
- *     new one (F276), except for levitating things and projectiles.
+ *     new one (F0276), except for levitating things and projectiles.
  */
 export class Mover {
   private readonly ctx: MoveContext
@@ -120,7 +120,7 @@ export class Mover {
   }
 
   /**
-   * F267's loop: follow teleporters and pits from the destination square
+   * F0267's loop: follow teleporters and pits from the destination square
    * until the thing comes to rest. Side effects as in DM: the party turns
    * and takes fall damage, groups turn and take fall damage (on their old
    * square), and the party's coordinates follow along.
@@ -138,7 +138,7 @@ export class Mover {
     }
     const requiredScope =
       thing.kind === 'party' ? TeleporterScope.ObjectsOrParty : thing.kind === 'group' ? TeleporterScope.Creatures : TeleporterScope.Creatures | TeleporterScope.ObjectsOrParty
-    // Projectiles always levitate (F264); levitating creatures too.
+    // Projectiles always levitate (F0264); levitating creatures too.
     const levitates = thing.kind === 'projectile' || (thing.kind === 'group' && creatures.isLevitating(thing.group))
     for (let moves = MAXIMUM_CHAINED_MOVES; --moves; ) {
       const map = dungeon.maps[result.mapIndex]
@@ -161,7 +161,7 @@ export class Mover {
         } else if (thing.kind === 'group') {
           creatures.rotate(thing.group, teleporter)
         } else if (thing.kind === 'projectile') {
-          // F263_MOVE_GetTeleporterRotatedProjectileThing.
+          // F0263_MOVE_GetTeleporterRotatedProjectileThing.
           if (teleporter.absoluteRotation) {
             result.direction = teleporter.rotation as Direction
           } else {
@@ -182,7 +182,7 @@ export class Mover {
         if (thing.kind === 'party') {
           party.x = result.x
           party.y = result.y
-          // F324_CHAMPION_DamageAll_GetDamagedChampionCount (the scream isn't played).
+          // F0324_CHAMPION_DamageAll_GetDamagedChampionCount (the scream isn't played).
           if (party.champions.length) damageAllChampions(party, 20, FALL_WOUNDS, AttackType.Self)
         } else if (thing.kind === 'group') {
           if ((result.killed = creatures.fallDamage(thing.group, below))) break
@@ -195,10 +195,10 @@ export class Mover {
   }
 
   /**
-   * F267 for the party, from its square to an adjacent one (a step, F366)
-   * or to its own square (F249, when a pit or teleporter opens under it).
+   * F0267 for the party, from its square to an adjacent one (a step, F0366)
+   * or to its own square (F0249, when a pit or teleporter opens under it).
    * Arriving on another map makes it the party's map. The party treads
-   * on, and kills, a group on its destination square (F188/F189: only
+   * on, and kills, a group on its destination square (F0188/F0189: only
    * possible by teleporting onto it).
    */
   moveParty(destX: number, destY: number): void {
@@ -217,10 +217,10 @@ export class Mover {
   }
 
   /**
-   * The destination half of F267 for the party: it treads on a group there,
-   * and floor sensors notice it arrive. On another map, G327_i_NewPartyMapIndex
-   * makes F002 switch maps (F003) and then move the party onto its square
-   * from nowhere, F267 again: the square may be a pit or teleporter itself.
+   * The destination half of F0267 for the party: it treads on a group there,
+   * and floor sensors notice it arrive. On another map, G0327_i_NewPartyMapIndex
+   * makes F0002 switch maps (F0003) and then move the party onto its square
+   * from nowhere, F0267 again: the square may be a pit or teleporter itself.
    */
   private arriveParty(mapIndex: number, x: number, y: number, partySquare: boolean): void {
     const { party, creatures, sensors, engine } = this.ctx
@@ -238,13 +238,13 @@ export class Mover {
     this.arriveParty(end.mapIndex, end.x, end.y, false)
   }
 
-  /** F189's F267 call: a group leaving the dungeon from a square (it died); floor sensors notice. */
+  /** F0189's F0267 call: a group leaving the dungeon from a square (it died); floor sensors notice. */
   groupLeftSquare(mapIndex: number, x: number, y: number): void {
     this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'group' }, false, false)
   }
 
   /**
-   * F365_COMMAND_ProcessTypes1To2_TurnParty: the party turns on its square;
+   * F0365_COMMAND_ProcessTypes1To2_TurnParty: the party turns on its square;
    * floor sensors see it leave and arrive again (a C003 plate may want a
    * particular facing).
    */
@@ -256,12 +256,12 @@ export class Mover {
   }
 
   /**
-   * F267 for a group moving from (sourceX, sourceY) on its map (or from
-   * nowhere, `source` null, when an F265 retry places it). Returns true
-   * when the caller (F209) must stop: the group died falling, can't live
+   * F0267 for a group moving from (sourceX, sourceY) on its map (or from
+   * nowhere, `source` null, when an F0265 retry places it). Returns true
+   * when the caller (F0209) must stop: the group died falling, can't live
    * on its new map, was teleported or changed maps, or has to wait because
    * the party or another group is on its destination (it then tries again
-   * every 5 ticks, F265/F252).
+   * every 5 ticks, F0265/F0252).
    */
   moveGroup(group: Group, source: { x: number; y: number } | null, destX: number, destY: number): boolean {
     const { creatures, sensors, party } = this.ctx
@@ -276,21 +276,21 @@ export class Mover {
     // Back on its own square (a teleporter targeting itself), it has only turned.
     if (source && end.mapIndex === sourceMap && end.x === source.x && end.y === source.y) return false
     const wasOnPartyMap = !!source && sourceMap === party.mapIndex
-    // F262 returns > 1 for a group attacking on the party's map: F182 rather than F181 below.
+    // F0262 returns > 1 for a group attacking on the party's map: F0182 rather than F0181 below.
     const wasAttacking = wasOnPartyMap && end.teleported && group.behavior === Behavior.Attack
     if (source) {
       creatures.unlinkGroup(group)
       if (!levitates) sensors.processThingAdditionOrRemoval(sourceMap, source.x, source.y, { kind: 'group' }, false, false)
     }
     if (this.isPartySquare(end.mapIndex, end.x, end.y) || creatures.groupAt(end.x, end.y, end.mapIndex)) {
-      // F265: try again later.
+      // F0265: try again later.
       if (source) creatures.deleteEvents(source.x, source.y, sourceMap)
       if (wasOnPartyMap) creatures.deactivate(group)
       group.x = group.y = -1
       this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex: end.mapIndex, x: end.x, y: end.y })
       return true
     }
-    // F276 before F163 links the group: "a group is already there" must not count this one.
+    // F0276 before F0163 links the group: "a group is already there" must not count this one.
     if (!levitates) sensors.processThingAdditionOrRemoval(end.mapIndex, end.x, end.y, { kind: 'group' }, false, true)
     creatures.linkGroup(group, end.mapIndex, end.x, end.y)
     const arrivesOnPartyMap = end.mapIndex === party.mapIndex
@@ -308,7 +308,7 @@ export class Mover {
   }
 
   /**
-   * F252_TIMELINE_ProcessEvents60to61_MoveGroup: a group waiting to arrive
+   * F0252_TIMELINE_ProcessEvents60to61_MoveGroup: a group waiting to arrive
    * on a square arrives if the party and other groups have left it, or
    * tries again 5 ticks later.
    */
@@ -322,9 +322,9 @@ export class Mover {
   }
 
   /**
-   * F267 for an object put on a square from nowhere: dropped by the
-   * leader (F374), by a dying creature (F186), or by a projectile that
-   * stopped (F215; teleporters then keep its cell). It may fall through a
+   * F0267 for an object put on a square from nowhere: dropped by the
+   * leader (F0374), by a dying creature (F0186), or by a projectile that
+   * stopped (F0215; teleporters then keep its cell). It may fall through a
    * pit or be teleported, then lands, pressing any floor sensor for its type.
    */
   placeObject(item: Item, mapIndex: number, x: number, y: number, cell: number, fromProjectile = false): void {
@@ -332,14 +332,14 @@ export class Mover {
     this.linkObject(item, end)
   }
 
-  /** F276 for an arriving object, then F163: link it to its square. */
+  /** F0276 for an arriving object, then F0163: link it to its square. */
   private linkObject(item: Item, end: ChainResult): void {
     const thing: SquareThing = { kind: 'object', item }
     this.ctx.sensors.processThingAdditionOrRemoval(end.mapIndex, end.x, end.y, thing, this.isPartySquare(end.mapIndex, end.x, end.y), true)
     this.ctx.dungeon.maps[end.mapIndex].floorItems.add(end.x, end.y, end.cell, item)
   }
 
-  /** F267 for an object taken from a square (the top of a cell's pile, F373): floor sensors notice it leaving. */
+  /** F0267 for an object taken from a square (the top of a cell's pile, F0373): floor sensors notice it leaving. */
   removeObject(mapIndex: number, x: number, y: number, cell: number): Item | null {
     const item = this.ctx.dungeon.maps[mapIndex].floorItems.removeTop(x, y, cell)
     if (item) this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'object', item }, this.isPartySquare(mapIndex, x, y), false)
@@ -347,7 +347,7 @@ export class Mover {
   }
 
   /**
-   * F267 for a projectile crossing into another square (F219): projectiles
+   * F0267 for a projectile crossing into another square (F0219): projectiles
    * levitate, so only teleporters affect them, and they touch no sensors.
    * Updates the projectile's map, square, cell and direction.
    */
@@ -361,7 +361,7 @@ export class Mover {
   }
 
   /**
-   * Port of F249_TIMELINE_MoveTeleporterOrPitSquareThings: when a pit or
+   * Port of F0249_TIMELINE_MoveTeleporterOrPitSquareThings: when a pit or
    * teleporter opens, what is on it moves as if it had just arrived: the
    * party, then each group, object and projectile (projectiles levitate over
    * pits but are teleported; explosions stay: BUG0_26's falling explosions
@@ -385,12 +385,12 @@ export class Mover {
     }
   }
 
-  /** Port of F251_TIMELINE_ProcessEvent9_Square_Pit: open (SET) or close (CLEAR) a pit; what is on an opened pit falls. */
+  /** Port of F0251_TIMELINE_ProcessEvent9_Square_Pit: open (SET) or close (CLEAR) a pit; what is on an opened pit falls. */
   private processPitEvent(mapIndex: number, x: number, y: number, effect: Effect): void {
     this.processOpenCloseEvent(mapIndex, x, y, effect, SquareMask.PitOpen)
   }
 
-  /** Port of F250_TIMELINE_ProcessEvent8_Square_Teleporter: open or close a teleporter; what is on an opened one goes. */
+  /** Port of F0250_TIMELINE_ProcessEvent8_Square_Teleporter: open or close a teleporter; what is on an opened one goes. */
   private processTeleporterEvent(mapIndex: number, x: number, y: number, effect: Effect): void {
     this.processOpenCloseEvent(mapIndex, x, y, effect, SquareMask.TeleporterOpen)
   }

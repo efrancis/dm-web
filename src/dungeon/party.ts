@@ -17,48 +17,48 @@ export type Direction = (typeof Direction)[keyof typeof Direction]
 
 export const DIRECTION_NAMES = ['North', 'East', 'South', 'West'] as const
 
-/** G233_ai_Graphic559_DirectionToStepEastCount */
+/** G0233_ai_Graphic559_DirectionToStepEastCount */
 const STEP_EAST = [0, 1, 0, -1] as const
-/** G234_ai_Graphic559_DirectionToStepNorthCount (negative = north, as Y grows south) */
+/** G0234_ai_Graphic559_DirectionToStepNorthCount (negative = north, as Y grows south) */
 const STEP_NORTH = [-1, 0, 1, 0] as const
 
 /** CM1_CHAMPION_NONE: no leader / no inventory open. */
 export const NO_CHAMPION = -1
 
 export interface Party {
-  /** G309_i_PartyMapIndex: the map the party is on. */
+  /** G0309_i_PartyMapIndex: the map the party is on. */
   mapIndex: number
   x: number
   y: number
   direction: Direction
-  /** G407_s_Party.Champions, in status-box order (at most 4). */
+  /** G0407_s_Party.Champions, in status-box order (at most 4). */
   champions: Champion[]
-  /** G411_i_LeaderIndex, or NO_CHAMPION. */
+  /** G0411_i_LeaderIndex, or NO_CHAMPION. */
   leaderIndex: number
   /**
-   * G414_T_LeaderHandObject: the object "held by the mouse pointer". It is
+   * G4055_s_LeaderHandObject: the object "held by the mouse pointer". It is
    * carried by the leader (its weight counts in the leader's load).
    */
   leaderHandObject: Item | null
-  /** Champion whose inventory is open (G423_i_InventoryChampionOrdinal - 1), or NO_CHAMPION. */
+  /** Champion whose inventory is open (G0423_i_InventoryChampionOrdinal - 1), or NO_CHAMPION. */
   inventoryIndex: number
-  /** G514_i_MagicCasterChampionIndex: whose runes the spell area shows, or NO_CHAMPION. */
+  /** G0514_i_MagicCasterChampionIndex: whose runes the spell area shows, or NO_CHAMPION. */
   magicCasterIndex: number
-  /** G407_s_Party.MagicalLightAmount: light added by spells, decaying over time. */
+  /** G0407_s_Party.MagicalLightAmount: light added by spells, decaying over time. */
   magicalLightAmount: number
-  /** G310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
+  /** G0310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
   disabledMovementTicks: number
   /**
-   * G311_i_ProjectileDisabledMovementTicks: after a throw or a projectile
-   * spell, ticks during which the party may not step in G312's direction,
+   * G0311_i_ProjectileDisabledMovementTicks: after a throw or a projectile
+   * spell, ticks during which the party may not step in G0312's direction,
    * so it doesn't run into the projectile.
    */
   projectileDisabledMovementTicks: number
-  /** G312_i_LastProjectileDisabledMovementDirection. */
+  /** G0312_i_LastProjectileDisabledMovementDirection. */
   lastProjectileDisabledMovementDirection: Direction
-  /** G362_l_LastPartyMovementTime: game time of the last step, for stamina recovery (F331). */
+  /** G0362_l_LastPartyMovementTime: game time of the last step, for stamina recovery (F0331). */
   lastMovementTime: number
-  /** G361_l_LastCreatureAttackTime: champions turn back to the party's direction 60 ticks after it. */
+  /** G0361_l_LastCreatureAttackTime: champions turn back to the party's direction 60 ticks after it. */
   lastCreatureAttackTime: number
 }
 
@@ -67,7 +67,7 @@ export function normalizeDirection(dir: number): Direction {
 }
 
 /**
- * Port of F150_wzzz_DUNGEON_UpdateMapCoordinatesAfterRelativeMovement: step
+ * Port of F0150_DUNGEON_UpdateMapCoordinatesAfterRelativeMovement: step
  * `forward` squares along `dir`, then turn right and step `right` squares.
  * Negative counts move backward / left.
  */

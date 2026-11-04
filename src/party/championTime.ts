@@ -6,11 +6,11 @@ import { setLeader } from './partyActions.ts'
 
 /**
  * Time-based champion upkeep: stamina, food, water, regeneration and the
- * damage pipeline (CHAMPION.C), ported from Dungeon Master 1.2 (EN).
+ * damage pipeline (CHAMPION.C).
  * The party is never asleep yet, so the sleeping variants are left out.
  */
 
-/** F331 runs on game ticks that are multiples of this (15 while sleeping). */
+/** F0331 runs on game ticks that are multiples of this (15 while sleeping). */
 export const TIME_EFFECTS_INTERVAL_TICKS = 64
 
 /** DEFS.H attack types (C0_ATTACK_NORMAL ..). */
@@ -26,7 +26,7 @@ export const AttackType = {
 } as const
 
 /**
- * Port of F321_CHAMPION_AddPendingDamageAndWounds_GetDamage. Normal attacks
+ * Port of F0321_CHAMPION_AddPendingDamageAndWounds_GetDamage. Normal attacks
  * land as they are. Other attacks are reduced by the average defense of the
  * body parts they may wound (`allowedWounds`, bit n = slot n), and strong
  * blows may wound one or more of those parts. Damage and wounds are applied
@@ -58,7 +58,7 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
         attack = scaledProduct(attack, 6, 130 - defense)
         break
       case AttackType.Self:
-        // 3.x: a Ninja's skill helps against bumping into walls and falling.
+        // A Ninja's skill helps against bumping into walls and falling.
         attack = scaledProduct(attack, 6, 130 - ((defense >> 1) + getSkillLevel(champion, Skill.Ninja)))
         break
       default:
@@ -78,11 +78,11 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
 }
 
 /**
- * Port of F325_CHAMPION_DecrementStamina. Stamina can't go below 0: half
+ * Port of F0325_CHAMPION_DecrementStamina. Stamina can't go below 0: half
  * of any shortfall is taken from health instead (exhaustion).
  */
 /**
- * Port of F324_CHAMPION_DamageAll_GetDamagedChampionCount: every champion
+ * Port of F0324_CHAMPION_DamageAll_GetDamagedChampionCount: every champion
  * takes the attack, give or take an eighth (at least 1). Returns how many
  * were hurt.
  */
@@ -108,7 +108,7 @@ export function decrementStamina(champion: Champion, decrement: number): void {
   }
 }
 
-/** Port of F320_CHAMPION_ApplyAndDrawPendingDamageAndWounds. */
+/** Port of F0320_CHAMPION_ApplyAndDrawPendingDamageAndWounds. */
 export function applyPendingDamage(party: Party): void {
   party.champions.forEach((champion, index) => {
     const damage = champion.pendingDamage
@@ -124,9 +124,9 @@ export function applyPendingDamage(party: Party): void {
 }
 
 /**
- * Port of F319_CHAMPION_Kill, minus objects and bones: the champion drops
+ * Port of F0319_CHAMPION_Kill, minus objects and bones: the champion drops
  * their runes, and leadership and spellcasting pass to the first living
- * champion. Returns true when the whole party is dead (G303_B_PartyDead).
+ * champion. Returns true when the whole party is dead (G0303_B_PartyDead).
  */
 export function killChampion(party: Party, index: number): boolean {
   const champion = party.champions[index]
@@ -143,7 +143,7 @@ export function killChampion(party: Party, index: number): boolean {
 }
 
 /**
- * The champion part of F390_MENUS_RefreshActionAreaAndSetChampionDirectionMaximumDamageReceived,
+ * The champion part of F0390_MENUS_RefreshActionAreaAndSetChampionDirectionMaximumDamageReceived,
  * run every tick: a champion (other than the leader and the one choosing an
  * action) turns toward whatever hit them hardest since the last tick.
  */
@@ -159,7 +159,7 @@ export function turnChampionsTowardAttackers(party: Party, actingChampionIndex: 
 export const isPartyDead = (party: Party) => party.champions.length > 0 && party.champions.every((c) => !c.currentHealth)
 
 /**
- * Port of F331_CHAMPION_ApplyTimeEffects, run every 64 ticks. For each
+ * Port of F0331_CHAMPION_ApplyTimeEffects_CPSF, run every 64 ticks. For each
  * living champion:
  *
  *   - mana regenerates (costing stamina) when a pseudo-random criterion
@@ -167,7 +167,7 @@ export const isPartyDead = (party: Party) => party.champions.length > 0 && party
  *   - food and water are used up, and stamina recovers while they are not
  *     negative: faster at low stamina and the longer the party has stood
  *     still (over 80 and 250 ticks). Below -512 food or water, stamina
- *     drains instead; at 0 stamina, health suffers (F325);
+ *     drains instead; at 0 stamina, health suffers (F0325);
  *   - health regenerates if stamina is at least a quarter full, by the
  *     same time criterion against vitality;
  *   - every 256 ticks, statistics drift one point back towards their maximum;
@@ -207,7 +207,7 @@ export function applyTimeEffects(party: Party, gameTime: number): void {
   }
 }
 
-/** The mana part of F331: each regeneration costs stamina, less for skilled casters. */
+/** The mana part of F0331: each regeneration costs stamina, less for skilled casters. */
 function regenerateMana(champion: Champion, criteria: number): void {
   if (champion.currentMana >= champion.maximumMana) {
     if (champion.currentMana > champion.maximumMana) champion.currentMana--
@@ -224,7 +224,7 @@ function regenerateMana(champion: Champion, criteria: number): void {
 }
 
 /**
- * The food, water and stamina part of F331. Each pass of the loop eats and
+ * The food, water and stamina part of F0331. Each pass of the loop eats and
  * drinks a little and recovers some stamina; more passes run the lower the
  * stamina is (4, +2 for every halving below the maximum), stopping once
  * stamina would be full.

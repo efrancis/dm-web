@@ -1,5 +1,5 @@
 /**
- * The Amiga 3.6 dungeon view (A36M DUNVIEW.C F128_DUNGEONVIEW_Draw), drawn
+ * The Amiga 3.6 dungeon view (A36M DUNVIEW.C F0128_DUNGEONVIEW_Draw_CPSF), drawn
  * like the original into an indexed 224 x 136 viewport bitmap through the
  * zones of the layout graphic (src/data/zoneLayout.ts), then shown with
  * the 3.6 dungeon view palette.
@@ -8,12 +8,12 @@
  * ornaments and the destroyed-door hole, floor and ceiling pits, wall
  * ornaments (with inscriptions and Hall of Champions portraits) and floor
  * ornaments, and the things on each square (things.ts: objects, also in
- * alcoves, creatures, projectiles and explosions, with F128's D4 pass).
+ * alcoves, creatures, projectiles and explosions, with F0128's D4 pass).
  * Teleporter and Fluxcage fields shimmer with a new random pattern each
  * game tick. Not yet: footprints and the Thieves' Eye / Window hole.
  *
  * DM uses wall set 0 and floor set 0 on every map, so their graphics are
- * fixed here (F094 / F095 load set n from 78 + 2n and 86 + 40n).
+ * fixed here (F0094 / F0095 load set n from 78 + 2n and 86 + 40n).
  */
 
 import type { A36MData } from '../../data/a36m.ts'
@@ -53,7 +53,7 @@ const NO_TRANSPARENCY = -1
 const FLOOR_GRAPHIC = 78
 const CEILING_GRAPHIC = 79
 /**
- * Wall set 0 (M646_GRAPHIC_FIRST_WALL_SET, 40 graphics, F095): 7 door
+ * Wall set 0 (M646_GRAPHIC_FIRST_WALL_SET, 40 graphics, F0095): 7 door
  * frames, then the 15 walls in G2107_WallSet order C00_WALL_D0R ..
  * C14_WALL_D3C, then 18 stairs (M645_GRAPHIC_FIRST_STAIRS, G0079 order).
  */
@@ -74,7 +74,7 @@ const Stairs = {
 } as const
 
 /**
- * G3048_WallSetFlipped, built by F096 with F1000: on odd squares (x + y +
+ * G3048_WallSetFlipped, built by F0096 with F1000: on odd squares (x + y +
  * direction) the view uses each wall's mirror twin, so the stone pattern
  * doesn't stay fixed as the party steps.
  */
@@ -84,7 +84,7 @@ const FLIPPED_TWIN: readonly Wall[] = [
 
 /**
  * What a draw call blits: a graphic, optionally just its columns x .. x + w
- * (the G2002_NegativeBitmaps sub-rectangles), optionally mirrored (F105:
+ * (the G2002_NegativeBitmaps sub-rectangles), optionally mirrored (F0105:
  * the sub-rectangle is then taken from the mirrored bitmap).
  */
 interface Source {
@@ -102,7 +102,7 @@ const stairs = (index: number): Source => src(FIRST_STAIRS_GRAPHIC + index)
 const flip = (source: Source): Source => ({ ...source, flip: true })
 const at = (source: Source, zone: number): Draw => ({ ...source, zone })
 
-/** G2002_NegativeBitmaps entries used by the view (STARTUP2.C F460 points them at these graphics). */
+/** G2002_NegativeBitmaps entries used by the view (STARTUP2.C F0460 points them at these graphics). */
 const NEG = {
   StairsUpD3L2: src(FIRST_STAIRS_GRAPHIC + Stairs.UpFrontD3L, 50, 7), // M714
   StairsUpD3R2: src(FIRST_STAIRS_GRAPHIC + Stairs.UpFrontD3L, 6, 7), // M715
@@ -143,7 +143,7 @@ const WALL_ORNAMENT_COORDINATE_SETS: readonly number[] = [
 ]
 const DOOR_ORNAMENT_COORDINATE_SETS: readonly number[] = [0, 1, 1, 1, 0, 1, 2, 1, 1, 1, 1, 1]
 const DOOR_BUTTON_COORDINATE_SET = 0
-/** STARTUP2.C F460: the destroyed-door mask is door ornament 15 with coordinate set 1. */
+/** STARTUP2.C F0460: the destroyed-door mask is door ornament 15 with coordinate set 1. */
 const DOOR_MASK_COORDINATE_SET = 1
 /** G0190: per view wall, which of the 4 derived bitmaps of a wall ornament (and the G0204 row). */
 const WALL_ORNAMENT_DERIVED_INCREMENT: readonly number[] = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4]
@@ -179,7 +179,7 @@ const INSCRIPTION_WALL_PATCH = { x: 90, y: 28, width: 4, height: 26 }
 const INSCRIPTION_CHARACTER_SIZE = 8
 const PORTRAIT_WIDTH = 32
 const PORTRAIT_HEIGHT = 29
-/** C14_VIEW_WALL_D1C_FRONT. */
+/** M587_VIEW_WALL_D1C_FRONT. */
 const VIEW_WALL_D1C_FRONT = 14
 
 /** M652_GRAPHIC_FIRST_FIELD_MASK, C076_GRAPHIC_FIRST_FIELD (teleporter, then Fluxcage). */
@@ -199,12 +199,12 @@ const FIELD_ASPECTS: readonly (readonly number[])[] = [
 ]
 /** G2035_ac_ViewSquareIndexToFieldAspectIndex, by view square index. */
 const FIELD_ASPECT_INDEX = [13, 14, 15, 10, 11, 12, 7, 8, 9, 5, 6, 2, 3, 4, 0, 1, -1, -1, -1]
-/** C702_ZONE_WALL_D3L2: F115 draws a Fluxcage in zone C702 + field aspect index. */
+/** C702_ZONE_WALL_D3L2: F0115 draws a Fluxcage in zone C702 + field aspect index. */
 const ZONE_FIRST_FIELD = 702
-/** C004_ZONE_EXPLOSION_PATTERN_D0C, and F115's F133 arguments for it (units 87-90 last, first 0-63). */
+/** C004_ZONE_EXPLOSION_PATTERN_D0C, and F0115's F0133 arguments for it (units 87-90 last, first 0-63). */
 const ZONE_EXPLOSION_PATTERN_D0C = 4
 const EXPLOSION_PATTERN_LAST_UNIT = 87
-/** F133 reads its source as a stream of 16-pixel units. */
+/** F0133 reads its source as a stream of 16-pixel units. */
 const UNIT = 16
 
 /** C049 / M754..M767 floor pits, C064..C069 ceiling pits. */
@@ -212,29 +212,29 @@ const PIT = { D3L2: 49, D3L: 50, D3C: 51, D2L: 52, D2C: 53, D1L: 54, D1C: 55, D0
 const CEILING_PIT = { D2L: 64, D2C: 65, D1L: 66, D1C: 67, D0L: 68, D0C: 69 } as const
 
 /**
- * One view square of F128, with what F676-F679 and F116-F127 draw for each
- * square aspect (F172). Squares without a key draw nothing for that aspect.
+ * One view square of F0128, with what F0676-F0679 and F0116-F0127 draw for each
+ * square aspect (F0172). Squares without a key draw nothing for that aspect.
  */
 interface ViewSquare {
   readonly forward: number
   readonly right: number
-  /** M609..M599 / C09..C15_VIEW_SQUARE_*: the square's row in F115's tables. */
+  /** M609..M599 / C09..C15_VIEW_SQUARE_*: the square's row in F0115's tables. */
   readonly index: number
   /**
-   * F115 cell orders (C0x... constants): for corridor, pit, teleporter and
+   * F0115 cell orders (C0x... constants): for corridor, pit, teleporter and
    * stairs seen from the front; for stairs and doors seen side-on; the two
    * passes either side of a door seen from the front. `alcove`: a wall whose
-   * front ornament is an alcove shows its objects. `always`: F115 is called
+   * front ornament is an alcove shows its objects. `always`: F0115 is called
    * whatever the square is (D0C and the D4 squares).
    */
   readonly floorOrder?: number
   readonly sideOrder?: number
   readonly doorOrders?: readonly [number, number]
-  /** The zone F113 draws a visible teleporter's field in (the square's wall zone). */
+  /** The zone F0113 draws a visible teleporter's field in (the square's wall zone). */
   readonly fieldZone?: number
   readonly alcove?: boolean
   readonly always?: number
-  /** Wall bitmap and zone; centre walls are blitted without transparency (F765). */
+  /** Wall bitmap and zone; centre walls are blitted without transparency (F0765). */
   readonly wall?: { readonly wall: Wall; readonly zone: number; readonly opaque?: boolean }
   /** Stairs seen from the front (C19), going up / down. */
   readonly stairsUp?: readonly Draw[]
@@ -242,35 +242,35 @@ interface ViewSquare {
   /** Stairs seen from the side (C18), going up / down. */
   readonly stairsSideUp?: readonly Draw[]
   readonly stairsSideDown?: readonly Draw[]
-  /** A door seen from the front (C17): the frame pieces, and F111's zone and door bitmap depth (0 D3, 1 D2, 2 D1). */
+  /** A door seen from the front (C17): the frame pieces, and F0111's zone and door bitmap depth (0 D3, 1 D2, 2 D1). */
   readonly doorFrames?: readonly Draw[]
   readonly door?: { readonly zone: number; readonly depth: number }
   /** A door seen from the side (C16). */
   readonly doorSide?: readonly Draw[]
   /** An open pit (C02): visible / invisible bitmap (no invisible one: not drawn when invisible, as at D3). */
   readonly pit?: { readonly zone: number; readonly visible: Source; readonly invisible?: Source }
-  /** F112: the hole of an open pit on the level above. */
+  /** F0112: the hole of an open pit on the level above. */
   readonly ceilingPit?: Draw
   /**
-   * Which aspects reach F112: D2 and D1 squares call it for everything but
+   * Which aspects reach F0112: D2 and D1 squares call it for everything but
    * plain walls, D0L / D0R only for corridor, pit, teleporter and a door
    * seen side-on, D0C always.
    */
   readonly ceilingPitOn?: 'notWall' | 'floorOrDoorSide' | 'always'
-  /** F107: the wall faces seen (C00..C14_VIEW_WALL_*), in drawing order. */
+  /** F0107: the wall faces seen (C00..C14_VIEW_WALL_*), in drawing order. */
   readonly viewWalls?: readonly { readonly face: 'left' | 'front' | 'right'; readonly view: number }[]
-  /** F108: C00..C10_VIEW_FLOOR_* for the floor ornament of a non-wall square. */
+  /** F0108: C00..C10_VIEW_FLOOR_* for the floor ornament of a non-wall square. */
   readonly viewFloor?: number
-  /** F110: C0..C3_VIEW_DOOR_BUTTON_* of a door seen from the front with a button. */
+  /** F0110: C0..C3_VIEW_DOOR_BUTTON_* of a door seen from the front with a button. */
   readonly doorButton?: number
 }
 
 const SQUARES: readonly ViewSquare[] = [
-  // F128 first calls F115 for the D4 squares, where only explosions can show.
+  // F0128 first calls F0115 for the D4 squares, where only explosions can show.
   { forward: 4, right: -1, index: ViewSquareIndex.D4L, always: 0x0001 },
   { forward: 4, right: 1, index: ViewSquareIndex.D4R, always: 0x0001 },
   { forward: 4, right: 0, index: ViewSquareIndex.D4C, always: 0x0001 },
-  { // F676 D3L2
+  { // F0676 D3L2
     forward: 3, right: -2,
     index: ViewSquareIndex.D3L2, floorOrder: 0x3421, sideOrder: 0x0321, doorOrders: [0x0218, 0x0349],
     viewWalls: [{ face: 'right', view: 0 }], viewFloor: 0,
@@ -279,7 +279,7 @@ const SQUARES: readonly ViewSquare[] = [
     door: { zone: 3700, depth: 0 },
     pit: { zone: 850, visible: src(PIT.D3L2) },
   },
-  { // F677 D3R2
+  { // F0677 D3R2
     forward: 3, right: 2,
     index: ViewSquareIndex.D3R2, floorOrder: 0x4312, sideOrder: 0x0412, doorOrders: [0x0128, 0x0439],
     viewWalls: [{ face: 'left', view: 1 }], viewFloor: 1,
@@ -288,7 +288,7 @@ const SQUARES: readonly ViewSquare[] = [
     door: { zone: 3710, depth: 0 },
     pit: { zone: 851, visible: flip(src(PIT.D3L2)) },
   },
-  { // F116 D3L
+  { // F0116 D3L
     forward: 3, right: -1,
     index: ViewSquareIndex.D3L, floorOrder: 0x3421, sideOrder: 0x0321, doorOrders: [0x0218, 0x0349], alcove: true,
     viewWalls: [{ face: 'right', view: 2 }, { face: 'front', view: 4 }], viewFloor: 2,
@@ -298,7 +298,7 @@ const SQUARES: readonly ViewSquare[] = [
     door: { zone: 3720, depth: 0 },
     pit: { zone: 852, visible: src(PIT.D3L) },
   },
-  { // F117 D3R
+  { // F0117 D3R
     forward: 3, right: 1,
     index: ViewSquareIndex.D3R, floorOrder: 0x4312, sideOrder: 0x0412, doorOrders: [0x0128, 0x0439], alcove: true,
     viewWalls: [{ face: 'left', view: 3 }, { face: 'front', view: 6 }], viewFloor: 4, doorButton: 0,
@@ -308,7 +308,7 @@ const SQUARES: readonly ViewSquare[] = [
     door: { zone: 3740, depth: 0 },
     pit: { zone: 854, visible: flip(src(PIT.D3L)) },
   },
-  { // F118 D3C
+  { // F0118 D3C
     forward: 3, right: 0,
     index: ViewSquareIndex.D3C, floorOrder: 0x3421, doorOrders: [0x0218, 0x0349], alcove: true,
     viewWalls: [{ face: 'front', view: 5 }], viewFloor: 3, doorButton: 1,
@@ -318,9 +318,9 @@ const SQUARES: readonly ViewSquare[] = [
     door: { zone: 3730, depth: 0 },
     pit: { zone: 853, visible: src(PIT.D3C) },
   },
-  { forward: 2, right: -2, index: ViewSquareIndex.D2L2, wall: { wall: Wall.D2L2, zone: 707 } }, // F678 D2L2
-  { forward: 2, right: 2, index: ViewSquareIndex.D2R2, wall: { wall: Wall.D2R2, zone: 708 } }, // F679 D2R2
-  { // F119 D2L
+  { forward: 2, right: -2, index: ViewSquareIndex.D2L2, wall: { wall: Wall.D2L2, zone: 707 } }, // F0678 D2L2
+  { forward: 2, right: 2, index: ViewSquareIndex.D2R2, wall: { wall: Wall.D2R2, zone: 708 } }, // F0679 D2R2
+  { // F0119 D2L
     forward: 2, right: -1,
     index: ViewSquareIndex.D2L, floorOrder: 0x3421, sideOrder: 0x0342, doorOrders: [0x0218, 0x0349], alcove: true,
     viewWalls: [{ face: 'right', view: 7 }, { face: 'front', view: 9 }], viewFloor: 5,
@@ -332,7 +332,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 855, visible: src(PIT.D2L), invisible: src(PIT.InvisibleD2L) },
     ceilingPit: at(src(CEILING_PIT.D2L), 864),
   },
-  { // F120 D2R
+  { // F0120 D2R
     forward: 2, right: 1,
     index: ViewSquareIndex.D2R, floorOrder: 0x4312, sideOrder: 0x0431, doorOrders: [0x0128, 0x0439], alcove: true,
     viewWalls: [{ face: 'left', view: 8 }, { face: 'front', view: 11 }], viewFloor: 7,
@@ -344,7 +344,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 857, visible: flip(src(PIT.D2L)), invisible: flip(src(PIT.InvisibleD2L)) },
     ceilingPit: at(flip(src(CEILING_PIT.D2L)), 866),
   },
-  { // F121 D2C
+  { // F0121 D2C
     forward: 2, right: 0,
     index: ViewSquareIndex.D2C, floorOrder: 0x3421, doorOrders: [0x0218, 0x0349], alcove: true,
     viewWalls: [{ face: 'front', view: 10 }], viewFloor: 6, doorButton: 2,
@@ -355,7 +355,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 856, visible: src(PIT.D2C), invisible: src(PIT.InvisibleD2C) },
     ceilingPit: at(src(CEILING_PIT.D2C), 865),
   },
-  { // F122 D1L
+  { // F0122 D1L
     forward: 1, right: -1,
     index: ViewSquareIndex.D1L, floorOrder: 0x0032, sideOrder: 0x0032, doorOrders: [0x0028, 0x0039],
     viewWalls: [{ face: 'right', view: 12 }], viewFloor: 8,
@@ -367,7 +367,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 858, visible: src(PIT.D1L), invisible: src(PIT.InvisibleD1L) },
     ceilingPit: at(src(CEILING_PIT.D1L), 867),
   },
-  { // F123 D1R
+  { // F0123 D1R
     forward: 1, right: 1,
     index: ViewSquareIndex.D1R, floorOrder: 0x0041, sideOrder: 0x0041, doorOrders: [0x0018, 0x0049],
     viewWalls: [{ face: 'left', view: 13 }], viewFloor: 10,
@@ -379,7 +379,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 860, visible: flip(src(PIT.D1L)), invisible: flip(src(PIT.InvisibleD1L)) },
     ceilingPit: at(flip(src(CEILING_PIT.D1L)), 869),
   },
-  { // F124 D1C
+  { // F0124 D1C
     forward: 1, right: 0,
     index: ViewSquareIndex.D1C, floorOrder: 0x3421, doorOrders: [0x0218, 0x0349], alcove: true,
     viewWalls: [{ face: 'front', view: VIEW_WALL_D1C_FRONT }], viewFloor: 9, doorButton: 3,
@@ -390,7 +390,7 @@ const SQUARES: readonly ViewSquare[] = [
     pit: { zone: 859, visible: src(PIT.D1C), invisible: src(PIT.InvisibleD1C) },
     ceilingPit: at(src(CEILING_PIT.D1C), 868),
   },
-  { // F125 D0L
+  { // F0125 D0L
     forward: 0, right: -1,
     index: ViewSquareIndex.D0L, floorOrder: 0x0002, sideOrder: 0x0002,
     wall: { wall: Wall.D0L, zone: 716 },
@@ -399,7 +399,7 @@ const SQUARES: readonly ViewSquare[] = [
     ceilingPit: at(src(CEILING_PIT.D0L), 870),
     ceilingPitOn: 'floorOrDoorSide',
   },
-  { // F126 D0R
+  { // F0126 D0R
     forward: 0, right: 1,
     index: ViewSquareIndex.D0R, floorOrder: 0x0001, sideOrder: 0x0001,
     wall: { wall: Wall.D0R, zone: 717 },
@@ -408,7 +408,7 @@ const SQUARES: readonly ViewSquare[] = [
     ceilingPit: at(flip(src(CEILING_PIT.D0L)), 872),
     ceilingPitOn: 'floorOrDoorSide',
   },
-  { // F127 D0C: the party's own square
+  { // F0127 D0C: the party's own square
     forward: 0, right: 0,
     index: ViewSquareIndex.D0C, always: 0x0021, fieldZone: 715,
     stairsUp: [at(stairs(Stairs.UpFrontD0CLeft), 811), at(flip(stairs(Stairs.UpFrontD0CLeft)), 812)],
@@ -455,9 +455,9 @@ interface MapColors {
 }
 
 /**
- * F096's colour part: colours 9 (gold) and 10 (flesh) start as replacement
+ * F0096's colour part: colours 9 (gold) and 10 (flesh) start as replacement
  * sets 8 and 12, then each creature type allowed on the map may replace
- * them (F093), in the six view palettes and in the D2 / D3 creature
+ * them (F0093), in the six view palettes and in the D2 / D3 creature
  * palette changes.
  */
 function mapColors(creatureTypes: readonly number[]): MapColors {
@@ -485,21 +485,21 @@ function mapColors(creatureTypes: readonly number[]): MapColors {
 /** M036 door states: C0 open .. C4 closed, C5 destroyed. */
 const DOOR_STATE_OPEN = 0
 const DOOR_STATE_CLOSED = 4
-/** F111: zone offset of the right half of an opening split door, and of its left half after that. */
+/** F0111: zone offset of the right half of an opening split door, and of its left half after that. */
 const ZONE_DOOR_RIGHT_HALF = 6
 const ZONE_DOOR_LEFT_HALF = 3
 
 export interface ViewContentsA36M {
-  /** G304_i_DungeonViewPaletteIndex: 0 brightest .. 5 darkest. */
+  /** G0304_i_DungeonViewPaletteIndex: 0 brightest .. 5 darkest. */
   readonly paletteIndex: number
-  /** F112: whether the square on the level above is an open pit. */
+  /** F0112: whether the square on the level above is an open pit. */
   readonly ceilingPitAt: (x: number, y: number) => boolean
-  /** The game tick, for F111's random flips of animated doors. */
+  /** The game tick, for F0111's random flips of animated doors. */
   readonly gameTime: number
   readonly floorItemsAt: (x: number, y: number) => readonly FloorItem[]
-  /** F175_GROUP_GetThing. */
+  /** F0175_GROUP_GetThing. */
   readonly groupAt: (x: number, y: number) => Group | undefined
-  /** F176_GROUP_GetCreatureOrdinalInCell. */
+  /** F0176_GROUP_GetCreatureOrdinalInCell. */
   readonly creatureOrdinalInCell: (group: Group, cell: number) => number
   /** Projectiles and explosions on the map. */
   readonly projectiles: readonly Projectile[]
@@ -520,7 +520,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F128_DUNGEONVIEW_Draw into `pixels`. The screen shows them with
+   * F0128_DUNGEONVIEW_Draw_CPSF into `pixels`. The screen shows them with
    * palette(paletteIndex) (F0097_DUNGEONVIEW_DrawViewport).
    */
   draw(map: DungeonMap, party: Party, contents: ViewContentsA36M): void {
@@ -537,7 +537,7 @@ export class ViewportA36M {
       this.colors.set(map, colors)
     }
     this.mapColors = colors
-    // F098: the black area is cleared, then F128 blits ceiling and floor, one of them mirrored.
+    // F0098: the black area is cleared, then F0128 blits ceiling and floor, one of them mirrored.
     this.pixels.fill(0)
     if (flipped) {
       this.blit(this.data.bitmap(CEILING_GRAPHIC), ZONE_CEILING, NO_TRANSPARENCY)
@@ -552,7 +552,7 @@ export class ViewportA36M {
     }
   }
 
-  /** G0021_aaui_Graphic562_Palette_DungeonView[paletteIndex] with the last drawn map's replacement colours (F093), as 24-bit RGB. */
+  /** G0021_aaui_Graphic562_Palette_DungeonView[paletteIndex] with the last drawn map's replacement colours (F0093), as 24-bit RGB. */
   palette(paletteIndex: number): Uint32Array {
     return this.mapColors.view[paletteIndex]
   }
@@ -587,10 +587,10 @@ export class ViewportA36M {
       if (box) this.fillWithPattern(source, box, null, COLOR_FLESH, this.random(4) + EXPLOSION_PATTERN_LAST_UNIT, this.random(64))
     },
   }
-  /** Seed of the visual-only random numbers (F113 / F115's M003 / M005), reset each game tick. */
+  /** Seed of the visual-only random numbers (F0113 / F0115's M003 / M005), reset each game tick. */
   private seed = 1
 
-  /** One of F676-F679 / F116-F127, by the square's aspect (F172). */
+  /** One of F0676-F0679 / F0116-F0127, by the square's aspect (F0172). */
   private drawSquare(map: DungeonMap, square: ViewSquare, x: number, y: number, direction: Direction, flipped: boolean, contents: ViewContentsA36M): void {
     const things = (order: number | undefined) => {
       if (order === undefined) return
@@ -612,12 +612,12 @@ export class ViewportA36M {
     const type = getSquareType(map, x, y)
     const stairs = getStairs(map, x, y)
     const door = type === Element.Door ? getDoor(map, x, y) : undefined
-    // Whether this aspect reaches F112 (see ViewSquare.ceilingPitOn).
+    // Whether this aspect reaches F0112 (see ViewSquare.ceilingPitOn).
     const on = square.ceilingPitOn ?? 'notWall'
     let ceilingPit = true
     if (stairs) {
       if (on === 'floorOrDoorSide') ceilingPit = false
-      // F172: stairs are seen from the front when the party faces along them.
+      // F0172: stairs are seen from the front when the party faces along them.
       const front = stairs.northSouth === (direction % 2 === 0)
       this.drawAll(front ? (stairs.up ? square.stairsUp : square.stairsDown) : stairs.up ? square.stairsSideUp : square.stairsSideDown)
       this.drawFloorOrnament(map, x, y, square.viewFloor)
@@ -656,7 +656,7 @@ export class ViewportA36M {
         things(square.sideOrder)
       }
     } else {
-      // F172: a closed pit is drawn as corridor.
+      // F0172: a closed pit is drawn as corridor.
       const attributes = getSquareAttributes(map, x, y)
       if (type === Element.Pit && square.pit && attributes & SquareMask.PitOpen) {
         const pit = attributes & SquareMask.PitInvisible ? square.pit.invisible : square.pit.visible
@@ -668,9 +668,9 @@ export class ViewportA36M {
       things(square.floorOrder)
     }
     if (ceilingPit) this.drawCeilingPit(square, x, y, contents)
-    // F127: D0C draws its things whatever the square.
+    // F0127: D0C draws its things whatever the square.
     if (square.always !== undefined) things(square.always)
-    // F172: a teleporter only shows (as a field over everything on it) when open and visible.
+    // F0172: a teleporter only shows (as a field over everything on it) when open and visible.
     const field = SquareMask.TeleporterOpen | SquareMask.TeleporterVisible
     if (type === Element.Teleporter && (getSquareAttributes(map, x, y) & field) === field) {
       const index = FIELD_ASPECT_INDEX[square.index]
@@ -680,7 +680,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F113_DUNGEONVIEW_DrawField: the 32 x 32 teleporter (or Fluxcage) field
+   * F0113_DUNGEONVIEW_DrawField: the 32 x 32 teleporter (or Fluxcage) field
    * pattern fills the zone, shaped by the aspect's mask (mirrored on the
    * left-hand squares) unless the aspect says not to.
    */
@@ -696,7 +696,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F133_VIDEO_BlitBoxFilledWithMaskedBitmap: fill the box with `source`
+   * F0133_VIDEO_BlitBoxFilledWithMaskedBitmap: fill the box with `source`
    * read as a stream of 16-pixel units, starting at unit `firstUnit` and
    * wrapping back to unit 0 after `lastUnit`, so the pattern never lines
    * up. Where the mask is 0 (or the pixel is `transparent`) the view shows
@@ -732,12 +732,12 @@ export class ViewportA36M {
     return this.seed % n
   }
 
-  /** F112_DUNGEONVIEW_DrawCeilingPit for the square's view. */
+  /** F0112_DUNGEONVIEW_DrawCeilingPit for the square's view. */
   private drawCeilingPit(square: ViewSquare, x: number, y: number, contents: ViewContentsA36M): void {
     if (square.ceilingPit && contents.ceilingPitAt(x, y)) this.drawSource(square.ceilingPit, square.ceilingPit.zone)
   }
 
-  /** F675 for things: native size (with flips) at scale 32 without palette changes, else shrunk. Cached. */
+  /** F0675 for things: native size (with flips) at scale 32 without palette changes, else shrunk. Cached. */
   private scaledThing(graphic: number, flip: number, scale: number, palette: readonly number[] | null): Bitmap {
     const key = `t|${graphic}|${flip}|${scale}|${palette?.join(',') ?? ''}`
     let bitmap = this.derived.get(key)
@@ -752,8 +752,8 @@ export class ViewportA36M {
   }
 
   /**
-   * F111_DUNGEONVIEW_DrawDoor: the door bitmap is copied and its ornament
-   * drawn on the copy (F109), or the destroyed-door mask that cuts the hole
+   * F0111_DUNGEONVIEW_DrawDoor: the door bitmap is copied and its ornament
+   * drawn on the copy (F0109), or the destroyed-door mask that cuts the hole
    * (C5). A closed or destroyed door is drawn in `zone`; one in state 1-3
    * in zone + state, and if it splits, as two halves: the right half in
    * zone + state + 6, the left in zone + state + 3.
@@ -786,7 +786,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F109_DUNGEONVIEW_DrawDoorOrnament onto the door bitmap `door`: native
+   * F0109_DUNGEONVIEW_DrawDoorOrnament onto the door bitmap `door`: native
    * at D1, shrunk with palette changes at D2 / D3, gold transparent.
    */
   private drawDoorOrnament(door: Bitmap, graphic: number, coordinateSet: number, depth: number): void {
@@ -794,7 +794,7 @@ export class ViewportA36M {
     this.blit(bitmap, ZONE_DOOR_ORNAMENT + coordinateSet * 3 + depth, COLOR_GOLD, 0, 0, 0, 0, door)
   }
 
-  /** F110_DUNGEONVIEW_DrawDoorButton: native at D1C, shrunk at D2C / D3C / D3R. */
+  /** F0110_DUNGEONVIEW_DrawDoorButton: native at D1C, shrunk at D2C / D3C / D3R. */
   private drawDoorButton(view: number): void {
     const bitmap = view === 3 ? this.data.bitmap(DOOR_BUTTON_GRAPHIC) : view === 2 ? this.scaled(DOOR_BUTTON_GRAPHIC, false, SCALE_D2, SCALE_D2, PALETTE_WALL_ORNAMENT_D2) : this.scaled(DOOR_BUTTON_GRAPHIC, false, SCALE_D3, SCALE_D3, PALETTE_WALL_ORNAMENT_D3)
     const box = this.blit(bitmap, ZONE_DOOR_BUTTON + DOOR_BUTTON_COORDINATE_SET + view, COLOR_FLESH)
@@ -802,7 +802,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F108_DUNGEONVIEW_DrawFloorOrnament (no footprints yet): one of the
+   * F0108_DUNGEONVIEW_DrawFloorOrnament (no footprints yet): one of the
    * ornament's 6 graphics per view floor, mirrored on the right-hand squares.
    */
   private drawFloorOrnament(map: DungeonMap, x: number, y: number, view: number | undefined): void {
@@ -815,7 +815,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F107_DUNGEONVIEW_IsDrawnWallOrnamentAnAlcove: the ornament (or
+   * F0107_DUNGEONVIEW_IsDrawnWallOrnamentAnAlcove_CPSF: the ornament (or
    * inscription) on one side of a wall square. Side views use the
    * ornament's first graphic, front views its second; D3 and D2 are shrunk
    * with palette changes, the right-hand squares' left faces mirrored. At
@@ -862,7 +862,7 @@ export class ViewportA36M {
     return !inscription && ALCOVE_ORNAMENTS.includes(ornament)
   }
 
-  /** F107 at D1C: the wall patch behind the text, then each line in zone C1000 + line, 8 pixels per character. */
+  /** F0107 at D1C: the wall patch behind the text, then each line in zone C1000 + line, 8 pixels per character. */
   private drawInscription(lines: readonly (readonly number[])[]): void {
     const wall = this.data.bitmap(FIRST_WALL_GRAPHIC + Wall.D1C)
     const patch = INSCRIPTION_WALL_PATCH
@@ -878,7 +878,7 @@ export class ViewportA36M {
     })
   }
 
-  /** F675_DUNGEONVIEW_GetScaledBitmap: graphic shrunk to scale / 32 (F129) with palette changes, optionally mirrored. Cached. */
+  /** F0675_DUNGEONVIEW_GetScaledBitmap: graphic shrunk to scale / 32 (F0129) with palette changes, optionally mirrored. Cached. */
   private scaled(graphic: number, flip: boolean, horizontalScale: number, verticalScale: number, palette: readonly number[]): Bitmap {
     const key = `${graphic}|${flip}|${horizontalScale}|${verticalScale}|${palette.join(',')}`
     let bitmap = this.derived.get(key)
@@ -895,7 +895,7 @@ export class ViewportA36M {
     for (const d of draws ?? []) this.drawSource(d, d.zone)
   }
 
-  /** F104 / F105 for a graphic or negative bitmap sub-rectangle. */
+  /** F0104 / F0105 for a graphic or negative bitmap sub-rectangle. */
   private drawSource(source: Source, zone: number): void {
     const bitmap = source.flip ? this.data.flippedBitmap(source.graphic) : this.data.bitmap(source.graphic)
     this.blit(bitmap, zone, COLOR_FLESH, source.x ?? 0, source.width ?? 0)
@@ -907,7 +907,7 @@ export class ViewportA36M {
   }
 
   /**
-   * F635 + F132: place `bitmap` in zone `zone` and blit it into `target`
+   * F0635_ + F0132: place `bitmap` in zone `zone` and blit it into `target`
    * (the viewport, or a bitmap such as a door being decorated), skipping
    * colour `transparent`. A non-zero `width` / `height` is the size of the
    * part starting at column `sourceX` / row `sourceY` that is placed (the
@@ -959,5 +959,5 @@ function flipBitmap(bitmap: Bitmap, vertical: boolean): Bitmap {
   return { width, height, pixels }
 }
 
-/** The squares F128 looks at (not D4, where only explosions show), relative to the party. */
+/** The squares F0128 looks at (not D4, where only explosions show), relative to the party. */
 export const VIEWED_SQUARES: readonly { readonly forward: number; readonly right: number }[] = SQUARES.filter((s) => s.forward < 4)

@@ -5,7 +5,7 @@ import { Slot, championFromMirrorText, equip } from './champion.ts'
 
 /**
  * Objects don't exist yet: light powers of the torches the party would be
- * holding, for F337. One torch of power 5 (light amount 40) gives palette 3
+ * holding, for F0337. One torch of power 5 (light amount 40) gives palette 3
  * of 6, dim enough that light spells visibly brighten the dungeon.
  */
 export const MOCK_TORCH_LIGHT_POWERS: readonly number[] = [5]
@@ -31,7 +31,7 @@ export function createMockParty(mirrors: readonly ChampionMirror[], start: Party
     if (!found) throw new Error(`No champion mirror for ${name}`)
     return found
   }
-  // F280 seats champions from the front-left view cell clockwise.
+  // F0280 seats champions from the front-left view cell clockwise.
   const recruit = (name: string, viewCell: number, food: number, water: number) =>
     championFromMirrorText(mirror(name).text, { portraitIndex: mirror(name).portraitIndex, cell: (viewCell + direction) & 3, direction, food, water })
   const iaido = recruit('IAIDO', 0, 1600, 1700)
@@ -50,7 +50,7 @@ export function createMockParty(mirrors: readonly ChampionMirror[], start: Party
   equip(iaido, Slot.ActionHand, weapon(WeaponType.SamuraiSword), itemWeight)
   equip(zed, Slot.ActionHand, weapon(WeaponType.Axe), itemWeight)
 
-  // F282: the first champion to join becomes leader and magic caster.
+  // F0282: the first champion to join becomes leader and magic caster.
   return {
     mapIndex: start.mapIndex,
     x: start.x,

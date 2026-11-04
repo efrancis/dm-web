@@ -21,12 +21,12 @@ export interface Champion {
   direction: Direction
   currentHealth: number
   maximumHealth: number
-  /** In tenths: the UI shows stamina / 10 (F290). */
+  /** In tenths: the UI shows stamina / 10 (F0290). */
   currentStamina: number
   maximumStamina: number
   currentMana: number
   maximumMana: number
-  /** Range -1024..2047. Below 0 the panel bar turns yellow, below -512 red (F344). */
+  /** Range -1024..2047. Below 0 the panel bar turns yellow, below -512 red (F0344). */
   food: number
   water: number
   /** Indexed by Statistic. */
@@ -49,13 +49,13 @@ export interface Champion {
   symbolStep: number
   /** CHAMPION.Load, in tenths of a kilo: the weight of everything carried (see equip()). */
   load: number
-  /** CHAMPION.Skills[].TemporaryExperience: recent practice, which counts toward skill levels and fades (F331). */
+  /** CHAMPION.Skills[].TemporaryExperience: recent practice, which counts toward skill levels and fades (F0331). */
   temporaryExperience: number[]
   /** G2016_ai_SkillRecentlyUpgraded: base skills that gained a level since the champion's skills were last looked at. */
   skillRecentlyUpgraded: boolean[]
   /** CHAMPION.ActionDefense: defense added by the action being recovered from (e.g. Parry). */
   actionDefense: number
-  /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C255_ACTION_NONE = 255). */
+  /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C0xFF_ACTION_NONE). */
   actionIndex: number
   /**
    * MASK0x0008_DISABLE_ACTION: the champion is recovering from an action or
@@ -64,11 +64,11 @@ export interface Champion {
   actionDisabled: boolean
   /** CHAMPION.EnableActionEventIndex: the C11 event that ends the cooldown. */
   enableActionEvent: TimelineEvent<typeof EventType.EnableChampionAction> | null
-  /** G409_ai_ChampionPendingDamage: damage to apply at the end of the tick (F320). */
+  /** G0409_ai_ChampionPendingDamage: damage to apply at the end of the tick (F0320). */
   pendingDamage: number
-  /** G410_ai_ChampionPendingWounds: wound bits to add at the end of the tick. */
+  /** G0410_ai_ChampionPendingWounds: wound bits to add at the end of the tick. */
   pendingWounds: number
-  /** CHAMPION.MaximumDamageReceived this tick, and where the blow came from: the champion turns that way (F390). */
+  /** CHAMPION.MaximumDamageReceived this tick, and where the blow came from: the champion turns that way (F0390). */
   maximumDamageReceived: number
   directionMaximumDamageReceived: Direction
 }
@@ -98,7 +98,7 @@ export type Statistic = (typeof Statistic)[keyof typeof Statistic]
 export const Skill = { Fighter: 0, Ninja: 1, Priest: 2, Wizard: 3 } as const
 
 /**
- * Port of F303_CHAMPION_GetSkillLevel, without object modifiers (the
+ * Port of F0303_CHAMPION_GetSkillLevel, without object modifiers (the
  * Firestaff, pendants, ...). Temporary experience counts unless
  * `ignoreTemporaryExperience`. A hidden skill (4-19) averages its experience
  * with its base class; level 1 below 500, +1 per doubling.
@@ -153,7 +153,7 @@ export const Slot = {
 export type Slot = (typeof Slot)[keyof typeof Slot]
 export const SLOT_COUNT = 30
 
-/** F279_CHAMPION_GetDecodedValue: base-16 digits written as 'A'-'P'. */
+/** F0279_CHAMPION_GetDecodedValue: base-16 digits written as 'A'-'P'. */
 function decodeValue(s: string): number {
   let v = 0
   for (const ch of s) v = (v << 4) + (ch.charCodeAt(0) - 65)
@@ -170,7 +170,7 @@ export interface MirrorPlacement {
 
 /**
  * Build a champion from a Hall of Champions mirror record, as
- * F280_CHAMPION_AddCandidateChampionToParty decodes it. Fields are separated
+ * F0280_CHAMPION_AddCandidateChampionToParty decodes it. Fields are separated
  * by '|' (the decoded text's line breaks):
  *
  *   NAME|TITLE1|TITLE2|G|hhhhssssmmmm|LLSSDDWWVVAAFF|16 skill levels
@@ -188,7 +188,7 @@ export function equip(champion: Champion, slot: number, item: Item | null, weigh
 export function championFromMirrorText(text: string, placement: MirrorPlacement): Champion {
   const [name, title1, title2, gender, vitals, stats, skills] = text.split('|')
   const statistics = Array.from({ length: 7 }, (_, i) => {
-    // F0280 (3.x): every statistic is at least 30 and has a minimum of 30 (the Atari versions gave Luck a minimum of 10).
+    // F0280: every statistic is at least 30 and has a minimum of 30.
     const value = Math.max(30, decodeValue(stats.slice(i * 2, i * 2 + 2)))
     return { maximum: value, current: value, minimum: 30 }
   })

@@ -4,7 +4,7 @@
  * Loads public/a36m/layout.bin and zones.json (tools/export-a36m.ts).
  *
  * Modes:
- *   ui      every zone that resolves as a box (F638 GetZone): UI areas and
+ *   ui      every zone that resolves as a box (F0638 GetZone): UI areas and
  *           mouse boxes, plus boxes inside the viewport
  *   walls   the 16 wall zones (C702-C717) with the size of wall set 0's
  *           bitmaps, i.e. where 3.6 draws each visible wall
@@ -22,7 +22,7 @@ type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 export type LayoutOverlayMode = 'off' | 'ui' | 'walls' | 'points'
 const MODES: readonly LayoutOverlayMode[] = ['off', 'ui', 'walls', 'points']
 
-/** A36M G2067/G2068_i_ViewportScreenX/Y. */
+/** A36M G2067_i_ViewportScreenX / G2068_i_ViewportScreenY. */
 const VIEWPORT_X = 0
 const VIEWPORT_Y = 33
 /** Layout record every viewport-relative zone descends from. */

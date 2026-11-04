@@ -1,7 +1,7 @@
 /**
  * DM's timeline (TIMELINE.C): a queue of events, each due on a game tick.
  * The tick engine (core/tickEngine.ts) calls process() once per tick, as
- * F002_MAIN_GameLoop calls F261_TIMELINE_Process.
+ * F0002_MAIN_GameLoop_CPSDF calls F0261_TIMELINE_Process_CPSEF.
  */
 import type { Group } from '../creatures/groups.ts'
 import type { Explosion, Projectile } from '../dungeon/projectiles.ts'
@@ -43,7 +43,7 @@ export const EventType = {
   MoveProjectileIgnoreImpacts: 48,
   /** C49_EVENT_MOVE_PROJECTILE. */
   MoveProjectile: 49,
-  /** C60_EVENT_MOVE_GROUP_SILENT: a group waiting to arrive on a square tries again (F265, F252). */
+  /** C60_EVENT_MOVE_GROUP_SILENT: a group waiting to arrive on a square tries again (F0265, F0252). */
   MoveGroup: 60,
   /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
   Light: 70,
@@ -56,7 +56,7 @@ export const isGroupEventType = (type: number): type is GroupEventType => type >
 
 /**
  * Group events are addressed by map and square (EVENT.B.Location): the group there
- * is the one that acts. `ticks` is EVENT.C.Ticks, the delay F208 carries
+ * is the one that acts. `ticks` is EVENT.C.Ticks, the delay F0208 carries
  * between interleaved aspect and behaviour updates.
  */
 export interface GroupEventPayload {
@@ -67,7 +67,7 @@ export interface GroupEventPayload {
   readonly ticks: number
 }
 
-/** The square event types F272 sends sensor effects as (G059_auc_Graphic562_SquareTypeToEventType). */
+/** The square event types F0272 sends sensor effects as (G0059_auc_Graphic562_SquareTypeToEventType). */
 export type SquareEventType = Extract<EventType, 5 | 6 | 8 | 9 | 10>
 
 /** EVENT.B.Location + EVENT.C.A of a square event, with the map EVENT.Map_Time names. */
@@ -95,12 +95,12 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
 }
 
 export interface TimelineEvent<T extends EventType = EventType> {
-  /** The game tick (G313_ul_GameTime value) the event runs on. */
+  /** The game tick (G0313_ul_GameTime value) the event runs on. */
   readonly tickToExecute: number
   readonly eventType: T
   /**
    * EVENT.A.A.Priority. Simultaneous events run highest type first, then
-   * highest priority, then lowest event slot first (F234).
+   * highest priority, then lowest event slot first (F0234).
    */
   readonly priority: number
   readonly payload: EventPayloads[T]
@@ -108,10 +108,10 @@ export interface TimelineEvent<T extends EventType = EventType> {
 
 type Handler<T extends EventType> = (event: TimelineEvent<T>) => void
 
-/** Each pending event's index in G0370_ps_Events: F234's last tie-break compares event addresses. */
+/** Each pending event's index in G0370_ps_Events: F0234's last tie-break compares event addresses. */
 const slots = new WeakMap<TimelineEvent, number>()
 
-/** F234_TIMELINE_IsEventABeforeEventB. */
+/** F0234_TIMELINE_IsEventABeforeEventB. */
 function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
   if (a.tickToExecute !== b.tickToExecute) return a.tickToExecute < b.tickToExecute
   // EVENT.A.Type_Priority: a big-endian word, type in the high byte.
@@ -124,20 +124,20 @@ function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
 export class Timeline {
   private events: TimelineEvent[] = []
   /**
-   * F0651 / F0237 / F0238 (3.x): free event slots are a list, most recently
+   * F0651 / F0237 / F0238: free event slots are a list, most recently
    * freed first; slots never used yet follow in ascending order.
    */
   private readonly freeSlots: number[] = []
   private nextUnusedSlot = 0
   private readonly handlers = new Map<EventType, Handler<EventType>>()
 
-  /** Register what runs when events of `type` expire (F261's switch). */
+  /** Register what runs when events of `type` expire (F0261's switch). */
   on<T extends EventType>(type: T, handler: Handler<T>): void {
     if (this.handlers.has(type)) throw new Error(`Event type ${type} already has a handler`)
     this.handlers.set(type, handler as unknown as Handler<EventType>)
   }
 
-  /** F238_TIMELINE_AddEvent_GetEventIndex. Returns the event, to delete it later. */
+  /** F0238_TIMELINE_AddEvent_GetEventIndex_CPSE. Returns the event, to delete it later. */
   add<T extends EventType>(event: TimelineEvent<T>): TimelineEvent<T> {
     slots.set(event, this.freeSlots.length ? this.freeSlots.pop()! : this.nextUnusedSlot++)
     let i = this.events.length
@@ -146,7 +146,7 @@ export class Timeline {
     return event
   }
 
-  /** F237_TIMELINE_DeleteEvent. */
+  /** F0237_TIMELINE_DeleteEvent. */
   delete(event: TimelineEvent): void {
     const i = this.events.indexOf(event)
     if (i === -1) return
@@ -154,7 +154,7 @@ export class Timeline {
     this.freeSlots.push(slots.get(event)!)
   }
 
-  /** Delete every event matching `predicate` (F181 and friends scan the event table in slot order). */
+  /** Delete every event matching `predicate` (F0181 and friends scan the event table in slot order). */
   deleteWhere(predicate: (event: TimelineEvent) => boolean): void {
     const doomed = this.events.filter(predicate).sort((a, b) => slots.get(a)! - slots.get(b)!)
     for (const event of doomed) this.delete(event)
@@ -170,12 +170,12 @@ export class Timeline {
   }
 
   /**
-   * F261_TIMELINE_Process: run every event due at or before `gameTime`,
+   * F0261_TIMELINE_Process_CPSEF: run every event due at or before `gameTime`,
    * earliest first. Events added meanwhile run too if they are already due.
    */
   process(gameTime: number): void {
     while (this.events.length && this.events[0].tickToExecute <= gameTime) {
-      // F261 deletes the event (freeing its slot) before processing it.
+      // F0261 deletes the event (freeing its slot) before processing it.
       const event = this.events[0]
       this.delete(event)
       const handler = this.handlers.get(event.eventType)

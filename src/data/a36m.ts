@@ -58,7 +58,7 @@ export class A36MData {
     }
   }
 
-  /** Bitmap graphic `index`, decoded once (F489_MEMORY_GetNativeBitmapOrGraphic). */
+  /** Bitmap graphic `index`, decoded once (F0489_MEMORY_GetNativeBitmapOrGraphic). */
   bitmap(index: number): IndexedBitmap {
     let bitmap = this.bitmaps.get(index)
     if (!bitmap) {
@@ -70,7 +70,7 @@ export class A36MData {
 
   /**
    * Graphic `index` mirrored left to right. 3.x flips the 16-pixel padded
-   * bitmap and then shifts it by 16 - (width & 15) (F1000, F105, F791), which
+   * bitmap and then shifts it by 16 - (width & 15) (F1000, F0105, F0791), which
    * comes to the plain mirror image of the unpadded bitmap used here.
    */
   flippedBitmap(index: number): IndexedBitmap {

@@ -8,7 +8,7 @@ import { type Champion, Slot, Statistic, getSkillLevel } from './champion.ts'
  * Armour and shields are not modelled yet.
  */
 
-/** Port of F306_CHAMPION_GetStaminaAdjustedValue: below half stamina, values shrink towards half. */
+/** Port of F0306_CHAMPION_GetStaminaAdjustedValue: below half stamina, values shrink towards half. */
 export function staminaAdjustedValue(champion: Champion, value: number): number {
   const halfMaximumStamina = champion.maximumStamina >> 1
   if (champion.currentStamina < halfMaximumStamina) {
@@ -18,7 +18,7 @@ export function staminaAdjustedValue(champion: Champion, value: number): number 
   return value
 }
 
-/** Port of F309_CHAMPION_GetMaximumLoad (without Elven Boots), rounded up to a multiple of 10. */
+/** Port of F0309_CHAMPION_GetMaximumLoad (without Elven Boots), rounded up to a multiple of 10. */
 export function getMaximumLoad(champion: Champion): number {
   let maximumLoad = staminaAdjustedValue(champion, (champion.statistics[Statistic.Strength].current << 3) + 100)
   if (champion.wounds) {
@@ -29,7 +29,7 @@ export function getMaximumLoad(champion: Champion): number {
 }
 
 /**
- * Port of F310_CHAMPION_GetMovementTicks (without Boots of Speed): 2 ticks
+ * Port of F0310_CHAMPION_GetMovementTicks (without Boots of Speed): 2 ticks
  * per step, 3 above 5/8 of the maximum load, more when overloaded; wounded
  * feet slow the champion down further. (BUG0_72: a load exactly at the
  * maximum counts as overloaded.)
@@ -53,9 +53,7 @@ export function getMovementTicks(champion: Champion): number {
 /**
  * Port of F0307_CHAMPION_GetStatisticAdjustedAttack: the attack scaled by
  * (170 - statistic) / 128, or an eighth of it when the statistic is above
- * 154. (The Atari versions' BUG0_41, a compiler bug that ignored the
- * statistic, doesn't exist on the Amiga: Vitality, Anti-fire and Anti-magic
- * really reduce attacks.)
+ * 154: Vitality, Anti-fire and Anti-magic reduce attacks.
  */
 export function statisticAdjustedAttack(champion: Champion, statistic: number, attack: number): number {
   const factor = 170 - champion.statistics[statistic].current
@@ -84,7 +82,7 @@ export function getDexterity(champion: Champion): number {
   return Math.min(Math.max(dexterity >> 1, 1 + random(8)), 100 - random(8))
 }
 
-/** DEFS.H weapon classes and the skills F312 uses with them. */
+/** DEFS.H weapon classes and the skills F0312 uses with them. */
 const CLASS_SWING_WEAPON = 0
 const CLASS_DAGGER_AND_AXES = 2
 const CLASS_FIRST_BOW = 16
@@ -94,7 +92,7 @@ const SKILL_THROW = 10
 const SKILL_SHOOT = 11
 
 /**
- * Port of F312_CHAMPION_GetStrength: how hard a champion hits with what is
+ * Port of F0312_CHAMPION_GetStrength: how hard a champion hits with what is
  * in `slot`. Strength plus 0-15, plus or minus for the object's weight
  * compared to a sixteenth of the champion's maximum load (light objects
  * hit weakly, very heavy ones are unwieldy); a weapon adds its own strength
@@ -128,11 +126,11 @@ export function getStrength(champion: Champion, slot: number): number {
   return Math.min(Math.max(strength >> 1, 0), 100)
 }
 
-/** MASK0x8000_USE_SHARP_DEFENSE, or'ed into F313's wound index. */
+/** MASK0x8000_USE_SHARP_DEFENSE, or'ed into F0313's wound index. */
 export const USE_SHARP_DEFENSE = 0x8000
 
 /**
- * Port of F313_CHAMPION_GetWoundDefense without armour, shields or the
+ * Port of F0313_CHAMPION_GetWoundDefense without armour, shields or the
  * party shield: a random share of vitality (halved against sharp attacks)
  * plus the defense of the action being recovered from (Parry, Block...),
  * less if that body part is already wounded, halved into 0-100.

@@ -45,26 +45,25 @@ import {
   wariness,
 } from './creatureInfo.ts'
 
-/** M58_EXPERIENCE: how much fighting this creature teaches. */
+/** M058_EXPERIENCE: how much fighting this creature teaches. */
 const creatureExperience = (properties: number) => (properties >> 8) & 0x000f
-/** CREATURE_INFO.Dexterity 255: the creature always hits and is never hit (3.x). */
+/** CREATURE_INFO.Dexterity 255: the creature always hits and is never hit. */
 const ALWAYS_HITS = 255
 /** C255_UNKNOWN in CREATURE_INFO.AttackTicks. */
 const NEVER_ATTACKS = 255
 /** C255_IMMUNE_TO_DAMAGE in CREATURE_INFO.Defense. */
 const IMMUNE_TO_DAMAGE = 255
-/** M60_FIRE_RESISTANCE; 15 = immune. */
+/** M060_FIRE_RESISTANCE; 15 = immune. */
 const fireResistance = (resistances: number) => (resistances >> 4) & 0x000f
 /** C07_SKILL_PARRY. */
 const SKILL_PARRY = 7
-/** Weapon icons F231 treats specially. */
+/** Weapon icons F0231 treats specially. */
 const ICON_DIAMOND_EDGE = 39
 const ICON_VORPAL_BLADE = 40
 const ICON_HARDCLEAVE = 43
 
 /**
- * Creature groups and their AI, ported from GROUP1.C / GROUP2.C of
- * Dungeon Master 1.2 (EN). A group is 1-4 creatures of one type on one
+ * Creature groups and their AI (GROUP.C). A group is 1-4 creatures of one type on one
  * square; quarter-square creatures stand in the square's four cells (0 NW,
  * 1 NE, 2 SE, 3 SW), like champions do in the party's square.
  */
@@ -98,15 +97,15 @@ export interface Group {
   readonly type: CreatureType
   /**
    * The map the group is on. Groups on the party's map are active
-   * (ACTIVE_GROUP) and behave fully; the others only wander now and then (F209).
+   * (ACTIVE_GROUP) and behave fully; the others only wander now and then (F0209).
    */
   mapIndex: number
-  /** -1 while the group waits to arrive somewhere (F265). */
+  /** -1 while the group waits to arrive somewhere (F0265). */
   x: number
   y: number
   /** Creature 0 first; GROUP.Count is creatures.length - 1. */
   creatures: Creature[]
-  /** Cells == C255_SINGLE_CENTERED_CREATURE: a lone creature in the middle of the square. */
+  /** Cells == C0xFF_SINGLE_CENTERED_CREATURE: a lone creature in the middle of the square. */
   centered: boolean
   behavior: Behavior
   /** ACTIVE_GROUP.LastMoveTime: the low byte of the game time of the last move. */
@@ -121,14 +120,14 @@ export interface Group {
   homeY: number
 }
 
-/** C0..C2_OUTCOME of F190. */
+/** C0..C2_OUTCOME of F0190. */
 export const Outcome = { KilledNone: 0, KilledSome: 1, KilledAll: 2 } as const
 export type Outcome = (typeof Outcome)[keyof typeof Outcome]
 
-/** CM1..CM3_EVENT_CREATE_REACTION_EVENT_*: F209 called directly to schedule a reaction. */
+/** CM1..CM3_EVENT_CREATE_REACTION_EVENT_*: F0209 called directly to schedule a reaction. */
 const Reaction = { PartyIsAdjacent: -1, HitByProjectile: -2, DangerOnSquare: -3 } as const
 
-/** C4_BEHAVIOR_USELESS: F180/F184 reset any behaviour from here up (flee, attack, approach) to wander. */
+/** C4_BEHAVIOR_USELESS: F0180/F0184 reset any behaviour from here up (flee, attack, approach) to wander. */
 const BEHAVIOR_USELESS = 4
 
 const isGroupEventAt = (payload: object, mapIndex: number, x: number, y: number) =>
@@ -140,11 +139,11 @@ const groupKey = (mapIndex: number, x: number, y: number) => `${mapIndex},${x},$
 const next = (d: number) => ((d + 1) & 3) as Direction
 const previous = (d: number) => ((d + 3) & 3) as Direction
 const opposite = (d: number) => ((d + 2) & 3) as Direction
-/** F226 / M38_DISTANCE: Manhattan distance. */
+/** F0226 / M038_DISTANCE: Manhattan distance. */
 const distance = (x1: number, y1: number, x2: number, y2: number) => Math.abs(x1 - x2) + Math.abs(y1 - y2)
 
 /**
- * Port of F227_GROUP_IsDestinationVisibleFromSource: is the destination in
+ * Port of F0227_GROUP_IsDestinationVisibleFromSource: is the destination in
  * the 90-degree cone looking `direction` from the source? (The other
  * directions are reduced to the West case by swapping coordinates.)
  */
@@ -164,9 +163,9 @@ function isDestinationVisibleFromSource(direction: number, sx: number, sy: numbe
 }
 
 /**
- * Port of F228_GROUP_GetDirectionsWhereDestinationIsVisibleFromSource: the
+ * Port of F0228_GROUP_GetDirectionsWhereDestinationIsVisibleFromSource: the
  * main direction toward the destination, and a secondary one
- * (G363_i_SecondaryDirectionToOrFromParty) to try if that is blocked.
+ * (G0363_i_SecondaryDirectionToOrFromParty) to try if that is blocked.
  */
 function directionsToward(sx: number, sy: number, dx: number, dy: number): { primary: Direction; secondary: Direction } {
   if (sx === dx) return { primary: sy > dy ? 0 : 2, secondary: ((random(65536) & 2) + 1) as Direction }
@@ -186,7 +185,7 @@ function directionsToward(sx: number, sy: number, dx: number, dy: number): { pri
 }
 
 /**
- * Port of F199_GROUP_GetDistanceBetweenUnblockedSquares: walk a line from
+ * Port of F0199_GROUP_GetDistanceBetweenUnblockedSquares: walk a line from
  * the destination back toward the source; 0 if a square on it is blocked,
  * otherwise the distance between the squares.
  */
@@ -218,7 +217,7 @@ function distanceBetweenUnblockedSquares(sx: number, sy: number, dx: number, dy:
   return distance(sx, sy, dx, dy)
 }
 
-/** The C29-C41 event a group receives, and its F208 tick carry. */
+/** The C29-C41 event a group receives, and its F0208 tick carry. */
 interface NextEvent {
   time: number
   type: GroupEventType
@@ -228,12 +227,12 @@ interface NextEvent {
   y: number
 }
 
-/** F209's per-call globals (G381-G390) and locals. */
+/** F0209's per-call globals (G0381-G0390) and locals. */
 interface AiContext {
   distanceToParty: number
   primaryToParty: Direction
   secondaryToParty: Direction
-  /** G363_i_SecondaryDirectionToOrFromParty, set by every F228 call. */
+  /** G0363_i_SecondaryDirectionToOrFromParty, set by every F0228 call. */
   secondary: Direction
   testedDirections: boolean[]
   blockedByParty: boolean
@@ -252,7 +251,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   private readonly paletteIndex: () => number
   private readonly experience: ExperienceContext
   private readonly bySquare = new Map<string, Group>()
-  /** Set while a group falls: where its dead creatures' possessions drop (F187). */
+  /** Set while a group falls: where its dead creatures' possessions drop (F0187). */
   private dropPossessionsAt: { mapIndex: number; x: number; y: number } | null = null
   private ctx: AiContext = {
     distanceToParty: 0,
@@ -287,14 +286,14 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return this.dungeon.maps[this.party.mapIndex]
   }
 
-  /** F175_GROUP_GetThing, on the party's map unless another is given. */
+  /** F0175_GROUP_GetThing, on the party's map unless another is given. */
   groupAt(x: number, y: number, mapIndex = this.party.mapIndex): Group | undefined {
     return this.bySquare.get(groupKey(mapIndex, x, y))
   }
 
   /**
-   * Place a new group, as F185_GROUP_GetGenerated builds one, then activate
-   * it as the party arriving on the map does (F183 + F180). Each creature
+   * Place a new group, as F0185_GROUP_GetGenerated builds one, then activate
+   * it as the party arriving on the map does (F0183 + F0180). Each creature
    * gets base health x `healthMultiplier` plus up to a quarter more. Groups
    * of several creatures start in consecutive cells from a random one; a
    * lone creature stands in the middle of the square.
@@ -352,7 +351,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F180_GROUP_StartWandering: the group's first behaviour event, 1 tick
+   * F0180_GROUP_StartWandering: the group's first behaviour event, 1 tick
    * from now; a group that was attacking, approaching or fleeing wanders.
    */
   startWandering(x: number, y: number, mapIndex: number): void {
@@ -363,7 +362,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F183_GROUP_AddActiveGroup: a group arriving where the party is (or the
+   * F0183_GROUP_AddActiveGroup: a group arriving where the party is (or the
    * party arriving where it is) starts afresh: its home and prior square
    * are where it stands, it may move at once, every creature faces the
    * group's direction (creature 0's) and gets a new look.
@@ -381,7 +380,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F184_GROUP_RemoveActiveGroup: a group the party leaves behind (or that
+   * F0184_GROUP_RemoveActiveGroup: a group the party leaves behind (or that
    * leaves the party's map) keeps only one direction for all its creatures,
    * and stops attacking, approaching or fleeing.
    */
@@ -391,7 +390,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (group.behavior >= BEHAVIOR_USELESS) group.behavior = Behavior.Wander
   }
 
-  // --- Moving between squares and maps (MoveCreatures, for F267) -----------------
+  // --- Moving between squares and maps (MoveCreatures, for F0267) -----------------
 
   /** Whether a group stands on a square of a map (for floor sensors). */
   groupOn = (mapIndex: number, x: number, y: number): boolean => this.bySquare.has(groupKey(mapIndex, x, y))
@@ -400,14 +399,14 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return hasAttribute(creatureInfo(group.type), CreatureAttribute.Levitation)
   }
 
-  /** F139_DUNGEON_IsCreatureAllowedOnMap. */
+  /** F0139_DUNGEON_IsCreatureAllowedOnMap. */
   isAllowedOnMap(group: Group, mapIndex: number): boolean {
     return this.dungeon.maps[mapIndex].creatureTypes.includes(group.type)
   }
 
   /**
-   * F191 with NotMoving FALSE: the fixed possessions of creatures that die
-   * falling drop where the group lands (F187), not on the pit above.
+   * F0191 with NotMoving FALSE: the fixed possessions of creatures that die
+   * falling drop where the group lands (F0187), not on the pit above.
    */
   fallDamage(group: Group, landing: { mapIndex: number; x: number; y: number }): boolean {
     this.dropPossessionsAt = landing
@@ -419,7 +418,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F262_MOVE_GetTeleporterRotatedGroupResult: every creature faces
+   * Port of F0262_MOVE_GetTeleporterRotatedGroupResult: every creature faces
    * the new direction (the teleporter's absolute one, or creature 0's turned
    * by the rotation). Cells turn with the group's turn (new direction minus
    * creature 0's old one), except that quarter-square creatures keep their
@@ -454,9 +453,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F188_GROUP_DropGroupPossessions + F189_GROUP_Delete: the group leaves
+   * F0188_GROUP_DropGroupPossessions + F0189_GROUP_Delete: the group leaves
    * the dungeon. Groups carry no possessions yet; their fixed possessions
-   * (a Skeleton's falchion...) drop where given (F187), if anywhere.
+   * (a Skeleton's falchion...) drop where given (F0187), if anywhere.
    */
   deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null): void {
     const { mapIndex: groupMap, x: groupX, y: groupY } = group
@@ -464,7 +463,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (groupX >= 0) {
       this.deleteEvents(groupX, groupY, groupMap)
       this.unlinkGroup(group)
-      // F189 moves the group off its square through F267: floor sensors notice it leave.
+      // F0189 moves the group off its square through F0267: floor sensors notice it leave.
       if (!this.isLevitating(group)) this.mover.groupLeftSquare(groupMap, groupX, groupY)
     }
     if (dropFixedPossessionsAt) {
@@ -474,9 +473,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F003_MAIN_ProcessNewPartyMap: F194 deactivates the groups of the map
+   * F0003_MAIN_ProcessNewPartyMap_CPSE: F0194 deactivates the groups of the map
    * the party left (they keep their events and go on wandering slowly),
-   * F195 activates those of its new map and starts them wandering.
+   * F0195 activates those of its new map and starts them wandering.
    */
   partyChangedMap(oldMapIndex: number): void {
     for (const group of this.allGroups) if (group.mapIndex === oldMapIndex && group.x >= 0) this.deactivate(group)
@@ -487,14 +486,14 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     }
   }
 
-  /** F366: the party walked into a group. It turns to attack (reaction C31, after 1 tick). */
+  /** F0366: the party walked into a group. It turns to attack (reaction C31, after 1 tick). */
   partyBumpedInto(x: number, y: number): void {
     this.processEvent(Reaction.PartyIsAdjacent, x, y, 0)
   }
 
   // --- Perception and movement ---------------------------------------------
 
-  /** F197_GROUP_IsViewPartyBlocked: walls, and doors at least 3/4 closed that creatures can't see through. */
+  /** F0197_GROUP_IsViewPartyBlocked: walls, and doors at least 3/4 closed that creatures can't see through. */
   private isViewBlocked = (x: number, y: number): boolean => {
     const type = getSquareType(this.map, x, y)
     if (type === Element.Door) {
@@ -504,15 +503,15 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return type === Element.Wall
   }
 
-  /** F198_GROUP_IsSmellPartyBlocked: only walls stop smell. */
+  /** F0198_GROUP_IsSmellPartyBlocked: only walls stop smell. */
   private isSmellBlocked = (x: number, y: number): boolean => getSquareType(this.map, x, y) === Element.Wall
 
   /**
-   * Port of F200_GROUP_GetDistanceToVisibleParty: can the creature (or any
+   * Port of F0200_GROUP_GetDistanceToVisibleParty: can the creature (or any
    * creature in the group, for index -1) see the party? It looks only in the
    * direction it faces (all around for side attackers), and not through
    * walls or closed doors. Its sight range is shorter in the dark (except
-   * with night vision) and blurred in 3.x: a creature may notice a party
+   * with night vision) and blurred: a creature may notice a party
    * up to 4 squares beyond it or miss it 3 squares inside it, and next to
    * the party it also counts its other senses, so it can miss an adjacent
    * party. Returns the distance, or 0.
@@ -539,7 +538,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F201_GROUP_GetSmelledPartyPrimaryDirectionOrdinal, without scents (the
+   * F0201_GROUP_GetSmelledPartyPrimaryDirectionOrdinal, without scents (the
    * party leaves none yet): a creature smells a party within half its smell
    * range unless walls are in the way.
    */
@@ -555,7 +554,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F202_GROUP_IsMovementPossible: walls and the map edge block,
+   * Port of F0202_GROUP_IsMovementPossible: walls and the map edge block,
    * and so do open pits, unless the creature levitates or (when allowed,
    * for fleeing creatures) the pit is imaginary; wary creatures avoid
    * teleporters to maps they can't live on; the party's square blocks (and
@@ -597,7 +596,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return !this.groupAt(dest.x, dest.y, group.mapIndex)
   }
 
-  /** F203_GROUP_GetFirstPossibleMovementDirectionOrdinal, among directions not yet tried. */
+  /** F0203_GROUP_GetFirstPossibleMovementDirectionOrdinal, among directions not yet tried. */
   private firstPossibleMovementDirectionOrdinal(group: Group): number {
     for (let dir = 0; dir < 4; dir++) {
       if (!this.ctx.testedDirections[dir] && this.isMovementPossible(group, group.x, group.y, dir)) return dir + 1
@@ -606,7 +605,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F205_GROUP_SetDirection: a creature turning around turns a
+   * Port of F0205_GROUP_SetDirection: a creature turning around turns a
    * quarter at a time; two half-square creatures turn together.
    */
   private setDirection(group: Group, direction: number, creatureIndex: number, twoHalfSquareCreatures: boolean): void {
@@ -619,7 +618,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     }
   }
 
-  /** Port of F206_GROUP_SetDirectionGroup: creature 0 and, at random, the others. */
+  /** Port of F0206_GROUP_SetDirectionGroup: creature 0 and, at random, the others. */
   private setDirectionGroup(group: Group, direction: number): void {
     const size = creatureSize(creatureInfo(group.type))
     let index = group.creatures.length - 1
@@ -630,7 +629,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     } while (index--)
   }
 
-  /** Port of F176_GROUP_GetCreatureOrdinalInCell: creature index + 1 in that cell, or 0. */
+  /** Port of F0176_GROUP_GetCreatureOrdinalInCell: creature index + 1 in that cell, or 0. */
   creatureOrdinalInCell(group: Group, cell: number): number {
     if (group.centered) return 1
     if (creatureSize(creatureInfo(group.type)) === CreatureSize.Half) {
@@ -646,7 +645,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F179_GROUP_GetCreatureAspectUpdateTime: re-roll the look of one
+   * Port of F0179_GROUP_GetCreatureAspectUpdateTime: re-roll the look of one
    * creature (or all, index -1): jitter, mirroring, attack pose. Returns
    * when the next aspect update is due.
    */
@@ -676,7 +675,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         aspect.attacking = true
       } else {
         if (!(info.graphicInfo & CreatureGraphic.FlipNonAttack)) aspect.flip = false
-        // 3.x: a Couatl's mirroring toggles at random rather than being re-rolled.
+        // A Couatl's mirroring toggles at random rather than being re-rolled.
         else if (group.type === CreatureType.Couatl) {
           if (random(2)) aspect.flip = !aspect.flip
         } else aspect.flip = random(2) === 1
@@ -687,7 +686,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F208_GROUP_AddEvent: a group has a single pending behaviour
+   * Port of F0208_GROUP_AddEvent: a group has a single pending behaviour
    * event; if its next aspect update comes first, the event becomes the
    * matching aspect event (type - 5) and carries the remaining delay.
    */
@@ -704,12 +703,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     this.engine.timeline.add({ tickToExecute: time, eventType: type, priority: event.priority, payload: { mapIndex: event.mapIndex, x: event.x, y: event.y, ticks } })
   }
 
-  /** F181_GROUP_DeleteEvents for a square (of the party's map unless another is given). */
+  /** F0181_GROUP_DeleteEvents for a square (of the party's map unless another is given). */
   deleteEvents(x: number, y: number, mapIndex = this.party.mapIndex): void {
     this.engine.timeline.deleteWhere((e) => isGroupEventType(e.eventType) && isGroupEventAt(e.payload, mapIndex, x, y))
   }
 
-  /** F182_GROUP_StopAttacking. */
+  /** F0182_GROUP_StopAttacking. */
   stopAttacking(group: Group, x: number, y: number, mapIndex = this.party.mapIndex): void {
     for (const creature of group.creatures) creature.aspect.attacking = false
     this.deleteEvents(x, y, mapIndex)
@@ -718,7 +717,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   // --- Combat ----------------------------------------------------------------
 
   /**
-   * Port of F229_GROUP_SetOrderedCellsToAttack: the order in which an
+   * Port of F0229_GROUP_SetOrderedCellsToAttack: the order in which an
    * attacker at (ax, ay), standing on `cellSource`, tries the cells of the
    * target square: nearest first, its own side first.
    */
@@ -729,12 +728,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return ORDERED_CELLS_TO_ATTACK[index]
   }
 
-  /** Port of F286_CHAMPION_GetTargetChampionIndex: the champion a creature (or wall) at (x, y) in `cell` hits. */
+  /** Port of F0286_CHAMPION_GetTargetChampionIndex: the champion a creature (or wall) at (x, y) in `cell` hits. */
   targetChampionIndex(x: number, y: number, cell: number): number {
     const { party } = this
     if (!party.champions.length || distance(x, y, party.x, party.y) > 1) return -1
     for (const targetCell of this.orderedCellsToAttack(party.x, party.y, x, y, cell)) {
-      // F285_CHAMPION_GetIndexInCell.
+      // F0285_CHAMPION_GetIndexInCell.
       const index = party.champions.findIndex((c) => c.cell === targetCell && c.currentHealth)
       if (index >= 0) return index
     }
@@ -742,7 +741,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F230_GROUP_GetChampionDamage. The champion dodges on a good
+   * Port of F0230_GROUP_GetChampionDamage. The champion dodges on a good
    * dexterity roll (3/4 of the time at best) or by luck; otherwise the
    * creature's attack, randomised and reduced by the champion's parry
    * skill, lands with its attack type and may wound the part of the body
@@ -755,7 +754,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const doubledMapDifficulty = this.map.difficulty << 1
     const info = creatureInfo(group.type)
     addSkillExperience(this.experience, championIndex, SKILL_PARRY, creatureExperience(info.properties))
-    // 3.x: darkness makes the party harder to hit (unless the creature has night vision); a dexterity of 255 always hits.
+    // Darkness makes the party harder to hit (unless the creature has night vision); a dexterity of 255 always hits.
     const darkness = hasAttribute(info, CreatureAttribute.NightVision) ? 0 : this.paletteIndex() << 1
     const hits = info.dexterity === ALWAYS_HITS || ((getDexterity(champion) < random(32) + info.dexterity + doubledMapDifficulty + darkness - 16 || !random(4)) && !isLucky(champion, 60))
     if (!hits) return 0
@@ -788,7 +787,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F207_GROUP_IsCreatureAttacking for melee attacks: the creature
+   * Port of F0207_GROUP_IsCreatureAttacking for melee attacks: the creature
    * hits the champion in front of it (or a random one, for creatures that
    * attack any champion). Spellcasting creatures (attack range > 1) and the
    * Giggler's stealing are not modelled yet.
@@ -825,10 +824,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F190_GROUP_GetDamageCreatureOutcome. A killed creature leaves
+   * Port of F0190_GROUP_GetDamageCreatureOutcome. A killed creature leaves
    * smoke; the rest of its group shuffle down, and may be frightened into
-   * fleeing. Creatures with a defense of 255 can't be hurt (3.x; the
-   * Atari versions protected the archenemy, Lord Chaos, instead).
+   * fleeing. Creatures with a defense of 255 can't be hurt.
    */
   damageCreature(group: Group, creatureIndex: number, damage: number): Outcome {
     const info = creatureInfo(group.type)
@@ -843,7 +841,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     let outcome: Outcome
     const active = group.mapIndex === this.party.mapIndex
     if (group.creatures.length === 1) {
-      // F189_GROUP_Delete.
+      // F0189_GROUP_Delete.
       this.deleteGroup(group, null)
       outcome = Outcome.KilledAll
     } else {
@@ -877,7 +875,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F186_GROUP_DropCreatureFixedPossessions: what some creatures
+   * Port of F0186_GROUP_DropCreatureFixedPossessions: what some creatures
    * leave when they die (a Skeleton's falchion and shield, a Trolin's club,
    * a Screamer's slices...). Items marked 0x8000 drop only half the time.
    * They land in the creature's cell, or a random one (always, for a
@@ -892,13 +890,13 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     }
   }
 
-  /** ProjectileTargets: a thrown object that stopped falls to the floor (F215), or through a pit or teleporter. */
+  /** ProjectileTargets: a thrown object that stopped falls to the floor (F0215), or through a pit or teleporter. */
   objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void {
     this.mover.placeObject(item, mapIndex, x, y, cell, true)
   }
 
   /**
-   * ProjectileTargets, the creature part of F213_EXPLOSION_Create: a
+   * ProjectileTargets, the creature part of F0213_EXPLOSION_Create: a
    * Fireball or Lightning Bolt explosion also burns every creature on the
    * square it hit, less for fire-resistant ones (immune at 15), a quarter
    * for non-material ones.
@@ -913,7 +911,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if ((attack -= random((resistance << 1) + 1)) > 0) this.damageAllCreatures(group, attack)
   }
 
-  /** Port of F191_GROUP_GetDamageAllCreaturesOutcome: each creature takes the attack, give or take an eighth. */
+  /** Port of F0191_GROUP_GetDamageAllCreaturesOutcome: each creature takes the attack, give or take an eighth. */
   private damageAllCreatures(group: Group, attack: number): Outcome {
     let killedSome = false
     let killedAll = true
@@ -928,7 +926,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * ProjectileTargets: F217's creature case. A projectile hits the creature
+   * ProjectileTargets: F0217's creature case. A projectile hits the creature
    * in its cell (passing through non-material ones unless it is Harm
    * Non-Material); damage is the impact attack scaled down by defense. A
    * group that survives reacts (C30).
@@ -948,7 +946,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F402_MENUS_IsMeleeActionPerformed + F177 + F231_GROUP_GetMeleeActionDamage:
+   * F0402_MENUS_IsMeleeActionPerformed + F0177 + F0231_GROUP_GetMeleeActionDamage:
    * a champion attacks the square in front of them with an empty hand.
    * Returns the damage dealt, 'cantReach' for a back-row champion with
    * another champion in front, or null when there is nothing to hit.
@@ -974,10 +972,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F231_GROUP_GetMeleeActionDamage. The champion hits on a good
+   * Port of F0231_GROUP_GetMeleeActionDamage. The champion hits on a good
    * dexterity roll, 1 time in 4 anyway, or by luck (better for accurate
    * actions); non-material creatures can't be hit. Damage is the strength
-   * of the blow (F312: champion and weapon) times the action's damage
+   * of the blow (F0312: champion and weapon) times the action's damage
    * factor, less the creature's defense (reduced by a Diamond Edge or
    * Hardcleave), randomised; skilled champions sometimes land a critical
    * blow. Hits teach the action's skill; a creature that survives fights back.
@@ -988,7 +986,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const doubledMapDifficulty = this.map.difficulty << 1
     let damage = 0
     let outcome: Outcome = Outcome.KilledNone
-    // 3.x: creatures are harder to hit in the dark, and can't be hit at all with a dexterity of 255.
+    // Creatures are harder to hit in the dark, and can't be hit at all with a dexterity of 255.
     const hits =
       info.dexterity !== ALWAYS_HITS &&
       !hasAttribute(info, CreatureAttribute.NonMaterial) &&
@@ -1049,7 +1047,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   // --- AI ----------------------------------------------------------------------
 
   /**
-   * Port of F209_GROUP_ProcessEvents29to41: a group's turn. The control flow
+   * Port of F0209_GROUP_ProcessEvents29to41: a group's turn. The control flow
    * follows the original's labels (T209_044_SetBehavior6_Attack, ...).
    *
    *   - Wander: if the party is visible, approach it (or attack, if in range
@@ -1126,7 +1124,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       testedDirections: [false, false, false, false],
       blockedByParty: false,
     })
-    /** 3.x: creatures with 255 attack ticks never attack (the Grey Lord). */
+    /** Creatures with 255 attack ticks never attack (the Grey Lord). */
     const canAttack = info.attackTicks !== NEVER_ATTACKS
     const inAttackRange = (d: number) => d <= attackRange(info) && canAttack && (!dxParty || !dyParty)
     const setTargetToParty = () => {
@@ -1293,7 +1291,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
           }
           if (distanceToVisibleParty && (hasAttribute(info, CreatureAttribute.SideAttack) || creature.direction === primary)) {
             const range = attackRange(info)
-            // 3.x: a ranged attacker may also attack off the party's row or column, 1 time in 8.
+            // A ranged attacker may also attack off the party's row or column, 1 time in 8.
             if (distanceToVisibleParty <= range && (!dxParty || !dyParty || (range > 1 && !random(8))) && range <= random(16) + 1) {
               const cell = creature.cell
               if (

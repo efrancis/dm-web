@@ -7,7 +7,7 @@ export const BRIGHTEST_PALETTE_INDEX = 0
 export const DARKEST_PALETTE_INDEX = 5
 
 /**
- * Port of F337_INVENTORY_SetDungeonViewPalette: pick the dungeon view
+ * Port of F0337_INVENTORY_SetDungeonViewPalette: pick the dungeon view
  * palette (0 brightest .. 5 darkest) from the party's light. Maps with
  * difficulty 0 are always fully lit. Otherwise the five strongest torches
  * add their light amount, each one weighted half as much as the previous
@@ -34,7 +34,7 @@ export function dungeonViewPaletteIndex(difficulty: number, torchLightPowers: re
 }
 
 /**
- * F404_MENUS_CreateEvent70_Light: in `ticks` ticks, start changing the
+ * F0404_MENUS_CreateEvent70_Light: in `ticks` ticks, start changing the
  * magical light by one light power step every 4 ticks until `lightPower`
  * reaches 0. A negative power takes light away (a light spell wearing off);
  * a positive one gives it back (darkness wearing off).
@@ -43,7 +43,7 @@ export function createLightEvent(engine: TickEngine, lightPower: number, ticks: 
   engine.schedule(ticks, EventType.Light, { lightPower })
 }
 
-/** F257_TIMELINE_ProcessEvent70_Light, registered on the engine's timeline. */
+/** F0257_TIMELINE_ProcessEvent70_Light, registered on the engine's timeline. */
 export function registerLightEvents(engine: TickEngine, party: Party): void {
   engine.timeline.on(EventType.Light, ({ payload: { lightPower } }) => {
     if (lightPower === 0) return
@@ -56,5 +56,5 @@ export function registerLightEvents(engine: TickEngine, party: Party): void {
   })
 }
 
-/** Light amount of a light power: G039_ai_Graphic562_LightPowerToLightAmount. */
+/** Light amount of a light power: G0039_ai_Graphic562_LightPowerToLightAmount. */
 export const lightAmount = (lightPower: number) => LIGHT_POWER_TO_LIGHT_AMOUNT[lightPower]

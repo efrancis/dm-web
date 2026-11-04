@@ -46,7 +46,7 @@ export interface Projectile {
   readonly stepEnergy: number
 }
 
-/** C255_SINGLE_CENTERED_CREATURE: an explosion in the middle of its square. */
+/** C0xFF_SINGLE_CENTERED_CREATURE: an explosion in the middle of its square. */
 export const CENTERED_CELL = 255
 
 /** An EXPLOSION thing, shown until its C25 event removes it. */
@@ -62,23 +62,22 @@ export interface Explosion {
 
 /**
  * What projectiles can hit besides walls and doors. The creature system
- * implements this (F217's creature case); returning true stops the projectile.
+ * implements this (F0217's creature case); returning true stops the projectile.
  */
 export interface ProjectileTargets {
-  /** F215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
+  /** F0215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
   objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void
   hitCreature(projectile: Projectile, x: number, y: number, cell: number, impactAttack: number): boolean
-  /** F213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
+  /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
 }
 
 /**
- * Port of F216_PROJECTILE_GetImpactAttack for spell projectiles: how hard a
+ * Port of F0216_PROJECTILE_GetImpactAttack for spell projectiles: how hard a
  * projectile hits a creature, from its type, remaining kinetic energy and
  * attack. Harm Non-Material, Open Door and Poison Cloud do no direct damage;
  * a Poison Bolt does a sixteenth of its kinetic energy, plus 1 (the rest of
- * its damage is poison, not modelled yet). 3.x made Lightning Bolts about
- * three times stronger and thrown objects add their whole weight.
+ * its damage is poison, not modelled yet).
  */
 export function getImpactAttack(p: Projectile): number {
   let attack: number
@@ -105,7 +104,7 @@ export function getImpactAttack(p: Projectile): number {
   return finishImpactAttack(p, attack)
 }
 
-/** The end of F216: combine with kinetic energy, randomise, and weaken with distance flown. */
+/** The end of F0216: combine with kinetic energy, randomise, and weaken with distance flown. */
 function finishImpactAttack(p: Projectile, attack: number): number {
   attack = ((attack + p.kineticEnergy) >> 4) + 1
   attack += random((attack >> 1) + 1) + random(4)
@@ -135,13 +134,13 @@ export class Projectiles {
     this.party = party
     this.engine = engine
     const { timeline } = engine
-    // F261 dispatches both move events to F219; only the first ignores impacts.
+    // F0261 dispatches both move events to F0219; only the first ignores impacts.
     timeline.on(EventType.MoveProjectileIgnoreImpacts, ({ payload }) => this.move(payload.projectile, true))
     timeline.on(EventType.MoveProjectile, ({ payload }) => this.move(payload.projectile, false))
     timeline.on(EventType.Explosion, ({ payload }) => this.processExplosion(payload.explosion))
   }
 
-  /** Port of F212_PROJECTILE_Create (for projectiles launched by champions). */
+  /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions). */
   create(
     type: ExplosionType | Item,
     mapIndex: number,
@@ -171,16 +170,16 @@ export class Projectiles {
     this.engine.schedule(1, EventType.MoveProjectileIgnoreImpacts, { projectile })
   }
 
-  /** Port of F219_PROJECTILE_ProcessEvents48To49_Projectile. */
+  /** Port of F0219_PROJECTILE_ProcessEvents48To49_Projectile. */
   private move(p: Projectile, ignoreImpacts: boolean): void {
     if (!ignoreImpacts) {
-      // F217 for a creature in the projectile's cell (the party can't be hit yet).
+      // F0217 for a creature in the projectile's cell (the party can't be hit yet).
       if (this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))) {
         this.impact(p, p.x, p.y, p.cell, true)
         return
       }
       if (p.kineticEnergy <= p.stepEnergy) {
-        // F215_PROJECTILE_Delete: a spent spell vanishes; a thrown object drops.
+        // F0215_PROJECTILE_Delete: a spent spell vanishes; a thrown object drops.
         this.remove(p)
         if (p.item) this.targets?.objectLanded(p.item, p.mapIndex, p.x, p.y, p.cell)
         return
@@ -210,12 +209,12 @@ export class Projectiles {
       p.x = destination.x
       p.y = destination.y
     }
-    // F219: away from the party's map projectiles move every 3 ticks.
+    // F0219: away from the party's map projectiles move every 3 ticks.
     this.engine.schedule(p.mapIndex === this.party.mapIndex ? 1 : 3, EventType.MoveProjectile, { projectile: p })
   }
 
   /**
-   * F217_PROJECTILE_HasImpactOccured, door case: the door sits across the
+   * F0217_PROJECTILE_HasImpactOccured, door case: the door sits across the
    * middle of its square. Open Door toggles doors that have a button and
    * always stops; other projectiles pass doors at most a quarter closed.
    */
@@ -229,10 +228,10 @@ export class Projectiles {
   }
 
   /**
-   * F217's impact: the projectile stops and F213_EXPLOSION_Create puts an
+   * F0217's impact: the projectile stops and F0213_EXPLOSION_Create puts an
    * explosion where it hit, as strong as the projectile's remaining kinetic
    * energy. Slime only hurts what it hits, with no explosion; lightning
-   * explodes at half strength, a poison bolt (3.x) at a quarter, for one
+   * explodes at half strength, a poison bolt at a quarter, for one
    * tick; poison clouds centre.
    * Fireball and lightning explosions also burn the creatures on their
    * target square (`damagesSquare`; not when the target was a wall).
@@ -258,7 +257,7 @@ export class Projectiles {
     }
   }
 
-  /** F213_EXPLOSION_Create for an explosion not caused by a projectile (smoke). */
+  /** F0213_EXPLOSION_Create for an explosion not caused by a projectile (smoke). */
   createExplosion(type: ExplosionType, attack: number, mapIndex: number, x: number, y: number, cell: number): void {
     const explosion: Explosion = { mapIndex, x, y, cell, type, attack }
     this.explosions.push(explosion)
@@ -266,7 +265,7 @@ export class Projectiles {
   }
 
   /**
-   * F220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
+   * F0220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
    * a poison cloud thins out by 3 a tick, smoke by 40.
    */
   private processExplosion(explosion: Explosion): void {

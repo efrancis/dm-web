@@ -7,9 +7,9 @@ import { type Party, normalizeDirection, relativeSquare } from './party.ts'
 /** Creature groups, as movement sees them. */
 export interface MovementObstacles {
   groupAt(x: number, y: number): unknown
-  /** F209 reaction C31: the group turns to attack the party that bumped into it. */
+  /** F0209 reaction C31: the group turns to attack the party that bumped into it. */
   partyBumpedInto(x: number, y: number): void
-  /** F286_CHAMPION_GetTargetChampionIndex. */
+  /** F0286_CHAMPION_GetTargetChampionIndex. */
   targetChampionIndex(x: number, y: number, cell: number): number
 }
 
@@ -32,7 +32,7 @@ export const Command = {
 export type Command = (typeof Command)[keyof typeof Command]
 
 /**
- * G465_ai_Graphic561_MovementArrowToStepForwardCount and ...StepRightCount,
+ * G0465_ai_Graphic561_MovementArrowToStepForwardCount and ...StepRightCount,
  * indexed by command - C003_COMMAND_MOVE_FORWARD.
  */
 const STEP_FORWARD = [1, 0, -1, 0] as const
@@ -41,7 +41,7 @@ const STEP_RIGHT = [0, 1, 0, -1] as const
 export const isStepCommand = (command: Command) => command >= Command.MoveForward
 
 /**
- * F380's check: a step waits in the queue while the party recovers from
+ * F0380's check: a step waits in the queue while the party recovers from
  * its last step, or, just after a throw or a projectile spell, if it
  * would go the way the projectile flies.
  */
@@ -58,12 +58,12 @@ export function isStepDisabled(party: Party, command: Command): boolean {
 export type CommandResult = 'turned' | 'moved' | 'blocked'
 
 /**
- * Port of F365 (turn) / F366 (move) in COMMAND.C, minus sounds. Every step
+ * Port of F0365 (turn) / F0366 (move) in COMMAND.C, minus sounds. Every step
  * attempt, even into a wall, costs each champion stamina depending on their
- * load. A step goes through the mover (F267), so the party may fall through
+ * load. A step goes through the mover (F0267), so the party may fall through
  * a pit or be teleported, and floor sensors notice. A successful step stops
  * the party from stepping again for as many ticks as its slowest living
- * champion needs (G310_i_DisabledMovementTicks); the caller keeps step
+ * champion needs (G0310_i_DisabledMovementTicks); the caller keeps step
  * commands queued until then. Walking into a creature is blocked and makes
  * it attack; walking into a wall or closed door hurts the champions on
  * that side a little.
@@ -73,13 +73,13 @@ export function executeCommand(map: DungeonMap, party: Party, command: Command, 
     mover.turnParty(command === Command.TurnRight ? 1 : -1)
     return 'turned'
   }
-  // CHANGE8_10 (3.x): dead champions no longer lose stamina when the party moves (BUG0_50).
+  // Dead champions don't lose stamina when the party moves (CHANGE8_10).
   for (const champion of party.champions) {
     if (champion.currentHealth) decrementStamina(champion, Math.trunc((champion.load * 3) / getMaximumLoad(champion)) + 1)
   }
   const arrow = command - Command.MoveForward
   const dest = relativeSquare(party.direction, STEP_FORWARD[arrow], STEP_RIGHT[arrow], party.x, party.y)
-  // With no champions F366 doesn't check for groups: the party walks onto one and F267 deletes it.
+  // With no champions F0366 doesn't check for groups: the party walks onto one and F0267 deletes it.
   if (party.champions.length && obstacles?.groupAt(dest.x, dest.y)) {
     obstacles.partyBumpedInto(dest.x, dest.y)
     return 'blocked'

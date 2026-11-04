@@ -6,9 +6,8 @@
  *   node tools/port-a36m-tables.ts [preprocessed A36M source dir] [Graphics.DAT]
  *
  * Defaults: ../ReDMCSB_pp/A36M (tools/redmcsb-pp.py output) and
- * ../data-a36m/Graphics.DAT. 3.6 initialises these tables in its source
- * (the Atari versions loaded them from graphics #558-#562): each one is read
- * from its C initialiser, with DEFS.H's #define constants resolved. The
+ * ../data-a36m/Graphics.DAT. 3.6 initialises these tables in its source:
+ * each one is read from its C initialiser, with DEFS.H's #define constants resolved. The
  * object names, action names and texts are 3.6's English ones, graphics
  * #694, #699 and #700.
  */
@@ -100,9 +99,9 @@ const objects = (table: number[][], fields: readonly (string | null)[], format: 
   table.map((row) => `  { ${fields.flatMap((f, k) => (f ? [`${f}: ${(format[f] ?? String)(row[k])}`] : [])).join(', ')} },`).join('\n')
 
 const dat = new GraphicsDat(new Uint8Array(readFileSync(datPath)))
-/** F758: the n-th NUL-terminated string of a text graphic (English). */
+/** F0758: the n-th NUL-terminated string of a text graphic (English). */
 const texts = (graphic: number) => new TextDecoder('latin1').decode(dat.raw(graphic)).split('\0')
-/** C694_GRAPHIC_OBJECT_NAMES / C699_GRAPHIC_ACTION_NAMES. */
+/** M564_GRAPHIC_OBJECT_NAMES / C699_GRAPHIC_ACTION_NAMES. */
 const objectNames = texts(694).slice(0, 199)
 const actionNames = texts(699).slice(0, 44)
 /** C700_GRAPHIC_TEXTS, read by F0758_TranslateLanguage (the last string is the empty one after the final NUL). */
@@ -263,7 +262,7 @@ export const JUNK_WEIGHTS: readonly number[] = ${list(flat('DUNGEON.C', 'G0241_a
 export const OBJECT_ASPECTS: readonly { firstNativeBitmapRelativeIndex: number; graphicInfo: number; coordinateSet: number }[] = [
 ${objects(rows('DUNVIEW.C', 'G0209_as_Graphic558_ObjectAspects'), ['firstNativeBitmapRelativeIndex', null, 'graphicInfo', 'coordinateSet'])}
 ]
-/** C694_GRAPHIC_OBJECT_NAMES (English), by icon. */
+/** M564_GRAPHIC_OBJECT_NAMES (English), by icon. */
 export const OBJECT_NAMES: readonly string[] = ${list(objectNames.map(quote))}
 
 /** G0254_as_Graphic559_DoorInfo, by door type. */
@@ -276,12 +275,12 @@ export const ALCOVE_ORNAMENT_INDICES: readonly number[] = ${list(flat('DUNVIEW.C
 export const FOUNTAIN_ORNAMENT_INDICES: readonly number[] = ${list(flat('DUNVIEW.C', 'G0193_ai_Graphic558_FountainOrnamentIndices'))}
 
 /**
- * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F168
+ * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F0168
  * expands code 30 + n in messages and scrolls. 3.6 maps ? and ! (and new
  * entries) to the codes of its font's extra characters.
  */
 export const MESSAGE_ESCAPE_STRINGS: readonly string[] = ${list(strings(rows('DUNGEON.C', 'G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings')).map(quote))}
-/** G0256_aac_Graphic559_EscapeReplacementCharacters: F168 expands code 29 + n. */
+/** G0256_aac_Graphic559_EscapeReplacementCharacters: F0168 expands code 29 + n. */
 export const ESCAPE_CHARACTERS: readonly string[] = ${list(strings(rows('DUNGEON.C', 'G0256_aac_Graphic559_EscapeReplacementCharacters')).map(quote))}
 /** G0257_aac_Graphic559_InscriptionEscapeReplacementStrings: code 30 + n in wall inscriptions, in inscription font codes. */
 export const INSCRIPTION_ESCAPE_STRINGS: readonly (readonly number[])[] = ${list(rows('DUNGEON.C', 'G0257_aac_Graphic559_InscriptionEscapeReplacementStrings').map((r) => list(r.slice(0, (r.indexOf(0) + 1 || r.length + 1) - 1))))}

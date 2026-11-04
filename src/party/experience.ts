@@ -3,14 +3,14 @@ import { CHAMPION_COLORS, TEXTS } from '../data/tables.ts'
 import type { Party } from '../dungeon/party.ts'
 import { Skill, Statistic, getSkillLevel } from './champion.ts'
 
-/** What F304 needs from the rest of the game. */
+/** What F0304 needs from the rest of the game. */
 export interface ExperienceContext {
   readonly party: Party
-  /** G313_ul_GameTime. */
+  /** G0313_ul_GameTime. */
   readonly gameTime: () => number
   /** MAP.C.Difficulty: deeper levels teach faster. */
   readonly mapDifficulty: () => number
-  /** F047_TEXT_MESSAGEAREA_PrintMessage, for the level-up announcement. */
+  /** F0047_TEXT_MESSAGEAREA_PrintMessage, for the level-up announcement. */
   readonly messages: { printLineFeed(): void; printMessage(color: number, text: string): void }
 }
 
@@ -20,7 +20,7 @@ const SKILL_SWING = 4
 const SKILL_SHOOT = 11
 
 /**
- * Port of F304_CHAMPION_AddSkillExperience. Experience goes to the skill
+ * Port of F0304_CHAMPION_AddSkillExperience. Experience goes to the skill
  * and, for hidden skills, its base class too; it also adds temporary
  * experience (recent practice). Combat skills learn half as fast with no
  * creature attacking in the last 150 ticks, twice as fast with one in the

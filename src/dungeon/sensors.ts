@@ -8,7 +8,7 @@ import { type Dungeon, type DungeonMap, Element, getSensors, getSquareType } fro
 import { NO_CHAMPION, type Party } from './party.ts'
 
 /**
- * Sensors (SENSOR.C): the switches of DM's dungeons. A floor sensor
+ * Sensors (MOVESENS.C): the switches of DM's dungeons. A floor sensor
  * reacts to the party, creatures or objects arriving on or leaving its
  * square (pressure plates); a wall sensor reacts to the leader clicking
  * its side of the wall (buttons, levers, keyholes). A triggered sensor
@@ -59,7 +59,7 @@ export const SensorType = {
 } as const
 export type SensorType = (typeof SensorType)[keyof typeof SensorType]
 
-/** DEFS.H C00_EFFECT_SET .. C03_EFFECT_HOLD, and C10_EFFECT_ADD_EXPERIENCE (a local effect). */
+/** DEFS.H C00_EFFECT_SET .. C03_EFFECT_HOLD, and C10_EFFECT_ADD_300XP_STEAL_SKILL (a local effect). */
 export const Effect = { Set: 0, Clear: 1, Toggle: 2, Hold: 3, AddExperience: 10 } as const
 export type Effect = (typeof Effect)[keyof typeof Effect]
 
@@ -83,7 +83,7 @@ export interface Sensor {
   readonly audible: boolean
   /** SENSOR.A.Value: ticks between the trigger and the effect. */
   readonly delay: number
-  /** M49_LOCAL_EFFECT, when SENSOR.A.LocalEffect is set: Clear / Toggle rotate the cell's sensors, AddExperience teaches stealing. */
+  /** M049_LOCAL_EFFECT, when SENSOR.A.LocalEffect is set: Clear / Toggle rotate the cell's sensors, AddExperience teaches stealing. */
   readonly localEffect: Effect | null
   /** SENSOR.B.A: the target square on the same map (the cell only matters for wall targets). */
   readonly target: { readonly x: number; readonly y: number; readonly cell: number }
@@ -109,7 +109,7 @@ export interface SensorContext {
 }
 
 /**
- * G059_auc_Graphic562_SquareTypeToEventType, for the square types that
+ * G0059_auc_Graphic562_SquareTypeToEventType, for the square types that
  * exist. (A function, not a table: mockMap.ts imports this module.)
  */
 function squareEventType(type: Element): SquareEventType {
@@ -134,19 +134,19 @@ const SKILL_STEAL = 8
 
 export class Sensors {
   private readonly ctx: SensorContext
-  /** G403-G406: the rotation the last processed sensor asked for, done once the square's list is processed (F271). */
+  /** G0403-G0406: the rotation the last processed sensor asked for, done once the square's list is processed (F0271). */
   private rotation: { effect: Effect; mapIndex: number; x: number; y: number; cell: number } | null = null
 
   constructor(ctx: SensorContext) {
     this.ctx = ctx
     const { timeline } = ctx.engine
     timeline.on(EventType.Wall, ({ payload }) => this.processWallEvent(payload.mapIndex, payload.x, payload.y, payload.cell, payload.effect))
-    // F245_TIMELINE_ProcessEvent5_Square_Corridor: shows or hides texts and runs group generators, neither of which exist yet.
+    // F0245_TIMELINE_ProcessEvent5_Square_Corridor: shows or hides texts and runs group generators, neither of which exist yet.
     timeline.on(EventType.Corridor, () => {})
   }
 
   /**
-   * Port of F248_TIMELINE_ProcessEvent6_Square_Wall: an effect arrives at
+   * Port of F0248_TIMELINE_ProcessEvent6_Square_Wall: an effect arrives at
    * side `cell` of a wall square. Countdown sensors count (up on SET, down
    * otherwise) and fire on reaching 0 (or, HOLD, set at 0 and clear
    * otherwise). And/or gates store the effect in input bit `cell` and fire
@@ -173,7 +173,7 @@ export class Sensors {
         if (effect === Effect.Toggle) sensor.data ^= bit
         else if (effect !== Effect.Set) sensor.data &= ~bit
         else sensor.data |= bit
-        // M42_MASK1 / M43_MASK2: the inputs and the pattern they must match.
+        // M042_MASK_CURRENT / M043_MASK_REFERENCE: the inputs and the pattern they must match.
         const matches = (sensor.data & 0x000f) === ((sensor.data >> 4) & 0x000f)
         const set = matches !== sensor.revertEffect
         if (sensor.effect === Effect.Hold) this.triggerEffect(map, sensor, set ? Effect.Set : Effect.Clear, x, y, cell)
@@ -185,7 +185,7 @@ export class Sensors {
 
   /**
    * Port of F0268_SENSOR_AddEvent: a square event on a map, `delay` ticks
-   * from now. 3.x gives it a priority by effect, so that simultaneous
+   * from now, with a priority by effect, so that simultaneous
    * events on a square run CLEAR, then TOGGLE, then SET.
    */
   addEvent(type: SquareEventType, mapIndex: number, x: number, y: number, cell: number, effect: Effect, delay: number): void {
@@ -193,7 +193,7 @@ export class Sensors {
     this.ctx.engine.schedule(delay, type, { mapIndex, x, y, cell, effect }, priority)
   }
 
-  /** Port of F269_SENSOR_AddSkillExperience: to the leader, or shared among the living champions. */
+  /** Port of F0269_SENSOR_AddSkillExperience: to the leader, or shared among the living champions. */
   private addSkillExperience(skill: number, experience: number, leaderOnly: boolean): void {
     const { party } = this.ctx
     if (leaderOnly) {
@@ -205,8 +205,8 @@ export class Sensors {
   }
 
   /**
-   * Port of F270_SENSOR_TriggerLocalEffect. Several sensors of a list may
-   * ask for a rotation: only the last request counts, and F271 does it once
+   * Port of F0270_SENSOR_TriggerLocalEffect. Several sensors of a list may
+   * ask for a rotation: only the last request counts, and F0271 does it once
    * the whole list has been processed.
    */
   private triggerLocalEffect(effect: Effect, mapIndex: number, x: number, y: number, cell: number): void {
@@ -218,7 +218,7 @@ export class Sensors {
   }
 
   /**
-   * Port of F271_SENSOR_ProcessRotationEffect: a Clear or Toggle rotation
+   * Port of F0271_SENSOR_ProcessRotationEffect: a Clear or Toggle rotation
    * moves the first sensor of the cell (or of the square, for CELL_ANY)
    * after the last one, so the next click finds the sensors in a new order
    * and the wall shows the new last sensor's ornament (a lever flips).
@@ -243,7 +243,7 @@ export class Sensors {
   }
 
   /**
-   * Port of F272_SENSOR_TriggerEffect: a once-only sensor disables itself;
+   * Port of F0272_SENSOR_TriggerEffect: a once-only sensor disables itself;
    * a local sensor acts on its own square, the others send their effect to
    * their target square as that square type's event, `delay` ticks later.
    */
@@ -259,7 +259,7 @@ export class Sensors {
     this.addEvent(squareEventType(squareType), map.index, target.x, target.y, targetCell, effect, sensor.delay)
   }
 
-  /** Port of F274_SENSOR_IsObjectInPartyPossession: in a living champion's slots, or in the leader's hand (chests aren't modelled). */
+  /** Port of F0274_SENSOR_IsObjectInPartyPossession: in a living champion's slots, or in the leader's hand (chests aren't modelled). */
   private isObjectInPartyPossession(type: number): boolean {
     const { party } = this.ctx
     for (const champion of party.champions) {
@@ -270,7 +270,7 @@ export class Sensors {
   }
 
   /**
-   * Port of F275_SENSOR_IsTriggeredByClickOnWall: the leader clicks side
+   * Port of F0275_SENSOR_IsTriggeredByClickOnWall: the leader clicks side
    * `cell` of a wall square. Each sensor on that side reacts to what the
    * leader holds:
    *
@@ -358,7 +358,7 @@ export class Sensors {
       if (!emptyHanded && usesUpObject) {
         removeObjectFromLeaderHand(party)
       } else if (emptyHanded && sensor.type === SensorType.WallObjectGeneratorRotateSensors) {
-        // F167_DUNGEON_GetObjectForProjectileLauncherOrObjectGenerator.
+        // F0167_DUNGEON_GetObjectForProjectileLauncherOrObjectGenerator.
         const item = itemFromObjectType(sensor.data)
         if (item) putObjectInLeaderHand(party, item)
       }
@@ -369,7 +369,7 @@ export class Sensors {
   }
 
   /**
-   * Port of F276_SENSOR_ProcessThingAdditionOrRemoval for floor squares: a
+   * Port of F0276_SENSOR_ProcessThingAdditionOrRemoval for floor squares: a
    * thing arrives on (`add`) or leaves a square. Call it with the thing not
    * in the square's lists (before adding it, after removing it), so "the
    * square contains..." means things other than this one. `partySquare`:
@@ -381,7 +381,7 @@ export class Sensors {
    * object of its type, C007 a creature, C008 the party carrying an object
    * of its type. A reverted sensor swaps arriving and leaving; a HOLD
    * sensor sets its target on arrival and clears it on departure. (Objects
-   * in wall alcoves, the wall half of F276, don't exist yet.)
+   * in wall alcoves, the wall half of F0276, don't exist yet.)
    */
   processThingAdditionOrRemoval(mapIndex: number, x: number, y: number, thing: SquareThing, partySquare: boolean, add: boolean): void {
     const map = this.ctx.dungeon.maps[mapIndex]

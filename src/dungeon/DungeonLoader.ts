@@ -1,8 +1,8 @@
 /**
- * Reader for the original DUNGEON.DAT (Atari ST uncompressed, or Amiga 3.x
- * compressed: see decompressDungeonDat), big-endian,
- * after F434_xxxx_STARTEND_IsLoadDungeonSuccessful (STARTND2.C). The file is
- * the dungeon's memory image, read in this order:
+ * Reader for the Amiga 3.6 DUNGEON.DAT (compressed, see
+ * decompressDungeonDat), big-endian, after
+ * F0434_STARTEND_IsLoadDungeonSuccessful_CPSC (LOADSAVE.C). Decompressed, the
+ * file is the dungeon's memory image, read in this order:
  *
  *   DUNGEON_HEADER                      44 bytes (MapCount is followed by a pad byte)
  *   MAP[MapCount]                       16 bytes each
@@ -12,9 +12,9 @@
  *   Thing data, types 0..15             ThingCount[type] records of THING_DATA_BYTES[type]
  *   RawMapData                          per map: squares (column-major), then its
  *                                       creature types, wall, floor and door ornament indices
- *   Checksum                            (DM 1.2+) 16-bit sum of every byte above
+ *   Checksum                            16-bit sum of every byte above
  *
- * Megamax C allocates bit fields from the least significant bit up, so
+ * Bit fields are allocated from the least significant bit up, so
  * `struct { Level:6; Width:5; Height:5 }` reads as Level = bits 0-5.
  *
  * parseDungeonDat() decodes the whole file as it is; buildDungeon() turns
@@ -31,7 +31,7 @@ import { type Dungeon, type DungeonMap, Element, type Inscription, SquareMask, t
 import type { Direction } from './party.ts'
 import { type Effect, type Sensor, SensorType } from './sensors.ts'
 
-/** G235_auc_Graphic559_ThingDataByteCount, from the DEFS.H structs. */
+/** G0235_auc_Graphic559_ThingDataByteCount, from the DEFS.H structs. */
 const THING_DATA_BYTES = [4, 6, 4, 8, 16, 4, 4, 4, 4, 8, 4, 0, 0, 0, 8, 4] as const
 
 const HEADER_BYTES = 44
@@ -59,7 +59,7 @@ export const THING_NONE = 0xffff
 /** MASK0x0010_THING_LIST_PRESENT in a square byte. */
 const SQUARE_HAS_THINGS = 0x10
 
-/** A THING: bits 15-14 cell, 13-10 type, 9-0 index (M11 / M12 / M13). */
+/** A THING: bits 15-14 cell, 13-10 type, 9-0 index (M011 / M012 / M013). */
 export interface ThingRef {
   readonly cell: number
   readonly type: number
@@ -97,13 +97,13 @@ export interface DatMap {
   readonly doorSets: readonly [number, number]
   /** Square bytes, column-major: square (x, y) is squares[x * height + y]. Bits 7-5 element, 4 thing list present, 3-0 element state. */
   readonly squares: Uint8Array
-  /** Global creature types (G243 indices) allowed on the map. */
+  /** Global creature types (G0243 indices) allowed on the map. */
   readonly creatureTypes: readonly number[]
   /** Global wall / floor / door ornament indices, by map ornament ordinal - 1. */
   readonly wallOrnaments: readonly number[]
   readonly floorOrnaments: readonly number[]
   readonly doorOrnaments: readonly number[]
-  /** G270: per column, the index in squareFirstThings of its first square with things. */
+  /** G0270: per column, the index in squareFirstThings of its first square with things. */
   readonly columnFirstThingIndex: readonly number[]
 }
 
@@ -133,9 +133,9 @@ export interface DatText {
 }
 
 export interface DatSensor {
-  /** M39_TYPE: Type_Data bits 6-0. */
+  /** M039_TYPE: Type_Data bits 6-0. */
   readonly type: number
-  /** M40_DATA: Type_Data bits 15-7. */
+  /** M040_DATA: Type_Data bits 15-7. */
   readonly data: number
   readonly onceOnly: boolean
   readonly effect: number
@@ -156,7 +156,7 @@ export interface DatGroup {
   /** Possessions: the first thing of the group's object list. */
   readonly slot: number
   readonly creatureType: number
-  /** Two bits per creature (M50), or 255 for one centred creature. */
+  /** Two bits per creature (M050), or 255 for one centred creature. */
   readonly cells: number
   readonly health: readonly number[]
   readonly behavior: number
@@ -225,24 +225,24 @@ export interface DungeonDat {
   readonly squareFirstThings: readonly number[]
   readonly textData: Uint16Array
   readonly things: DatThings
-  /** Whether the trailing checksum matched (null if the file has none, as in DM 1.0 / 1.1). */
-  readonly checksumValid: boolean | null
+  /** Whether the trailing checksum matched. */
+  readonly checksumValid: boolean
 }
 
 /** Bit field `width` bits wide at bit `shift` (LSB first). */
 const bits = (word: number, shift: number, width: number) => (word >> shift) & ((1 << width) - 1)
 
 /**
- * Port of F455_FLOPPY_DecompressDungeon (DECOMPDU.C, CHANGE7_30), used for
+ * Port of F0455_FLOPPY_DecompressDungeon (DECOMPDU.C, CHANGE7_30), used for
  * the Amiga 3.x DUNGEON.DAT. Compressed file: word 0x8104, long decompressed
  * byte count, word dungeon ID, then a 20-byte table (4 most common bytes,
  * then 16 less common bytes) and a bit stream read MSB first from big-endian
  * words. Codes: 0 + 2 bits = common byte, 10 + 4 bits = less common byte,
- * 11 + 8 bits = literal byte. Returns the file unchanged if not compressed.
+ * 11 + 8 bits = literal byte.
  */
 export function decompressDungeonDat(buffer: ArrayBuffer): ArrayBuffer {
   const view = new DataView(buffer)
-  if (buffer.byteLength < 28 || view.getUint16(0) !== COMPRESSED_DUNGEON_SIGNATURE) return buffer
+  if (buffer.byteLength < 28 || view.getUint16(0) !== COMPRESSED_DUNGEON_SIGNATURE) throw new Error('Not an Amiga 3.x DUNGEON.DAT (no 0x8104 signature)')
   const size = view.getUint32(2)
   const table = new Uint8Array(buffer, 8, 20)
   const out = new Uint8Array(size)
@@ -345,20 +345,16 @@ export function parseDungeonDat(file: ArrayBuffer): DungeonDat {
 
   const rawMapDataStart = pos
   pos += rawMapDataByteCount
-  let checksumValid: boolean | null = null
-  if (pos + 2 <= bytes.length) {
-    let sum = 0
-    for (let i = 0; i < pos; i++) sum += bytes[i]
-    checksumValid = (sum & 0xffff) === view.getUint16(pos)
-  } else if (pos > bytes.length) {
-    throw new Error(`DUNGEON.DAT truncated: map data needs ${pos} bytes, file has ${bytes.length}`)
-  }
+  if (pos + 2 > bytes.length) throw new Error(`DUNGEON.DAT truncated: map data and checksum need ${pos + 2} bytes, file has ${bytes.length}`)
+  let sum = 0
+  for (let i = 0; i < pos; i++) sum += bytes[i]
+  const checksumValid = (sum & 0xffff) === view.getUint16(pos)
 
   let firstColumn = 0
   const maps = mapRecords.map((m): DatMap => {
     const start = rawMapDataStart + m.rawMapDataByteOffset
     const squares = bytes.slice(start, start + m.width * m.height)
-    // F173_DUNGEON_SetCurrentMap: the metadata follows the squares in this order.
+    // F0173_DUNGEON_SetCurrentMap: the metadata follows the squares in this order.
     let meta = start + m.width * m.height
     const take = (count: number) => {
       const list = Array.from(bytes.subarray(meta, meta + count))
@@ -466,7 +462,7 @@ export function datSquare(map: DatMap, x: number, y: number): number {
   return map.squares[x * map.height + y]
 }
 
-/** Port of F161_DUNGEON_GetSquareFirstThing (via F160): THING_END_OF_LIST if the square has no things. */
+/** Port of F0161_DUNGEON_GetSquareFirstThing (via F0160): THING_END_OF_LIST if the square has no things. */
 export function datSquareFirstThing(dat: DungeonDat, map: DatMap, x: number, y: number): number {
   if (!(datSquare(map, x, y) & SQUARE_HAS_THINGS)) return THING_END_OF_LIST
   let index = map.columnFirstThingIndex[x]
@@ -474,7 +470,7 @@ export function datSquareFirstThing(dat: DungeonDat, map: DatMap, x: number, y: 
   return dat.squareFirstThings[index]
 }
 
-/** The thing list of a square, following Next links (F159). */
+/** The thing list of a square, following Next links (F0159). */
 export function datThingList(dat: DungeonDat, map: DatMap, x: number, y: number): ThingRef[] {
   const list: ThingRef[] = []
   for (let thing = datSquareFirstThing(dat, map, x, y); thing !== THING_END_OF_LIST && thing !== THING_NONE; ) {
@@ -498,10 +494,10 @@ export function datLinkedThings(dat: DungeonDat, first: number): ThingRef[] {
 }
 
 /**
- * Port of F168_DUNGEON_DecodeText, for any text (visible or not): three
+ * Port of F0168_DUNGEON_DecodeText, for any text (visible or not): three
  * 5-bit codes per word, high first. 0-25 are letters, 26 a space, 27 a
  * full stop, 28 the separator (here '\n'), 29 and 30 escapes and 31 the
- * end. Decodes as a message or scroll (C1 / C2); inscriptions, which F168
+ * end. Decodes as a message or scroll (C1 / C2); inscriptions, which F0168
  * leaves as wall font codes, aren't handled.
  */
 export function decodeText(dat: DungeonDat, textIndex: number): string {
@@ -526,14 +522,14 @@ export function decodeText(dat: DungeonDat, textIndex: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Ornaments and inscriptions (what F171 / F172 put on squares)
+// Ornaments and inscriptions (what F0171 / F0172 put on squares)
 
 /** MASK0x0008 / 0x0004 / 0x0002 / 0x0001_WALL_<side>_RANDOM_ORNAMENT_ALLOWED, by side 0 N .. 3 W. */
 const RANDOM_WALL_ORNAMENT_MASKS = [0x8, 0x4, 0x2, 0x1] as const
 /** MASK0x0008_CORRIDOR_RANDOM_ORNAMENT_ALLOWED; on fake walls, MASK0x0008_FAKEWALL_RANDOM_ORNAMENT_OR_FOOTPRINTS_ALLOWED. */
 const RANDOM_FLOOR_ORNAMENT_ALLOWED = 0x08
 
-/** Port of F169 + F170, in Megamax C's 16-bit unsigned arithmetic. 0 = no ornament. */
+/** Port of F0169 + F0170, in 16-bit unsigned arithmetic. 0 = no ornament. */
 function randomOrnamentOrdinal(dat: DungeonDat, map: DatMap, allowed: boolean, count: number, x: number, y: number, modulo: number): number {
   if (!allowed) return 0
   const value1 = (2000 + (x << 5) + y) & 0xffff
@@ -543,7 +539,7 @@ function randomOrnamentOrdinal(dat: DungeonDat, map: DatMap, allowed: boolean, c
 }
 
 /**
- * F171: the random ornament on each side of a wall square, as global wall
+ * F0171: the random ornament on each side of a wall square, as global wall
  * ornament indices (null if the wall has none). The side facing direction d
  * is hashed with y' = (y + 1) * (d + 1).
  */
@@ -555,16 +551,16 @@ function randomWallOrnaments(dat: DungeonDat, map: DatMap, x: number, y: number,
   return sides.some((o) => o !== null) ? sides : null
 }
 
-/** F172: the random floor ornament of a corridor (or open fake wall) square, as a global floor ornament index. */
+/** F0172: the random floor ornament of a corridor (or open fake wall) square, as a global floor ornament index. */
 function randomFloorOrnament(dat: DungeonDat, map: DatMap, x: number, y: number, square: number): number | null {
   const ordinal = randomOrnamentOrdinal(dat, map, (square & RANDOM_FLOOR_ORNAMENT_ALLOWED) !== 0, map.randomFloorOrnamentCount, x, y, 30)
   return ordinal ? map.floorOrnaments[ordinal - 1] : null
 }
 
 /**
- * Port of F168_DUNGEON_DecodeText for C0_TEXT_TYPE_INSCRIPTION: codes 0-27
- * stay inscription font codes, 28 starts a new line, 30 + n expands to G257's
- * font codes (29 + n to G256's character, which the font doesn't have).
+ * Port of F0168_DUNGEON_DecodeText for C0_TEXT_TYPE_INSCRIPTION: codes 0-27
+ * stay inscription font codes, 28 starts a new line, 30 + n expands to G0257's
+ * font codes (29 + n to G0256's character, which the font doesn't have).
  */
 export function decodeInscription(dat: DungeonDat, textIndex: number): number[][] {
   const lines: number[][] = [[]]
@@ -589,7 +585,7 @@ export function decodeInscription(dat: DungeonDat, textIndex: number): number[][
 // ---------------------------------------------------------------------------
 // Champion mirrors
 
-/** A Hall of Champions mirror: a portrait sensor on a wall, as F280 reads it. */
+/** A Hall of Champions mirror: a portrait sensor on a wall, as F0280 reads it. */
 export interface ChampionMirror {
   readonly mapIndex: number
   /** The wall square and the side of it the mirror is on. */
@@ -601,7 +597,7 @@ export interface ChampionMirror {
   readonly standY: number
   readonly portraitIndex: number
   readonly name: string
-  /** The two title lines, joined as F280 copies them. */
+  /** The two title lines, joined as F0280 copies them. */
   readonly title: string
   /** The decoded text with '|' for each line break, as championFromMirrorText() reads it. */
   readonly text: string
@@ -609,7 +605,7 @@ export interface ChampionMirror {
   readonly items: readonly Item[]
 }
 
-/** G233 / G234: square steps for directions 0 N .. 3 W. */
+/** G0233 / G0234: square steps for directions 0 N .. 3 W. */
 const STEP_X = [0, 1, 0, -1] as const
 const STEP_Y = [-1, 0, 1, 0] as const
 
@@ -628,7 +624,7 @@ function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
 }
 
 /**
- * Every champion mirror of a map. F280 finds the champion's text as the
+ * Every champion mirror of a map. F0280 finds the champion's text as the
  * first TEXT on the party's square (in front of the mirror) and takes the
  * objects in the wall square's cell that faces the party.
  */
@@ -678,7 +674,7 @@ export interface GroupPlacement {
   readonly type: CreatureType
   readonly direction: Direction
   readonly behavior: Behavior
-  /** Cells == C255_SINGLE_CENTERED_CREATURE. */
+  /** Cells == C0xFF_SINGLE_CENTERED_CREATURE. */
   readonly centered: boolean
   readonly creatures: readonly { readonly health: number; readonly cell: number }[]
 }
@@ -686,7 +682,7 @@ export interface GroupPlacement {
 export interface LoadedDungeon {
   readonly dat: DungeonDat
   readonly dungeon: Dungeon
-  /** InitialPartyLocation; F434 always starts the party on map 0. */
+  /** InitialPartyLocation; F0434 always starts the party on map 0. */
   readonly partyStart: { readonly mapIndex: number; readonly x: number; readonly y: number; readonly direction: Direction }
   readonly groups: readonly GroupPlacement[]
   readonly mirrors: readonly ChampionMirror[]
@@ -720,7 +716,7 @@ const ELEMENT_FAKEWALL = 6
 export function buildDungeon(dat: DungeonDat, mapCount = dat.maps.length): LoadedDungeon {
   const notes: string[] = []
   const note = (message: string) => notes.push(message)
-  if (dat.checksumValid === false) note('Checksum mismatch: the file may be damaged')
+  if (!dat.checksumValid) note('Checksum mismatch: the file may be damaged')
   const groups: GroupPlacement[] = []
   const maps = dat.maps.slice(0, mapCount).map((m) => convertMap(dat, m, mapCount, groups, note))
   const { x, y, direction } = dat.header.partyStart
@@ -758,12 +754,12 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
       let attribute = 0
       let walls: (number | null)[] | null = null
       if (element === ELEMENT_STAIRS) {
-        // F364 isn't ported: stairs block like walls do for creatures (F202). The renderer draws them.
+        // F0364 isn't ported: stairs block like walls do for creatures (F0202). The renderer draws them.
         element = Element.Wall
         stairs.set(key, { up: (square & STAIRS_UP) !== 0, northSouth: (square & STAIRS_NORTH_SOUTH) !== 0 })
         left.stairs++
       } else if (element === ELEMENT_FAKEWALL) {
-        // F172: an open fake wall looks like corridor; a closed one is drawn as wall.
+        // F0172: an open fake wall looks like corridor; a closed one is drawn as wall.
         left.fakeWalls++
         if (!(square & FAKEWALL_OPEN) && square & FAKEWALL_IMAGINARY) left.imaginaryWalls++
         if (square & FAKEWALL_OPEN) {
@@ -771,7 +767,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
           const floor = randomFloorOrnament(dat, m, x, y, square)
           if (floor !== null) randomFloor.set(key, floor)
         } else {
-          // 3.x puts no random ornaments on closed fake walls (F0172 skips F0171 for them).
+          // Closed fake walls get no random ornaments (F0172 skips F0171 for them).
           element = Element.Wall
         }
       } else if (element === Element.Wall) {

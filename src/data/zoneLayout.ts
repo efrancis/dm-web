@@ -1,9 +1,8 @@
 /**
- * The Amiga 3.x screen layout (COORD.C), which replaces the hardcoded frame
- * and box tables of the ST version: every place the game draws or tests the
- * mouse is a numbered zone, defined by graphic #696 (C696_GRAPHIC_LAYOUT).
+ * The Amiga 3.x screen layout (COORD.C): every place the game draws or tests
+ * the mouse is a numbered zone, defined by graphic #696 (C696_GRAPHIC_LAYOUT).
  *
- * Graphic #696 (F639_LoadLayoutRanges): word 0xFC0D, word range count R,
+ * Graphic #696 (F0639_LoadLayoutRanges): word 0xFC0D, word range count R,
  * R (first, last) zone index pairs, then for each range one 8-byte
  * LAYOUT_RECORD per zone: RecordType, ParentRecordIndex, Data1, Data2
  * (big-endian words, the last three signed).
@@ -45,7 +44,7 @@ export const ZONE_SHIFT = 0x8000
 const LAYOUT_SIGNATURE = 0xfc0d
 
 export class ZoneLayout {
-  /** Ranges in file order, as F634 searches them. */
+  /** Ranges in file order, as F0634 searches them. */
   private readonly ranges: { first: number; last: number; records: LayoutRecord[] }[] = []
 
   constructor(bytes: Uint8Array) {
@@ -65,7 +64,7 @@ export class ZoneLayout {
     if (pos > bytes.length) throw new Error('Layout graphic truncated')
   }
 
-  /** F634_GetLayoutRecord: undefined for index 0 or an index in no range. */
+  /** F0634_GetLayoutRecord: undefined for index 0 or an index in no range. */
   record(index: number): LayoutRecord | undefined {
     if (!index) return undefined
     for (const range of this.ranges) {
@@ -80,7 +79,7 @@ export class ZoneLayout {
   }
 
   /**
-   * Port of F635: place a `bitmapWidth` x `bitmapHeight` bitmap in zone
+   * Port of F0635_: place a `bitmapWidth` x `bitmapHeight` bitmap in zone
    * `zoneIndex` and clip it to the zone's enclosing boxes. A non-zero
    * `width` / `height` overrides the bitmap's size; with ZONE_SHIFT in the
    * index they are instead added to the anchor point. Returns null when the
@@ -246,7 +245,7 @@ export class ZoneLayout {
   }
 
   /**
-   * F637/F638: the zone sized like the box it sits in (scaled by
+   * F0637/F0638: the zone sized like the box it sits in (scaled by
    * `scaleX` / `scaleY` in 1/10000ths). Used for UI areas and mouse boxes.
    */
   zone(zoneIndex: number, scaleX = 10000, scaleY = 10000): ResolvedZone | null {
@@ -260,13 +259,13 @@ export class ZoneLayout {
     return this.resolve(zoneIndex, 0, 0, width, height)
   }
 
-  /** F629: is (x, y) inside zone `zoneIndex`? */
+  /** F0629: is (x, y) inside zone `zoneIndex`? */
   contains(zoneIndex: number, x: number, y: number): boolean {
     const z = this.zone(zoneIndex)
     return !!z && x >= z.x && x < z.x + z.width && y >= z.y && y < z.y + z.height
   }
 
-  /** F636: top left of the zone for a 1 x 1 bitmap (text positions). */
+  /** F0636: top left of the zone for a 1 x 1 bitmap (text positions). */
   topLeft(zoneIndex: number): { x: number; y: number } | null {
     const z = this.resolve(zoneIndex, 0, 0, 1, 1)
     return z && { x: z.x, y: z.y }

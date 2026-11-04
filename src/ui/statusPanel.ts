@@ -59,7 +59,7 @@ export class StatusPanel {
 
   /**
    * `onHand`: a left click on a champion's ready or action hand
-   * (C020-C027_COMMAND_CLICK_ON_SLOT_BOX, F302). Not while that champion's
+   * (C020-C027_COMMAND_CLICK_ON_SLOT_BOX, F0302). Not while that champion's
    * inventory is open (the portrait replaces the hands).
    */
   constructor(input: PointerInput, screen: Surface, data: A36MData, party: Party, onHand: (championIndex: number, slot: Slot) => void = () => {}) {

@@ -64,16 +64,16 @@ export class ActionArea {
   private readonly targets: MeleeTargets
   private readonly projectiles: Projectiles
   private readonly experience: ExperienceContext
-  /** G513_i_ActionDamage: shown in place of the icons until the champion's action is ready again. */
+  /** G0513_i_ActionDamage: shown in place of the icons until the champion's action is ready again. */
   private damage: { value: number | 'cantReach'; championIndex: number; untilTick: number } | null = null
   private readonly screen: Surface
   private readonly data: A36MData
   /** The icons recoloured by G0498, by icon index. */
   private readonly icons = new Map<number, IndexedBitmap>()
   private readonly damageSplashes: IndexedBitmap[]
-  /** G506_i_ActingChampionOrdinal - 1: whose menu is open, or NO_CHAMPION (icons shown). */
+  /** G0506_ui_ActingChampionOrdinal - 1: whose menu is open, or NO_CHAMPION (icons shown). */
   private actingChampionIndex = NO_CHAMPION
-  /** G511_auc_ActionList: the open menu's actions. */
+  /** G0713_s_ActionList: the open menu's actions. */
   private actionList: number[] = []
   private highlight: { zone: number; until: number } | null = null
 
@@ -176,7 +176,7 @@ export class ActionArea {
     }
   }
 
-  /** Port of F0371_COMMAND_ProcessType111To115_ClickInActionArea (G0452 / G0453 mouse inputs). */
+  /** Port of F0371_COMMAND_ProcessType111To115_ClickInActionArea_CPSE (G0452 / G0453 mouse inputs). */
   private click(p: ScreenPoint): void {
     const inZone = (zone: number) => this.screen.layout.contains(zone, p.x, p.y)
     if (this.actingChampionIndex !== NO_CHAMPION) {
@@ -188,7 +188,7 @@ export class ActionArea {
       const listIndex = [0, 1, 2].find((i) => inZone(Zone.Action0 + i))
       if (listIndex === undefined || listIndex >= this.actionList.length) return
       this.flash(Zone.Action0 + listIndex)
-      // F391_MENUS_DidClickTriggerAction: a performed action ends the tick early.
+      // F0391_MENUS_DidClickTriggerAction: a performed action ends the tick early.
       const result = performAction(
         this.engine,
         this.dungeon.maps[this.party.mapIndex],
@@ -210,7 +210,7 @@ export class ActionArea {
     if (index !== undefined && index < this.party.champions.length) this.setActingChampion(index)
   }
 
-  /** Port of F389_MENUS_ProcessCommands116To119_SetActingChampion. */
+  /** Port of F0389_MENUS_ProcessCommands116To119_SetActingChampion. */
   private setActingChampion(index: number): void {
     const champion = this.party.champions[index]
     if (champion.actionDisabled || !champion.currentHealth || actionSetIndex(champion) === null) return
@@ -218,7 +218,7 @@ export class ActionArea {
     this.actionList = getActionList(champion)
   }
 
-  /** F388_MENUS_ClearActingChampion. */
+  /** F0388_MENUS_ClearActingChampion. */
   private clearActingChampion(): void {
     this.actingChampionIndex = NO_CHAMPION
     this.actionList = []

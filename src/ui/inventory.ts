@@ -73,7 +73,7 @@ const COLOR_BLUE = 14
 const pad3 = (value: number) => String(value).padStart(3, ' ')
 
 /**
- * The inventory sheet drawn in the viewport (F0355_INVENTORY_Toggle, the
+ * The inventory sheet drawn in the viewport (F0355_INVENTORY_Toggle_CPSE, the
  * inventory parts of F0292_CHAMPION_DrawState, F0342-F0353). Click a slot
  * to swap it with the leader's hand (F0302). Hold the eye down to see the
  * champion's skills and statistics, or to examine the object in hand.

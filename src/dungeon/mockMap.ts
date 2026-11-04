@@ -49,7 +49,7 @@ export interface Teleporter {
 export interface DungeonMap {
   /** Index in Dungeon.maps (MAP index). */
   readonly index: number
-  /** MAP.A.Level: deeper levels have higher numbers; pits drop to level + 1 (F154). */
+  /** MAP.A.Level: deeper levels have higher numbers; pits drop to level + 1 (F0154). */
   readonly level: number
   /** MAP.OffsetMapX / Y: where the map sits in dungeon coordinates, which line up between levels. */
   readonly offsetX: number
@@ -65,12 +65,12 @@ export interface DungeonMap {
   /** Teleporter data for each Teleporter square, keyed by squareKey(). */
   readonly teleporters: ReadonlyMap<string, Teleporter>
   /**
-   * F171's pseudorandom wall ornaments: for each wall square that has any,
+   * F0171's pseudorandom wall ornaments: for each wall square that has any,
    * the global wall ornament index on each side (0 N .. 3 W) or null.
    * Sensors on a side replace it (see getWallOrnament).
    */
   readonly randomWallOrnaments: ReadonlyMap<string, readonly (number | null)[]>
-  /** F172's pseudorandom floor ornaments (global floor ornament index), on corridor squares that have one. */
+  /** F0172's pseudorandom floor ornaments (global floor ornament index), on corridor squares that have one. */
   readonly randomFloorOrnaments: ReadonlyMap<string, number>
   /** Visible TEXT things on wall squares, drawn as inscriptions. */
   readonly inscriptions: ReadonlyMap<string, readonly Inscription[]>
@@ -88,18 +88,18 @@ export interface DungeonMap {
   /** The objects lying on the map's squares. */
   readonly floorItems: FloorItems
   /**
-   * G264_puc_CurrentMapAllowedCreatureTypes: the creature types that can
+   * G0264_puc_CurrentMapAllowedCreatureTypes: the creature types that can
    * live on this map. Their replacement colours set the map's palette.
    */
   readonly creatureTypes: readonly number[]
   /**
-   * MAP.C.Difficulty. 0 means the level is always fully lit (F337);
+   * MAP.C.Difficulty. 0 means the level is always fully lit (F0337);
    * otherwise only torches and light spells light it. Mutable for debugging.
    */
   difficulty: number
 }
 
-/** A TEXT on one side of a wall square, as F168 decodes it for an inscription. */
+/** A TEXT on one side of a wall square, as F0168 decodes it for an inscription. */
 export interface Inscription {
   /** The side of the wall square (0 N .. 3 W). */
   readonly cell: number
@@ -115,7 +115,7 @@ export interface Stairs {
   readonly northSouth: boolean
 }
 
-/** The whole dungeon: its maps, indexed like DM's G277_ps_DungeonMaps. */
+/** The whole dungeon: its maps, indexed like DM's G0277_ps_DungeonMaps. */
 export interface Dungeon {
   readonly maps: readonly DungeonMap[]
 }
@@ -367,7 +367,7 @@ export function getSensors(map: DungeonMap, x: number, y: number): Sensor[] {
 
 /**
  * The global wall ornament on side `side` (0 N, 1 E, 2 S, 3 W) of a wall
- * square, as F172_DUNGEON_SetSquareAspect decides it: F171's random
+ * square, as F0172_DUNGEON_SetSquareAspect decides it: F0171's random
  * ornament, replaced by that of each sensor on that side in turn (an
  * ornament ordinal of 0 clears it).
  */
@@ -377,7 +377,7 @@ export function getWallOrnament(map: DungeonMap, x: number, y: number, side: Dir
   return ornament
 }
 
-/** The inscription on side `side` of a wall square, if any (F172 lets a visible TEXT override the ornament). */
+/** The inscription on side `side` of a wall square, if any (F0172 lets a visible TEXT override the ornament). */
 export function getInscription(map: DungeonMap, x: number, y: number, side: Direction): Inscription | undefined {
   return map.inscriptions.get(squareKey(x, y))?.find((i) => i.cell === side)
 }
@@ -394,7 +394,7 @@ export function getChampionPortrait(map: DungeonMap, x: number, y: number): numb
 }
 
 /**
- * The global floor ornament of a non-wall square (F172): a corridor's
+ * The global floor ornament of a non-wall square (F0172): a corridor's
  * random ornament, replaced by that of each sensor on the square in turn.
  */
 export function getFloorOrnament(map: DungeonMap, x: number, y: number): number | null {
@@ -408,7 +408,7 @@ export function getStairs(map: DungeonMap, x: number, y: number): Stairs | undef
 }
 
 /**
- * Port of F154_DUNGEON_GetLocationAfterLevelChange: the map and square
+ * Port of F0154_DUNGEON_GetLocationAfterLevelChange: the map and square
  * `levelDelta` levels below (or above, if negative) a square, lining maps
  * up by their offsets. Null if no map covers that spot.
  */
@@ -427,7 +427,7 @@ export function getLocationAfterLevelChange(dungeon: Dungeon, mapIndex: number, 
   return null
 }
 
-/** Port of F153_yzzz_DUNGEON_GetRelativeSquareType. */
+/** Port of F0153_DUNGEON_GetRelativeSquareType. */
 export function getRelativeSquareType(
   map: DungeonMap,
   dir: Direction,
@@ -440,7 +440,7 @@ export function getRelativeSquareType(
   return getSquareType(map, sq.x, sq.y)
 }
 
-/** Whether the party can enter a square (F366: walls, and doors more than a quarter closed, block). */
+/** Whether the party can enter a square (F0366: walls, and doors more than a quarter closed, block). */
 export function isPassable(map: DungeonMap, x: number, y: number): boolean {
   const type = getSquareType(map, x, y)
   if (type === Element.Wall) return false
@@ -461,7 +461,7 @@ export function stepDoors(dungeon: Dungeon, party: Party): void {
 }
 
 /**
- * Port of F244_TIMELINE_ProcessEvent10_Square_Door: SET opens a door, CLEAR
+ * Port of F0244_TIMELINE_ProcessEvent10_Square_Door: SET opens a door, CLEAR
  * closes it, TOGGLE closes a fully open door and opens any other.
  */
 export function registerDoorEvents(engine: TickEngine, dungeon: Dungeon): void {
@@ -475,7 +475,7 @@ export function registerDoorEvents(engine: TickEngine, dungeon: Dungeon): void {
 
 /**
  * `quarterTurns` > 0 turns right, < 0 turns left. Port of
- * F284_CHAMPION_SetPartyDirection: champions rotate with the party, so their
+ * F0284_CHAMPION_SetPartyDirection: champions rotate with the party, so their
  * cells and facings turn by the same amount.
  */
 export function turn(party: Party, quarterTurns: number): void {

@@ -45,9 +45,9 @@ export const Action = {
   Throw: 42,
 } as const
 
-/** F407: melee actions that bash a closed door ahead instead of attacking. */
+/** F0407: melee actions that bash a closed door ahead instead of attacking. */
 const DOOR_BASHING_ACTIONS: readonly number[] = [Action.Bash, Action.Hack, Action.Berzerk, Action.Kick, Action.Swing, Action.Chop]
-/** F407: actions that attack the creature ahead (F402). */
+/** F0407: actions that attack the creature ahead (F0402). */
 const MELEE_ACTIONS: readonly number[] = [
   ...DOOR_BASHING_ACTIONS,
   Action.Disrupt,
@@ -63,16 +63,16 @@ const MELEE_ACTIONS: readonly number[] = [
   Action.Punch,
 ]
 
-/** C255_ACTION_NONE. */
+/** C0xFF_ACTION_NONE. */
 const ACTION_NONE = 255
-/** F389: with nothing in the action hand, a champion has action set 2 (Punch, Kick, War Cry). */
+/** F0389: with nothing in the action hand, a champion has action set 2 (Punch, Kick, War Cry). */
 const EMPTY_HAND_ACTION_SET = 2
 const MASK_ACTION_REQUIRES_CHARGE = 0x80
 
 export const actionName = (action: number) => ACTION_NAMES[action] ?? ''
 
 /**
- * Port of F330_CHAMPION_DisableAction: grey out the champion's action hand
+ * Port of F0330_CHAMPION_DisableAction: grey out the champion's action hand
  * for `ticks` ticks. A new cooldown on top of a running one doesn't simply
  * replace it: the longer of the two is extended by half the other.
  */
@@ -91,7 +91,7 @@ export function disableAction(engine: TickEngine, party: Party, championIndex: n
 }
 
 /**
- * F253_TIMELINE_ProcessEvent11Part1_EnableChampionAction, registered on the
+ * F0253_TIMELINE_ProcessEvent11Part1_EnableChampionAction, registered on the
  * engine's timeline: the action hand is usable again, and the defense the
  * last action gave (or took) goes away.
  */
@@ -106,12 +106,12 @@ export function registerChampionActionEvents(engine: TickEngine, party: Party): 
   })
 }
 
-/** F259's search order: the quiver's first slot, then its other three. */
+/** F0259's search order: the quiver's first slot, then its other three. */
 const QUIVER_REFILL_SLOTS = [Slot.QuiverLine1_1, Slot.QuiverLine2_1, Slot.QuiverLine1_2, Slot.QuiverLine2_2]
 
 /**
- * Port of F259_TIMELINE_ProcessEvent11Part2_MoveWeaponFromQuiverToSlot (and
- * F258): if the slot is still empty, the first weapon found in the quiver
+ * Port of F0259_TIMELINE_ProcessEvent11Part2_MoveWeaponFromQuiverToSlot (and
+ * F0258): if the slot is still empty, the first weapon found in the quiver
  * moves into it, so a champion can throw a stack of daggers one by one.
  */
 function moveWeaponFromQuiverToSlot(champion: Champion, slot: number): void {
@@ -126,7 +126,7 @@ function moveWeaponFromQuiverToSlot(champion: Champion, slot: number): void {
 }
 
 /**
- * F389: the action set of what the champion holds in the action hand (set 2,
+ * F0389: the action set of what the champion holds in the action hand (set 2,
  * Punch / Kick / War Cry, when empty), or null if the object has no actions.
  */
 export function actionSetIndex(champion: Champion): number | null {
@@ -136,7 +136,7 @@ export function actionSetIndex(champion: Champion): number | null {
 }
 
 /**
- * Port of F383_MENUS_SetActionList for the champion's action hand: the
+ * Port of F0383_MENUS_SetActionList for the champion's action hand: the
  * first action always, the others if the champion's skill is high enough
  * (and the object has charges, for actions that need them: none do yet,
  * as charges are not modelled).
@@ -156,37 +156,37 @@ export function getActionList(champion: Champion): number[] {
   return list
 }
 
-/** What melee actions need from the creature system (F402's target). */
+/** What melee actions need from the creature system (F0402's target). */
 export interface MeleeTargets {
   meleeAttack(championIndex: number, hitProbability: number, damageFactor: number, skillIndex: number): number | 'cantReach' | null
 }
 
-/** F407's result: whether it ends the tick, and what the action area shows (G513_i_ActionDamage). */
+/** F0407's result: whether it ends the tick, and what the action area shows (G0513_i_ActionDamage). */
 export interface ActionResult {
   readonly performed: boolean
   readonly damage: number | 'cantReach' | null
 }
 
 /**
- * Port of F407_MENUS_IsActionPerformed for melee and empty-hand actions,
- * with F391's defense change. Every action costs stamina, disables the
- * action hand for its G491_auc_Graphic560_ActionDisabledTicks (defending
+ * Port of F0407_MENUS_IsActionPerformed for melee and empty-hand actions,
+ * with F0391's defense change. Every action costs stamina, disables the
+ * action hand for its G0491_auc_Graphic560_ActionDisabledTicks (defending
  * actions like Parry raise the champion's defense meanwhile) and teaches
  * its skill.
  *
- *   - Melee actions attack the creature in front of the champion (F402,
- *     F231); a back-row champion behind another one can't reach. With
+ *   - Melee actions attack the creature in front of the champion (F0402,
+ *     F0231); a back-row champion behind another one can't reach. With
  *     nothing to hit, cooldown and experience are halved. Swing, Chop,
  *     Kick, Bash, Hack and Berzerk at a closed door with no creature bash
  *     it instead, for 6 ticks (doors can't be broken yet).
- *   - War Cry would frighten creatures (F401, not modelled yet).
+ *   - War Cry would frighten creatures (F0401, not modelled yet).
  *   - Throw turns the champion to face ahead and throws the action hand's
- *     object (F328) from the party's side the champion stands on. Once the
- *     action is enabled again the hand is refilled from the quiver (F259).
+ *     object (F0328) from the party's side the champion stands on. Once the
+ *     action is enabled again the hand is refilled from the quiver (F0259).
  *   - Other actions (Shoot, spell-like weapon actions...) only cost
  *     stamina and time for now.
  *
- * A performed action ends the tick early (F371).
+ * A performed action ends the tick early (F0371).
  */
 export function performAction(
   engine: TickEngine,
@@ -200,7 +200,7 @@ export function performAction(
 ): ActionResult {
   const champion = party.champions[championIndex]
   if (!champion?.currentHealth) return { performed: false, damage: null }
-  // F391: the action's defense applies until its cooldown ends (F253).
+  // F0391: the action's defense applies until its cooldown ends (F0253).
   champion.actionDefense += ACTION_DEFENSE[action]
   const target = relativeSquare(champion.direction, 1, 0, party.x, party.y)
   let disabledTicks = ACTION_DISABLED_TICKS[action]
@@ -224,15 +224,15 @@ export function performAction(
       disabledTicks >>= 1
     }
   } else if (action === Action.WarCry) {
-    // F401_MENUS_IsGroupFrightenedByAction: not modelled yet.
+    // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
     performed = false
   } else if (action === Action.Throw) {
-    // F406_MENUS_SetChampionDirectionToPartyDirection.
+    // F0406_MENUS_SetChampionDirectionToPartyDirection.
     champion.direction = party.direction
     // Champions in the right-hand cells throw from the right.
     const side = champion.cell === normalizeDirection(party.direction + 1) || champion.cell === normalizeDirection(party.direction + 2) ? 1 : 0
     performed = throwObject({ party, engine, projectiles, experience }, championIndex, Slot.ActionHand, side)
-    // F328 scheduled the cooldown; Throw adds none (it would reset the refill, as F330 does).
+    // F0328 scheduled the cooldown; Throw adds none (it would reset the refill, as F0330 does).
     if (performed) champion.enableActionEvent!.payload.refillSlot = Slot.ActionHand
   }
 

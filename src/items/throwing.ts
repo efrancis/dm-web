@@ -15,7 +15,7 @@ const SKILL_THROW = 10
 /** C012_CLASS_POISON_DART: weapon classes up to this one are made for throwing. */
 const LAST_THROWING_CLASS = 12
 
-/** Port of F305_CHAMPION_GetThrowingStaminaCost: half the weight (1-10), plus more for heavy objects. */
+/** Port of F0305_CHAMPION_GetThrowingStaminaCost: half the weight (1-10), plus more for heavy objects. */
 export function throwingStaminaCost(item: Item): number {
   let weight = itemWeight(item) >> 1
   let cost = Math.min(Math.max(weight, 1), 10)
@@ -34,7 +34,7 @@ export interface ThrowContext {
 export const LEADER_HAND = -1
 
 /**
- * Port of F328_CHAMPION_IsObjectThrown: a champion throws the object in one
+ * Port of F0328_CHAMPION_IsObjectThrown: a champion throws the object in one
  * of their slots, or the leader the object in their hand (LEADER_HAND),
  * from the left or right side of the party (0 / 1). Its strength is the
  * champion's as if the object were in their action hand, plus a throwing
@@ -52,7 +52,7 @@ export function throwObject(ctx: ThrowContext, championIndex: number, slot: numb
   if (slot === LEADER_HAND) {
     if (!party.leaderHandObject) return false
     item = removeObjectFromLeaderHand(party)!
-    // F312 reads the thrown object as if it were in the action hand.
+    // F0312 reads the thrown object as if it were in the action hand.
     const actionHandItem = champion.slots[Slot.ActionHand]
     champion.slots[Slot.ActionHand] = item
     kineticEnergy = getStrength(champion, Slot.ActionHand)
@@ -61,7 +61,7 @@ export function throwObject(ctx: ThrowContext, championIndex: number, slot: numb
     kineticEnergy = getStrength(champion, slot)
     item = champion.slots[slot]
     if (!item) return false
-    // F300_CHAMPION_GetObjectRemovedFromSlot.
+    // F0300_CHAMPION_GetObjectRemovedFromSlot.
     equip(champion, slot, null, itemWeight)
   }
 
@@ -87,7 +87,7 @@ export function throwObject(ctx: ThrowContext, championIndex: number, slot: numb
   return true
 }
 
-/** Port of F329_CHAMPION_IsLeaderHandObjectThrown. */
+/** Port of F0329_CHAMPION_IsLeaderHandObjectThrown. */
 export function throwLeaderHandObject(ctx: ThrowContext, side: 0 | 1): boolean {
   if (ctx.party.leaderIndex === NO_CHAMPION) return false
   return throwObject(ctx, ctx.party.leaderIndex, LEADER_HAND, side)

@@ -25,7 +25,7 @@ const FIRST_JUNK_INFO_INDEX = 127
 
 export const weapon = (type: number): Item => ({ thingType: ThingType.Weapon, type })
 
-/** Port of F141_DUNGEON_GetObjectInfoIndex. */
+/** Port of F0141_DUNGEON_GetObjectInfoIndex. */
 export function objectInfoIndex(item: Item): number {
   switch (item.thingType) {
     case ThingType.Weapon:
@@ -37,7 +37,7 @@ export function objectInfoIndex(item: Item): number {
   }
 }
 
-/** The item for an object info index, as F186 decodes fixed possessions. */
+/** The item for an object info index, as F0186 decodes fixed possessions. */
 export function itemFromObjectInfoIndex(index: number): Item {
   if (index >= FIRST_JUNK_INFO_INDEX) return { thingType: ThingType.Junk, type: index - FIRST_JUNK_INFO_INDEX }
   if (index >= FIRST_ARMOUR_INFO_INDEX) return { thingType: ThingType.Armour, type: index - FIRST_ARMOUR_INFO_INDEX }
@@ -46,10 +46,10 @@ export function itemFromObjectInfoIndex(index: number): Item {
 
 export const objectInfo = (item: Item) => OBJECT_INFO[objectInfoIndex(item)]
 
-/** F032_OBJECT_GetType: OBJECT_INFO.Type, the type sensors and keyholes check. */
+/** F0032_OBJECT_GetType: OBJECT_INFO.Type, the type sensors and keyholes check. */
 export const objectType = (item: Item) => objectInfo(item).iconIndex
 
-/** A new object of an object type, as F167 creates for object generators (null for types that aren't weapons, armour or junk). */
+/** A new object of an object type, as F0167 creates for object generators (null for types that aren't weapons, armour or junk). */
 export function itemFromObjectType(type: number): Item | null {
   for (let index = FIRST_WEAPON_INFO_INDEX; index < OBJECT_INFO.length; index++) {
     if (OBJECT_INFO[index].iconIndex === type) return itemFromObjectInfoIndex(index)
@@ -57,15 +57,15 @@ export function itemFromObjectType(type: number): Item | null {
   return null
 }
 
-/** F033_OBJECT_GetIconIndex (charged and lit variants don't exist yet). */
+/** F0033_OBJECT_GetIconIndex (charged and lit variants don't exist yet). */
 export const iconIndex = (item: Item) => objectInfo(item).iconIndex
 
-/** G352_apc_ObjectNames. */
+/** G0352_apc_ObjectNames. */
 export const itemName = (item: Item) => OBJECT_NAMES[iconIndex(item)]
 
 export const weaponInfo = (item: Item) => (item.thingType === ThingType.Weapon ? WEAPON_INFO[item.type] : undefined)
 
-/** Port of F140_DUNGEON_GetObjectWeight, in tenths of a kilo. */
+/** Port of F0140_DUNGEON_GetObjectWeight, in tenths of a kilo. */
 export function itemWeight(item: Item | null): number {
   if (!item) return 0
   switch (item.thingType) {
@@ -92,7 +92,7 @@ export class FloorItems {
     return this.bySquare.get(`${x},${y}`) ?? []
   }
 
-  /** F267_MOVE_GetMoveResult for an object dropped onto a square: it goes on top of the pile. */
+  /** F0267_MOVE_GetMoveResult_CPSCE for an object dropped onto a square: it goes on top of the pile. */
   add(x: number, y: number, cell: number, item: Item): void {
     const key = `${x},${y}`
     const list = this.bySquare.get(key) ?? []

@@ -625,7 +625,7 @@ export const OBJECT_ASPECTS: readonly { firstNativeBitmapRelativeIndex: number; 
   { firstNativeBitmapRelativeIndex: 84, graphicInfo: 0, coordinateSet: 1 },
   { firstNativeBitmapRelativeIndex: 85, graphicInfo: 0, coordinateSet: 0 },
 ]
-/** C694_GRAPHIC_OBJECT_NAMES (English), by icon. */
+/** M564_GRAPHIC_OBJECT_NAMES (English), by icon. */
 export const OBJECT_NAMES: readonly string[] = ['COMPASS', 'COMPASS', 'COMPASS', 'COMPASS', 'TORCH', 'TORCH', 'TORCH', 'TORCH', 'WATERSKIN', 'WATER', 'JEWEL SYMAL', 'JEWEL SYMAL', 'ILLUMULET', 'ILLUMULET', 'FLAMITT', 'FLAMITT', 'EYE OF TIME', 'EYE OF TIME', 'STORMRING', 'STORMRING', 'STAFF OF CLAWS', 'STAFF OF CLAWS', 'STAFF OF CLAWS', 'BOLT BLADE', 'BOLT BLADE', 'FURY', 'FURY', 'THE FIRESTAFF', 'THE FIRESTAFF', 'THE FIRESTAFF', 'OPEN SCROLL', 'SCROLL', 'DAGGER', 'FALCHION', 'SWORD', 'RAPIER', 'SABRE', 'SAMURAI SWORD', 'DELTA', 'DIAMOND EDGE', 'VORPAL BLADE', 'THE INQUISITOR', 'AXE', 'HARDCLEAVE', 'MACE', 'MACE OF ORDER', 'MORNINGSTAR', 'CLUB', 'STONE CLUB', 'BOW', 'CROSSBOW', 'ARROW', 'SLAYER', 'SLING', 'ROCK', 'POISON DART', 'THROWING STAR', 'STICK', 'STAFF', 'WAND', 'TEOWAND', 'YEW STAFF', 'STAFF OF MANAR', 'SNAKE STAFF', 'THE CONDUIT', 'DRAGON SPIT', 'SCEPTRE OF LYF', 'ROBE', 'FINE ROBE', 'KIRTLE', 'SILK SHIRT', 'ELVEN DOUBLET', 'LEATHER JERKIN', 'TUNIC', 'GHI', 'MAIL AKETON', 'MITHRAL AKETON', 'TORSO PLATE', 'PLATE OF LYTE', 'PLATE OF DARC', 'CAPE', 'CLOAK OF NIGHT', 'BARBARIAN HIDE', 'ROBE', 'FINE ROBE', 'TABARD', 'GUNNA', 'ELVEN HUKE', 'LEATHER PANTS', 'BLUE PANTS', 'GHI TROUSERS', 'LEG MAIL', 'MITHRAL MAIL', 'LEG PLATE', 'POLEYN OF LYTE', 'POLEYN OF DARC', 'BEZERKER HELM', 'HELMET', 'BASINET', 'CASQUE \'N COIF', 'ARMET', 'HELM OF LYTE', 'HELM OF DARC', 'CALISTA', 'CROWN OF NERRA', 'BUCKLER', 'HIDE SHIELD', 'SMALL SHIELD', 'WOODEN SHIELD', 'LARGE SHIELD', 'SHIELD OF LYTE', 'SHIELD OF DARC', 'SANDALS', 'SUEDE BOOTS', 'LEATHER BOOTS', 'HOSEN', 'FOOT PLATE', 'GREAVE OF LYTE', 'GREAVE OF DARC', 'ELVEN BOOTS', 'GEM OF AGES', 'EKKHARD CROSS', 'MOONSTONE', 'THE HELLION', 'PENDANT FERAL', 'COPPER COIN', 'SILVER COIN', 'GOLD COIN', 'BOULDER', 'BLUE GEM', 'ORANGE GEM', 'GREEN GEM', 'MAGICAL BOX', 'MAGICAL BOX', 'MIRROR OF DAWN', 'HORN OF FEAR', 'ROPE', 'RABBIT\'S FOOT', 'CORBAMITE', 'CHOKER', 'DEXHELM', 'FLAMEBAIN', 'POWERTOWERS', 'SPEEDBOW', 'CHEST', 'OPEN CHEST', 'ASHES', 'BONES', 'MON POTION', 'UM POTION', 'DES POTION', 'VEN POTION', 'SAR POTION', 'ZO POTION', 'ROS POTION', 'KU POTION', 'DANE POTION', 'NETA POTION', 'BRO POTION', 'MA POTION', 'YA POTION', 'EE POTION', 'VI POTION', 'WATER FLASK', 'KATH BOMB', 'PEW BOMB', 'RA BOMB', 'FUL BOMB', 'APPLE', 'CORN', 'BREAD', 'CHEESE', 'SCREAMER SLICE', 'WORM ROUND', 'DRUMSTICK', 'DRAGON STEAK', 'IRON KEY', 'KEY OF B', 'SOLID KEY', 'SQUARE KEY', 'TOURQUOISE KEY', 'CROSS KEY', 'ONYX KEY', 'SKELETON KEY', 'GOLD KEY', 'WINGED KEY', 'TOPAZ KEY', 'SAPPHIRE KEY', 'EMERALD KEY', 'RUBY KEY', 'RA KEY', 'MASTER KEY', 'LOCK PICKS', 'MAGNIFIER', 'BOOTS OF SPEED', 'EMPTY FLASK', 'HALTER', 'ZOKATHRA SPELL', 'BONES']
 
 /** G0254_as_Graphic559_DoorInfo, by door type. */
@@ -641,12 +641,12 @@ export const ALCOVE_ORNAMENT_INDICES: readonly number[] = [1, 2, 3]
 export const FOUNTAIN_ORNAMENT_INDICES: readonly number[] = [35]
 
 /**
- * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F168
+ * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F0168
  * expands code 30 + n in messages and scrolls. 3.6 maps ? and ! (and new
  * entries) to the codes of its font's extra characters.
  */
 export const MESSAGE_ESCAPE_STRINGS: readonly string[] = ['x', 'y', 'THE ', 'YOU ', 'z', '{', '|', '}', '~', '\x7f', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']
-/** G0256_aac_Graphic559_EscapeReplacementCharacters: F168 expands code 29 + n. */
+/** G0256_aac_Graphic559_EscapeReplacementCharacters: F0168 expands code 29 + n. */
 export const ESCAPE_CHARACTERS: readonly string[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', '0', '1', '2', '3', '4', '5', '6', '7']
 /** G0257_aac_Graphic559_InscriptionEscapeReplacementStrings: code 30 + n in wall inscriptions, in inscription font codes. */
 export const INSCRIPTION_ESCAPE_STRINGS: readonly (readonly number[])[] = [[28], [29], [19, 7, 4, 26], [24, 14, 20, 26], [30], [31], [32], [33], [34], [35], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []]

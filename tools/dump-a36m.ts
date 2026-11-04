@@ -6,11 +6,11 @@
  * Defaults: ../data-a36m and ../data-a36m/dump. Writes:
  *
  *   graphics/NNN.png      every graphic that expands as a bitmap, with the
- *                         interface palette (G021 palette 0, Amiga 12-bit)
+ *                         interface palette (G0021 palette 0, Amiga 12-bit)
  *   graphics.json         index, size and kind of every graphic
  *   texts-{en,fr,de}.txt  #694 object names, #699 action names, #700 texts
- *                         (NUL-separated strings, F757/F758) per language
- *   layout.json           #696 layout records (COORD.C F639)
+ *                         (NUL-separated strings, F0757/F0758) per language
+ *   layout.json           #696 layout records (COORD.C F0639)
  *   Dungeon.decompressed.DAT and a summary of it via parseDungeonDat
  *
  * Nothing in public/ is touched.
@@ -29,7 +29,7 @@ mkdirSync(join(outDir, 'graphics'), { recursive: true })
 
 const dat = new GraphicsDat(new Uint8Array(readFileSync(join(dataDir, 'Graphics.DAT'))))
 
-/** G021_aaui_Graphic562_Palette_DungeonView[0] from A36M DATA.C, Amiga $0RGB with 4-bit channels. */
+/** G0021_aaui_Graphic562_Palette_DungeonView[0] from A36M DATA.C, Amiga $0RGB with 4-bit channels. */
 const INTERFACE_PALETTE = [0x000, 0x666, 0x888, 0x620, 0x0cc, 0x840, 0x080, 0x0c0, 0xf00, 0xfa0, 0xc86, 0xff0, 0x444, 0xaaa, 0x00f, 0xfff]
 const amigaRgb = (palette: readonly number[]) => palette.map((c): Rgb => [((c >> 8) & 15) * 17, ((c >> 4) & 15) * 17, (c & 15) * 17])
 
@@ -64,7 +64,7 @@ for (let i = 0; i < dat.count; i++) {
     if (!bmp.width || !bmp.height) continue // #701-726: zero-sized, not images
     Object.assign(entry, { kind: 'bitmap', width: bmp.width, height: bmp.height })
     // Mark graphics using the 3.x "skip pixels" command: their skipped pixels are left as colour 0 here.
-    if (expandsDifferently(raw)) entry.skips = true
+    if (usesSkipCommand(raw)) entry.skips = true
     writeFileSync(join(outDir, 'graphics', `${String(i).padStart(3, '0')}.png`), encodePng(bmp, rgb))
     bitmaps++
   } catch {
@@ -73,8 +73,8 @@ for (let i = 0; i < dat.count; i++) {
 }
 writeFileSync(join(outDir, 'graphics.json'), JSON.stringify(entries, null, 1) + '\n')
 
-/** True if the graphic contains a 1x10 command, i.e. differs between the ST and 3.x interpretations. */
-function expandsDifferently(g: Uint8Array): boolean {
+/** True if the graphic uses the 1x10 "skip pixels" command. */
+function usesSkipCommand(g: Uint8Array): boolean {
   const width = (g[0] << 8) | g[1]
   const height = (g[2] << 8) | g[3]
   let pixels = 0
@@ -93,7 +93,7 @@ function expandsDifferently(g: Uint8Array): boolean {
   return false
 }
 
-// Texts: F757 loads the graphic, F758 returns the n-th NUL-terminated string.
+// Texts: F0757 loads the graphic, F0758 returns the n-th NUL-terminated string.
 const strings = (index: number) => new TextDecoder('latin1').decode(dat.raw(index)).split('\0')
 for (const [language, column] of [['en', 0], ['fr', 1], ['de', 2]] as const) {
   const out: string[] = []
@@ -104,7 +104,7 @@ for (const [language, column] of [['en', 0], ['fr', 1], ['de', 2]] as const) {
   writeFileSync(join(outDir, `texts-${language}.txt`), out.join('\n') + '\n')
 }
 
-// Layout (F639): word 0xFC0D, word range count, (first, last) per range, then 8-byte records per range.
+// Layout (F0639): word 0xFC0D, word range count, (first, last) per range, then 8-byte records per range.
 const layout = dat.raw(LAYOUT)
 const lv = new DataView(layout.buffer, layout.byteOffset, layout.byteLength)
 if (lv.getUint16(0) !== 0xfc0d) throw new Error('Layout signature mismatch')
@@ -125,9 +125,10 @@ writeFileSync(join(outDir, 'layout.json'), JSON.stringify({ ranges, records }, n
 
 // Dungeon: decompress, then decode with the regular loader.
 const dungeonFile = readFileSync(join(dataDir, 'Dungeon.DAT'))
-const dungeon = decompressDungeonDat(dungeonFile.buffer.slice(dungeonFile.byteOffset, dungeonFile.byteOffset + dungeonFile.byteLength))
+const dungeonBuffer = dungeonFile.buffer.slice(dungeonFile.byteOffset, dungeonFile.byteOffset + dungeonFile.byteLength)
+const dungeon = decompressDungeonDat(dungeonBuffer)
 writeFileSync(join(outDir, 'Dungeon.decompressed.DAT'), new Uint8Array(dungeon))
-const parsed = parseDungeonDat(dungeon)
+const parsed = parseDungeonDat(dungeonBuffer)
 
 console.log(`Graphics.DAT: ${dat.count} graphics, ${bitmaps} bitmaps written, ${entries.filter((e) => e.skips).length} use the skip command`)
 console.log(`Layout: ${rangeCount} ranges, ${records.length} records`)

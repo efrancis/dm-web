@@ -41,7 +41,7 @@ function toButtonMask(domButton: number): number {
  * into native 320x200 coordinates, tracks the pointer position for the
  * software cursor, and dispatches presses to registered hit regions.
  *
- * Like DM's F359_COMMAND_ProcessClick_COPYPROTECTIONC, a press goes to the
+ * Like DM's F0359_COMMAND_ProcessClick_CPSC, a press goes to the
  * first enabled region (in registration order) whose box contains the point
  * and accepts the button, and fires on button-down rather than release.
  * Register DM's primary inputs before its secondary ones.
@@ -84,7 +84,7 @@ export class PointerInput {
     }
   }
 
-  /** Call `listener` whenever a mouse button is released (G588_i_MouseButtonsStatus going up). */
+  /** Call `listener` whenever a mouse button is released (G0588_i_MouseButtonsStatus going up). */
   onRelease(listener: () => void): void {
     this.releaseListeners.push(listener)
   }

@@ -46,7 +46,7 @@ export function drawMinimap(
       }
     }
 
-    // View cone: every square F128 would look at.
+    // View cone: every square F0128 would look at.
     c.fillStyle = 'rgba(255, 255, 0, 0.25)'
     for (const square of VIEWED_SQUARES) {
       const sq = relativeSquare(party.direction, square.forward, square.right, party.x, party.y)

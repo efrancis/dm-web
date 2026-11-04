@@ -68,22 +68,22 @@ export type CreatureInfo = (typeof CREATURE_INFO)[number]
 
 export const creatureInfo = (type: number): CreatureInfo => CREATURE_INFO[type]
 
-/** Decoded fields (DEFS.H M51-M64 and the masks above). */
+/** Decoded fields (DEFS.H M051-M064 and the masks above). */
 export const creatureSize = (info: CreatureInfo) => info.attributes & 0x0003
-/** M51_HEIGHT: compared with a vertical door's state to see if the creature fits under it. */
+/** M051_CREATURE_HEIGHT: compared with a vertical door's state to see if the creature fits under it. */
 export const creatureHeight = (info: CreatureInfo) => (info.attributes >> 7) & 0x0003
 export const sightRange = (info: CreatureInfo) => info.ranges & 0x000f
 export const smellRange = (info: CreatureInfo) => (info.ranges >> 8) & 0x000f
-/** M56_ATTACK_RANGE: 1 for melee, more for creatures that cast spells. */
+/** M056_ATTACK_RANGE: 1 for melee, more for creatures that cast spells. */
 export const attackRange = (info: CreatureInfo) => info.ranges >> 12
 export const fearResistance = (info: CreatureInfo) => (info.properties >> 4) & 0x000f
-/** M59_WARINESS: wary creatures (10+) don't step into teleporters to maps they can't live on. */
+/** M059_WARINESS: wary creatures (10+) don't step into teleporters to maps they can't live on. */
 export const wariness = (info: CreatureInfo) => info.properties >> 12
-/** M62/M63/M64 animation timings. */
+/** M062/M063/M064 animation timings. */
 export const nextBehaviorUpdateAfterAttackTicks = (info: CreatureInfo) => info.animationTicks & 0x000f
 export const nextNonAttackAspectUpdateTicks = (info: CreatureInfo) => (info.animationTicks >> 4) & 0x000f
 export const nextAttackAspectUpdateTicks = (info: CreatureInfo) => (info.animationTicks >> 8) & 0x000f
-/** M52/M53: how far a creature's bitmap may jitter from its position. */
+/** M052/M053: how far a creature's bitmap may jitter from its position. */
 export const maximumHorizontalOffset = (info: CreatureInfo) => (info.graphicInfo >> 12) & 0x0003
 export const maximumVerticalOffset = (info: CreatureInfo) => (info.graphicInfo >> 14) & 0x0003
 export const hasAttribute = (info: CreatureInfo, mask: number) => (info.attributes & mask) !== 0

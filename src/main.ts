@@ -72,7 +72,7 @@ for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const useMockDungeon = new URLSearchParams(location.search).has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
 const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart)
-// The party has already been recruited: F282 disables each champion's mirror sensor, which empties the mirror.
+// The party has already been recruited: F0282 disables each champion's mirror sensor, which empties the mirror.
 if (!useMockDungeon) {
   for (const champion of party.champions) {
     const mirror = loaded.mirrors.find((m) => m.portraitIndex === champion.portraitIndex)
@@ -82,15 +82,15 @@ if (!useMockDungeon) {
     }
   }
 }
-/** G269_ps_CurrentMap, for everything that happens where the party is. */
+/** G0269_ps_CurrentMap, for everything that happens where the party is. */
 const partyMap = () => dungeon.maps[party.mapIndex]
 
 /**
- * The game clock. Each tick (F002_MAIN_GameLoop): events (creatures act,
+ * The game clock. Each tick (F0002_MAIN_GameLoop_CPSDF): events (creatures act,
  * projectiles fly...), then pending damage, then the time advances and the
  * upkeep runs: doors move a state, champions turn toward whatever hit them
- * (F390), the movement cooldown counts down, and every 64 ticks the
- * champions eat, drink, rest and regenerate (F331). The game stops when
+ * (F0390), the movement cooldown counts down, and every 64 ticks the
+ * champions eat, drink, rest and regenerate (F0331). The game stops when
  * the party dies.
  */
 const engine = new TickEngine({
@@ -142,7 +142,7 @@ const input = new PointerInput(display)
 const pointer = new SoftwarePointer(a36m)
 // Registration order = DM's input priority: primary (status boxes) first,
 // then the secondary lists (movement arrows, or the inventory when open).
-// A hand in a status box: takes its object, puts the held one there, or swaps them (F302).
+// A hand in a status box: takes its object, puts the held one there, or swaps them (F0302).
 const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, slot) => clickOnSlot(party, championIndex, slot))
 const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience })
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
@@ -186,7 +186,7 @@ if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creature
  * While an inventory is open DM swaps out the movement input lists, so
  * movement is ignored. Commands go through the engine's queue: a step waits
  * there while the party recovers from its last one, or briefly after a
- * throw or spell if it heads the way the projectile flies (F380), and a turn or a
+ * throw or spell if it heads the way the projectile flies (F0380), and a turn or a
  * step ends the current tick early; walking into a wall discards the queue.
  */
 function runCommand(command: Command): void {
@@ -277,7 +277,7 @@ window.addEventListener('keydown', (e) => {
 })
 
 // The render loop runs every display frame; the game clock only ticks when
-// DM's would. When the whole party is dead the clock stops (G303_B_PartyDead).
+// DM's would. When the whole party is dead the clock stops (G0303_B_PartyDead).
 startLoop((dtMs) => {
   const now = performance.now()
   if (!isPartyDead(party)) engine.frame(dtMs)
@@ -289,7 +289,7 @@ startLoop((dtMs) => {
   // The viewport bitmap holds the inventory or the dungeon view (F0097 picks the middle rows' palette accordingly).
   if (inventory.isOpen) inventory.draw()
   else {
-    // F112: an open pit in the square of the level above.
+    // F0112: an open pit in the square of the level above.
     const ceilingPitAt = (x: number, y: number) => {
       const above = getLocationAfterLevelChange(dungeon, map.index, -1, x, y)
       if (!above) return false

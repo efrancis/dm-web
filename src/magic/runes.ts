@@ -2,7 +2,7 @@
  * The 24 magic symbols (runes). DM numbers them by symbol step (tier) and
  * position: rune r is step r / 6, index r % 6. Champions store keyed runes
  * as characters 96 + r ('`' .. 'w'), which are also the rune glyphs in the
- * interface font (F392_MENUS_BuildSpellAreaLine prints them as text).
+ * interface font (F0392_MENUS_BuildSpellAreaLine prints them as text).
  */
 
 /** Symbol steps, in the order a spell is keyed. */

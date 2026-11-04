@@ -1,6 +1,6 @@
 /**
  * Doors. DM stores a door's state in its square as 0 (open) .. 4 (closed),
- * with 5 for destroyed (M36_DOOR_STATE). Here `closed` runs from 0 (open)
+ * with 5 for destroyed (M036_DOOR_STATE). Here `closed` runs from 0 (open)
  * to 1 (closed) in DM's quarter steps, one step per game tick.
  */
 
@@ -21,7 +21,7 @@ export interface Door {
   readonly seeThrough: boolean
   /** DOOR.OrnamentOrdinal as a global door ornament index (3.6 graphic 441 + i), drawn on the door; null for none. */
   readonly ornament: number | null
-  /** DOOR_INFO MASK0x0004_ANIMATED: F111 mirrors the bitmap at random each time it is drawn. */
+  /** DOOR_INFO MASK0x0004_ANIMATED: F0111 mirrors the bitmap at random each time it is drawn. */
   readonly animated: boolean
   /** Bashed or blasted (state C5): passable, and drawn closed with a hole in it (door mask C15). */
   readonly destroyed: boolean
@@ -33,7 +33,7 @@ export interface Door {
   target: 0 | 1
 }
 
-/** Door states between open and closed (M36_DOOR_STATE C0..C4). */
+/** Door states between open and closed (M036_DOOR_STATE C0..C4). */
 const STATES = 4
 
 export function doorStatus(door: Door): DoorStatus {
@@ -41,13 +41,13 @@ export function doorStatus(door: Door): DoorStatus {
   return door.target ? 'closing' : 'opening'
 }
 
-/** F244's SET (open) and CLEAR (close): the door starts moving that way (F241 animates it). */
+/** F0244's SET (open) and CLEAR (close): the door starts moving that way (F0241 animates it). */
 export function setDoor(door: Door, open: boolean): void {
   door.target = open ? 0 : 1
 }
 
 /**
- * F366: the party can walk through a door that is open or at most a quarter
+ * F0366: the party can walk through a door that is open or at most a quarter
  * closed (C0/C1, and destroyed doors).
  */
 export function isDoorPassable(door: Door): boolean {
@@ -55,7 +55,7 @@ export function isDoorPassable(door: Door): boolean {
 }
 
 /**
- * One game tick of a door's animation: F241_TIMELINE_ProcessEvent1_
+ * One game tick of a door's animation: F0241_TIMELINE_ProcessEvent1_DoorAnimation
  * DoorAnimation moves a door one state and reschedules itself one tick
  * later until it is fully open or closed, so a full open or close takes 4
  * ticks. A door closing on the party bounces back open (DM also damages
@@ -76,7 +76,7 @@ export function dmDoorState(closed: number): number {
 }
 
 /**
- * F172_DUNGEON_SetSquareAspect: a door is seen face-on (C17_ELEMENT_DOOR_FRONT)
+ * F0172_DUNGEON_SetSquareAspect: a door is seen face-on (C17_ELEMENT_DOOR_FRONT)
  * when the party faces along its axis, otherwise side-on (C16_ELEMENT_DOOR_SIDE).
  * `direction` is 0 N, 1 E, 2 S, 3 W.
  */

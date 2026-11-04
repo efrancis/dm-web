@@ -140,7 +140,7 @@ export class Surface {
     }
   }
 
-  /** F0136_VIDEO_ShadeScreenBox: every other pixel (x + y even) set to `color`. */
+  /** F0136_VIDEO_HatchScreenBox: every other pixel (x + y even) set to `color`. */
   shade(area: Area | null, color: number): void {
     if (!area) return
     for (let y = Math.max(0, area.y); y < Math.min(this.height, area.y + area.height); y++) {

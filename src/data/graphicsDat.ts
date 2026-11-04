@@ -1,11 +1,11 @@
 /**
  * Reader for the Amiga 3.x GRAPHICS.DAT container and its bitmap format.
  *
- * Layout (MEMORY.C F477/F467/F479): word 0x8001 (bit 15 = new format, low
+ * Layout (MEMORY.C F0477/F0467/F0479): word 0x8001 (bit 15 = new format, low
  * bits = format 1), big-endian word graphic count N, then N compressed byte
  * counts, N decompressed byte counts, N (width, height) word pairs, then
  * the graphics back to back. The counts are equal for every graphic (no LZW
- * layer); bitmaps use the run-length format expanded by F466 below.
+ * layer); bitmaps use the run-length format expanded by F0466 below.
  */
 
 /** A decoded 4-bit-per-pixel bitmap: one palette index (0-15) per byte. */
@@ -55,14 +55,14 @@ export class GraphicsDat {
     return this.data.subarray(this.offsets[index], this.offsets[index] + this.sizes[index])
   }
 
-  /** Decode bitmap graphic `index` (F490 + F466). */
+  /** Decode bitmap graphic `index` (F0490 + F0466). */
   bitmap(index: number): IndexedBitmap {
     return expandGraphic(this.raw(index))
   }
 }
 
 /**
- * Port of F466_EXPAND_GraphicToBitmap (3.x). Leading 0xFF81 words are
+ * Port of F0466_EXPAND_GraphicToBitmap (3.x). Leading 0xFF81 words are
  * skipped, then come the width and height (big-endian words) and the
  * pixels, row after row of exactly `width` pixels. Commands:
  *
@@ -146,7 +146,7 @@ export function crop(bmp: IndexedBitmap, x: number, y: number, width: number, he
 }
 
 /**
- * Port of F129_VIDEO_BlitShrinkWithPaletteChanges: nearest-neighbour resize
+ * Port of F0129_VIDEO_BlitShrinkWithPaletteChanges: nearest-neighbour resize
  * sampling at the centre of each destination pixel (DM's 16.16 fixed-point
  * stepper starts half a step in), optionally remapping palette indices.
  */
@@ -163,7 +163,7 @@ export function shrinkBitmap(bmp: IndexedBitmap, width: number, height: number, 
   return { width, height, pixels }
 }
 
-/** F099/F130: mirror left to right. */
+/** F0099/F0130: mirror left to right. */
 export function flipHorizontal(bmp: IndexedBitmap): IndexedBitmap {
   const pixels = new Uint8Array(bmp.pixels.length)
   for (let y = 0; y < bmp.height; y++) {

@@ -27,14 +27,14 @@ export type ViewportClickResult = 'doorButton' | 'wallOrnament' | 'grabbed' | 'd
 
 /** What clicking in the view needs besides the map and party. */
 export interface ViewportClickContext extends ThrowContext {
-  /** Objects are grabbed and dropped through it (F267), so floor sensors notice and pits swallow them. */
+  /** Objects are grabbed and dropped through it (F0267), so floor sensors notice and pits swallow them. */
   readonly mover: Mover
   readonly sensors: Sensors
   /** The 3.6 layout: the viewport and its click zones. */
   readonly layout: ZoneLayout
-  /** G291 for view cells 0-3, as recorded by the last draw (viewport-local). */
+  /** G0291 for view cells 0-3, as recorded by the last draw (viewport-local). */
   readonly objectGrabBoxes: readonly (Box | null)[]
-  /** G291's C05_VIEW_CELL_DOOR_BUTTON_OR_WALL_ORNAMENT for the wall ahead, as recorded by the last draw: its ornament's box, if it has one. */
+  /** G0291's C05_VIEW_CELL_DOOR_BUTTON_OR_WALL_ORNAMENT for the wall ahead, as recorded by the last draw: its ornament's box, if it has one. */
   readonly frontOrnamentBox: () => Box | null
   /** The global index of that ornament (G0286_B_FacingAlcove, G0288_B_FacingFountain), if any. */
   readonly frontOrnament: () => number | null
@@ -44,21 +44,21 @@ export interface ViewportClickContext extends ThrowContext {
 }
 
 /**
- * Port of F377_COMMAND_ProcessType80_ClickInDungeonView (Amiga 3.6 CLIKVIEW.C). View cells 0 and 1
+ * Port of F0377_COMMAND_ProcessType80_ClickInDungeonView (Amiga 3.6 CLIKVIEW.C). View cells 0 and 1
  * are the front cells of the party's square, 2 and 3 the near cells of the
  * square ahead. With an empty hand the leader:
  *
- *   - presses the button of a door seen face-on (F377: the door toggles
+ *   - presses the button of a door seen face-on (F0377: the door toggles
  *     next tick);
- *   - grabs the top object of a pile they click on (F373; not from under
+ *   - grabs the top object of a pile they click on (F0373; not from under
  *     a creature);
- *   - touches the wall ahead by clicking its ornament (F372): its sensors
- *     react (F275), e.g. a lever or button works a door; at a fountain the
- *     leader drinks their fill (3.x).
+ *   - touches the wall ahead by clicking its ornament (F0372): its sensors
+ *     react (F0275), e.g. a lever or button works a door; at a fountain the
+ *     leader drinks their fill.
  *
  * With an object in hand, the leader throws it by clicking the middle rows
- * of the view (F375, left or right half), or drops it on the pile area
- * clicked (F374): at their feet, or just ahead unless a wall is there. Or
+ * of the view (F0375, left or right half), or drops it on the pile area
+ * clicked (F0374): at their feet, or just ahead unless a wall is there. Or
  * they click the wall's ornament with it (a key in a keyhole).
  * Nothing happens without a leader.
  */
@@ -121,7 +121,7 @@ export class ViewportClicks {
       }
       if (type === Element.Wall && this.onFrontOrnament(x, y)) {
         const ornament = ctx.frontOrnament()
-        // 3.x: an empty hand at a fountain fills the leader's water.
+        // An empty hand at a fountain fills the leader's water.
         if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) party.champions[party.leaderIndex].water = FULL_WATER
         if (ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.touchFrontWall(ahead.x, ahead.y)
       }
@@ -149,7 +149,7 @@ export class ViewportClicks {
   /**
    * Port of F0375: the left or right half of the view's middle throws, from
    * that side (narrower halves when a door frame is ahead). A throw ends the
-   * tick early (CHANGE8_11, fixing the Atari versions' BUG0_51).
+   * tick early (CHANGE8_11).
    */
   private throwIfInThrowArea(x: number, y: number, doorFront: boolean): boolean {
     const zone = doorFront ? ZONE_THROW_DOOR : ZONE_THROW
@@ -166,7 +166,7 @@ export class ViewportClicks {
     return { ...square, cell: normalizeDirection(party.direction + viewCell) }
   }
 
-  /** Port of F373_COMMAND_ProcessType80_ClickInDungeonView_GrabLeaderHandObject. */
+  /** Port of F0373_COMMAND_ProcessType80_ClickInDungeonView_GrabLeaderHandObject. */
   private grab(viewCell: number): ViewportClickResult {
     const { x, y, cell } = this.cellAt(viewCell)
     if (viewCell >= 2 && this.ctx.creatureInCell(x, y, cell)) return null
@@ -176,7 +176,7 @@ export class ViewportClicks {
     return item ? 'grabbed' : null
   }
 
-  /** Port of F374_COMMAND_ProcessType80_ClickInDungeonView_DropLeaderHandObject (no alcoves yet). */
+  /** Port of F0374_COMMAND_ProcessType80_ClickInDungeonView_DropLeaderHandObject (no alcoves yet). */
   private drop(viewCell: number): ViewportClickResult {
     const { x, y, cell } = this.cellAt(viewCell)
     const item = removeObjectFromLeaderHand(this.party)
@@ -186,7 +186,7 @@ export class ViewportClicks {
     return 'dropped'
   }
 
-  /** F372_COMMAND_ProcessType80_ClickInDungeonView_TouchFrontWall: the sensors on the wall side facing the party. */
+  /** F0372_COMMAND_ProcessType80_ClickInDungeonView_TouchFrontWallSensor: the sensors on the wall side facing the party. */
   private touchFrontWall(x: number, y: number): ViewportClickResult {
     const { party } = this
     if (!this.ctx.sensors.isTriggeredByClickOnWall(party.mapIndex, x, y, normalizeDirection(party.direction + 2))) return null

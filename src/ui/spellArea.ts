@@ -23,7 +23,7 @@ const Zone = {
   ChampionSymbol0: 261,
 } as const
 
-/** C009_GRAPHIC_MENU_SPELL_AREA_LINES (3.x): the area's lines and buttons. */
+/** C009_GRAPHIC_MENU_SPELL_AREA_LINES: the area's lines and buttons. */
 const GRAPHIC_SPELL_AREA_LINES = 9
 /** F0362 / F0698: highlighting inverts bit plane 2 (black <-> cyan). */
 const HIGHLIGHT_XOR_MASK = 4
@@ -105,7 +105,7 @@ export class SpellArea {
     screen.printZone(first + 4, COLOR_BLACK, COLOR_CYAN, party.champions[party.magicCasterIndex].name)
   }
 
-  /** Port of F0370_COMMAND_ProcessType100_ClickInSpellArea (G0454_as_Graphic561_MouseInput_SpellArea). */
+  /** Port of F0370_COMMAND_ProcessType100_ClickInSpellArea_CPSE (G0454_as_Graphic561_MouseInput_SpellArea). */
   private click(p: ScreenPoint): void {
     const { screen, ctx } = this
     const { party } = ctx
