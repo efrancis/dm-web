@@ -25,7 +25,7 @@
 import type { CreatureType } from '../creatures/creatureInfo.ts'
 import type { Behavior } from '../creatures/groups.ts'
 import { FloorItems, type Item, ThingType } from '../items/items.ts'
-import { ALCOVE_ORNAMENT_INDICES, DOOR_INFO, ESCAPE_CHARACTERS, INSCRIPTION_ESCAPE_STRINGS, MESSAGE_ESCAPE_STRINGS } from '../ui/graphicsData.ts'
+import { ALCOVE_ORNAMENT_INDICES, DOOR_INFO, ESCAPE_CHARACTERS, INSCRIPTION_ESCAPE_STRINGS, MESSAGE_ESCAPE_STRINGS } from '../data/tables.ts'
 import type { Door } from './doors.ts'
 import { type Dungeon, type DungeonMap, Element, type Inscription, SquareMask, type Stairs, type Teleporter, squareKey } from './mockMap.ts'
 import type { Direction } from './party.ts'
@@ -708,8 +708,6 @@ const DOOR_STATE_DESTROYED = 5
 /** MASK0x0001_CREATURES_CAN_SEE_THROUGH and MASK0x0004_ANIMATED in DOOR_INFO.Attributes. */
 const DOOR_SEE_THROUGH = 0x01
 const DOOR_ANIMATED = 0x04
-/** C108_GRAPHIC_FIRST_DOOR_SET; each door set has 3 graphics. */
-const FIRST_DOOR_SET_GRAPHIC = 108
 
 /** DEFS.H C03_ELEMENT_STAIRS and C06_ELEMENT_FAKEWALL, which the game has no Element for yet. */
 const ELEMENT_STAIRS = 3
@@ -800,14 +798,13 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
         doors.set(key, {
           axis: square & DOOR_NORTH_SOUTH ? 'northSouth' : 'westEast',
           mechanism: door.vertical ? 'vertical' : 'split',
-          style: doorInfo.attributes & DOOR_SEE_THROUGH ? 'portcullis' : 'wood',
-          graphic: FIRST_DOOR_SET_GRAPHIC + 3 * m.doorSets[door.type],
+          doorSet: m.doorSets[door.type],
+          seeThrough: (doorInfo.attributes & DOOR_SEE_THROUGH) !== 0,
           ornament: door.ornamentOrdinal ? m.doorOrnaments[door.ornamentOrdinal - 1] : null,
           animated: (doorInfo.attributes & DOOR_ANIMATED) !== 0,
           destroyed: state === DOOR_STATE_DESTROYED,
           button: door.button,
           closed,
-          previousClosed: closed,
           target: closed > 0 ? 1 : 0,
         })
       } else if (element === Element.Teleporter) {

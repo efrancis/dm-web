@@ -1,7 +1,7 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import type { Party } from '../dungeon/party.ts'
-import { LIGHT_POWER_TO_LIGHT_AMOUNT, PALETTE_INDEX_TO_LIGHT_AMOUNT } from '../ui/graphicsData.ts'
+import { LIGHT_POWER_TO_LIGHT_AMOUNT, PALETTE_INDEX_TO_LIGHT_AMOUNT } from '../data/tables.ts'
 
 export const BRIGHTEST_PALETTE_INDEX = 0
 export const DARKEST_PALETTE_INDEX = 5

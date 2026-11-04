@@ -9,7 +9,7 @@
  * names a zone is resolved the way F673_SetMouseInputBoxFromZone does
  * (F638 GetZone, plus the viewport / centring offset for CM2 / CM3), and
  * compared with the ST box for the same command where dm-web has one
- * (src/ui/graphicsData.ts). Prints every zone with the difference, if any.
+ * (src/ui/stTables.ts). Prints every zone with the difference, if any.
  * Only the tables F672_InitializeAllMouseInput passes to F673 are
  * checked. Zones missing from #696 are reported as unresolved: F673 then
  * leaves the entry's box as it was (X1 negative, so it never matches).
@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { GraphicsDat } from '../src/data/graphicsDat.ts'
 import { ZoneLayout } from '../src/data/zoneLayout.ts'
-import { ACTION_AREA_ICONS_MOUSE_INPUT, ACTION_AREA_NAMES_MOUSE_INPUT, SPELL_AREA_MOUSE_INPUT } from '../src/ui/graphicsData.ts'
+import { ACTION_AREA_ICONS_MOUSE_INPUT, ACTION_AREA_NAMES_MOUSE_INPUT, SPELL_AREA_MOUSE_INPUT } from '../src/ui/stTables.ts'
 
 const datPath = process.argv[2] ?? fileURLToPath(new URL('../../data-a36m/Graphics.DAT', import.meta.url))
 const commandPath = process.argv[3] ?? fileURLToPath(new URL('../../ReDMCSB_pp/A36M/COMMAND.C', import.meta.url))

@@ -22,7 +22,7 @@ import { Slot, getSkillLevel } from '../party/champion.ts'
 import { getDexterity, getStrength, isLucky } from '../party/championStats.ts'
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
-import { CREATURE_FIXED_POSSESSIONS, ORDERED_CELLS_TO_ATTACK, WOUND_MASKS } from '../ui/graphicsData.ts'
+import { CREATURE_FIXED_POSSESSIONS, ORDERED_CELLS_TO_ATTACK, WOUND_MASKS } from '../data/tables.ts'
 import {
   CreatureAttribute,
   CreatureGraphic,
@@ -493,8 +493,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const type = getSquareType(this.map, x, y)
     if (type === Element.Door) {
       const door = getDoor(this.map, x, y)!
-      // Portcullises have MASK0x0001_CREATURES_CAN_SEE_THROUGH.
-      return dmDoorState(door.closed) >= 3 && door.style !== 'portcullis'
+      return dmDoorState(door.closed) >= 3 && !door.seeThrough
     }
     return type === Element.Wall
   }

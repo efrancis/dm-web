@@ -1,17 +1,17 @@
 /**
- * Dump every bitmap of the Atari ST GRAPHICS.DAT to PNG files, plus a
- * manifest.json describing them:
+ * Dump the interface bitmaps of the Atari ST GRAPHICS.DAT, which the
+ * interface still draws with until it is ported to Amiga 3.6, to PNG files,
+ * plus a manifest.json describing them:
  *
  *   node tools/dump-sprites.ts [GRAPHICS.DAT] [output directory]
  *
  * Defaults: ../data/GRAPHICS.DAT and public/assets/. No dependencies
  * beyond Node 22.2+ (zlib.crc32).
  *
- * Graphics #0-532 are bitmaps in F466_EXPAND_GraphicToBitmap's format
- * (MEMORY.C F489 / F490). #533-555 are sounds (#538 is the copy protection's
- * sector 7 check), #556 object names, #558-562 data tables: none are
- * images. Also dumped: the 1-bit font (#557) and the two mouse pointers
- * stored as planar bitmaps in #562.
+ * Graphics #0-48 (screens, panels, menus, object icons) are bitmaps in
+ * F466_EXPAND_GraphicToBitmap's format (MEMORY.C F489 / F490); the dungeon
+ * view's (#49 on) come from the 3.6 Graphics.DAT instead. Also dumped: the
+ * 1-bit font (#557) and the two mouse pointers stored as planar bitmaps in #562.
  *
  * The PNGs are indexed (colour type 3), so each pixel keeps its DM palette
  * index (0-15) and the PLTE chunk gives the colours. Most graphics are
@@ -34,7 +34,8 @@ const input = process.argv[2] ?? fileURLToPath(new URL('../../data/GRAPHICS.DAT'
 const outDir = process.argv[3] ?? fileURLToPath(new URL('../public/assets/', import.meta.url))
 const dat = new GraphicsDat(new Uint8Array(readFileSync(input)))
 
-const LAST_BITMAP = 532
+/** C048, the last object icons graphic. */
+const LAST_INTERFACE_GRAPHIC = 48
 const FONT_GRAPHIC = 557
 const G562 = dat.raw(562)
 /** G043 hand / G042 arrow pointer bitmaps in #562 (16x16, 4 bitplanes). */
@@ -60,7 +61,7 @@ function paletteName(index: number): string {
   return 'interface'
 }
 
-/** DEFS.H C<nnn>_GRAPHIC_* names; a FIRST_ entry names the run of graphics up to the next one. */
+/** DEFS.H C<nnn>_GRAPHIC_* names. */
 const GRAPHIC_NAMES: readonly [number, string][] = [
   [0, 'dialog_box'], [1, 'title'], [2, 'entrance_left_door'], [3, 'entrance_right_door'], [4, 'entrance'], [5, 'credits'],
   [6, 'the_end'], [7, 'status_box'], [8, 'status_box_dead_champion'], [9, 'menu_spell_area_background'], [10, 'menu_action_area'],
@@ -73,31 +74,12 @@ const GRAPHIC_NAMES: readonly [number, string][] = [
   [38, 'border_party_fireshield'], [39, 'border_party_spellshield'], [40, 'panel_resurrect_reincarnate'], [41, 'hole_in_wall'],
   [42, 'object_icons_000_to_031'], [43, 'object_icons_032_to_063'], [44, 'object_icons_064_to_095'], [45, 'object_icons_096_to_127'],
   [46, 'object_icons_128_to_159'], [47, 'object_icons_160_to_191'], [48, 'object_icons_192_to_223'],
-  [49, 'floor_pit_d3l'], [50, 'floor_pit_d3c'], [51, 'floor_pit_d2l'], [52, 'floor_pit_d2c'], [53, 'floor_pit_d1l'], [54, 'floor_pit_d1c'],
-  [55, 'floor_pit_d0l'], [56, 'floor_pit_d0c'], [57, 'floor_pit_invisible_d2l'], [58, 'floor_pit_invisible_d2c'],
-  [59, 'floor_pit_invisible_d1l'], [60, 'floor_pit_invisible_d1c'], [61, 'floor_pit_invisible_d0l'], [62, 'floor_pit_invisible_d0c'],
-  [63, 'ceiling_pit_d2l'], [64, 'ceiling_pit_d2c'], [65, 'ceiling_pit_d1l'], [66, 'ceiling_pit_d1c'], [67, 'ceiling_pit_d0l'], [68, 'ceiling_pit_d0c'],
-  [69, 'FIRST_field_mask'], [73, 'FIRST_field'], [75, 'FIRST_floor_set'], [77, 'FIRST_wall_set'], [90, 'FIRST_stairs'],
-  [108, 'FIRST_door_set'], [120, 'inscription_font'], [121, 'FIRST_wall_ornament'], [241, 'FIRST_floor_ornament_15_footprints'],
-  [247, 'FIRST_floor_ornament'], [301, 'FIRST_door_mask'], [303, 'FIRST_door_ornament'], [315, 'FIRST_door_button'],
-  [316, 'FIRST_projectile'], [348, 'FIRST_explosion'], [351, 'FIRST_explosion_pattern'], [360, 'FIRST_object'], [446, 'FIRST_creature'],
 ]
 
 const pad = (n: number, width: number) => String(n).padStart(width, '0')
 
-/** File-friendly name of graphic `index`: its DEFS.H name, numbered within its run. */
-function graphicName(index: number): string {
-  let [start, name] = GRAPHIC_NAMES[0]
-  for (const entry of GRAPHIC_NAMES) if (entry[0] <= index) [start, name] = entry
-  if (!name.startsWith('FIRST_')) return name
-  const run = name.slice('FIRST_'.length)
-  const offset = index - start
-  // Wall ornaments have a side and a front view (graphics 121 + 2i, 122 + 2i); floor ornaments six views (247 + 6i).
-  if (run === 'wall_ornament') return `wall_ornament_${pad(offset >> 1, 2)}_${offset & 1 ? 'front' : 'side'}${offset >> 1 === 43 ? '_champion_mirror' : ''}`
-  if (run === 'floor_ornament') return `floor_ornament_${pad(Math.floor(offset / 6), 2)}_view${offset % 6}`
-  if (run === 'floor_ornament_15_footprints') return `${run}_view${offset}`
-  return `${run}_${pad(offset, 2)}`
-}
+/** File-friendly name of graphic `index`: its DEFS.H name. */
+const graphicName = (index: number) => GRAPHIC_NAMES.find(([graphic]) => graphic === index)![1]
 
 /** Expand a 3-bit ST channel (0-7) to 8 bits, as the game's bitmap.ts does. */
 const channel = (v: number) => Math.round((v * 255) / 7)
@@ -129,7 +111,7 @@ const write = (graphic: number, name: string, bmp: IndexedBitmap, palette: strin
   manifest.push({ graphic, name, file, width: bmp.width, height: bmp.height, palette })
 }
 
-for (let index = 0; index <= LAST_BITMAP; index++) {
+for (let index = 0; index <= LAST_INTERFACE_GRAPHIC; index++) {
   write(index, graphicName(index), dat.bitmap(index), paletteName(index))
 }
 write(FONT_GRAPHIC, 'font', fontBitmap(dat.raw(FONT_GRAPHIC)), 'interface')

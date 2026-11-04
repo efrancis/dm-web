@@ -33,12 +33,12 @@ import {
   getWallOrnament,
 } from '../../dungeon/mockMap.ts'
 import { type Direction, type Party, normalizeDirection, relativeSquare } from '../../dungeon/party.ts'
-import type { Box } from '../viewFrames.ts'
+import type { Box } from '../../core/geometry.ts'
 import { type SquareThings, type ThingPainter, ViewSquareIndex, drawSquareThings } from './things.ts'
 import type { Group } from '../../creatures/groups.ts'
 import type { Explosion, Projectile } from '../../dungeon/projectiles.ts'
 import type { FloorItem } from '../../items/items.ts'
-import { CREATURE_ASPECTS, CREATURE_INFO } from '../../ui/graphicsData.ts'
+import { CREATURE_ASPECTS, CREATURE_INFO } from '../../data/tables.ts'
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 
@@ -66,8 +66,6 @@ const FIRST_WALL_GRAPHIC = 93
 const FIRST_STAIRS_GRAPHIC = 108
 /** M633_GRAPHIC_FIRST_DOOR_SET: 3 graphics per door set (D3, D2, D1). */
 const FIRST_DOOR_SET_GRAPHIC = 246
-/** The ST numbering dm-web's Door.graphic uses (C108_GRAPHIC_FIRST_DOOR_SET). */
-const ST_FIRST_DOOR_SET_GRAPHIC = 108
 
 const Wall = { D0R: 0, D0L: 1, D1R: 2, D1L: 3, D1C: 4, D2R2: 5, D2L2: 6, D2R: 7, D2L: 8, D2C: 9, D3R2: 10, D3L2: 11, D3R: 12, D3L: 13, D3C: 14 } as const
 type Wall = (typeof Wall)[keyof typeof Wall]
@@ -758,7 +756,7 @@ export class ViewportA36M {
   private drawDoor(door: Door, zone: number, depth: number, x: number, y: number, gameTime: number): void {
     const state = door.destroyed ? DOOR_STATE_CLOSED : Math.round(door.closed * DOOR_STATE_CLOSED)
     if (state === DOOR_STATE_OPEN) return
-    let bitmap = copyBitmap(this.data.bitmap(door.graphic - ST_FIRST_DOOR_SET_GRAPHIC + FIRST_DOOR_SET_GRAPHIC + depth))
+    let bitmap = copyBitmap(this.data.bitmap(FIRST_DOOR_SET_GRAPHIC + 3 * door.doorSet + depth))
     if (door.ornament !== null) this.drawDoorOrnament(bitmap, FIRST_DOOR_ORNAMENT_GRAPHIC + door.ornament, DOOR_ORNAMENT_COORDINATE_SETS[door.ornament], depth)
     if (door.animated) {
       // M004_RANDOM(4) on each redraw: bit 0 mirrors left to right, bit 1 upside down. Stable within a tick here.
@@ -968,3 +966,6 @@ function flipBitmap(bitmap: Bitmap, vertical: boolean): Bitmap {
   }
   return { width, height, pixels }
 }
+
+/** The squares F128 looks at (not D4, where only explosions show), relative to the party. */
+export const VIEWED_SQUARES: readonly { readonly forward: number; readonly right: number }[] = SQUARES.filter((s) => s.forward < 4)

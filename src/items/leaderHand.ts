@@ -1,6 +1,6 @@
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { equip } from '../party/champion.ts'
-import { SLOT_MASKS } from '../ui/graphicsData.ts'
+import { SLOT_MASKS } from '../data/tables.ts'
 import { type Item, itemWeight, objectInfo } from './items.ts'
 
 /**

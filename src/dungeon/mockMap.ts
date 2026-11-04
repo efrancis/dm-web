@@ -103,7 +103,7 @@ export interface DungeonMap {
 export interface Inscription {
   /** The side of the wall square (0 N .. 3 W). */
   readonly cell: number
-  /** Up to four lines of inscription font codes (graphic 120: 8 pixels per code). */
+  /** Up to four lines of inscription font codes (3.6 graphic 258: 8 pixels per code). */
   readonly lines: readonly (readonly number[])[]
 }
 
@@ -164,8 +164,8 @@ const LEVEL1_LAYOUT = [
   '##########',
 ]
 
-/** The door sets the mock doors use: C108 + 3 * door set (0 is the portcullis, 1 the wooden door). */
-const MOCK_DOOR_GRAPHIC = { portcullis: 108, wood: 111 } as const
+/** The door sets the mock doors use (0 is the portcullis, 1 the wooden door). */
+const MOCK_DOOR_SET = { portcullis: 0, wood: 1 } as const
 
 /** DEFS.H C176 object type (ObjectInfo.Type) of the iron key. */
 const OBJECT_TYPE_IRON_KEY = 176
@@ -188,7 +188,7 @@ const sensor = (spec: Partial<Sensor> & Pick<Sensor, 'type'>): Sensor => ({
 interface LevelSpec {
   readonly layout: readonly string[]
   readonly level: number
-  readonly doors?: Record<string, Omit<Door, 'axis' | 'previousClosed'>>
+  readonly doors?: Record<string, Omit<Door, 'axis'>>
   readonly teleporters?: Record<string, Teleporter>
   readonly sensors?: Record<string, Sensor[]>
   readonly creatureTypes: readonly number[]
@@ -201,9 +201,9 @@ const LEVELS: readonly LevelSpec[] = [
     level: 0,
     doors: {
       // Wooden double door with its own push button; closed.
-      [squareKey(3, 1)]: { mechanism: 'split', style: 'wood', graphic: MOCK_DOOR_GRAPHIC.wood, ornament: null, animated: false, destroyed: false, button: true, closed: 1, target: 1 },
+      [squareKey(3, 1)]: { mechanism: 'split', doorSet: MOCK_DOOR_SET.wood, seeThrough: false, ornament: null, animated: false, destroyed: false, button: true, closed: 1, target: 1 },
       // Portcullis worked by the lever opposite (2, 1) and the creature plate; closed.
-      [squareKey(5, 1)]: { mechanism: 'vertical', style: 'portcullis', graphic: MOCK_DOOR_GRAPHIC.portcullis, ornament: null, animated: false, destroyed: false, button: false, closed: 1, target: 1 },
+      [squareKey(5, 1)]: { mechanism: 'vertical', doorSet: MOCK_DOOR_SET.portcullis, seeThrough: true, ornament: null, animated: false, destroyed: false, button: false, closed: 1, target: 1 },
     },
     teleporters: {
       // Back to the start, facing east whichever way the party came in.
@@ -295,7 +295,7 @@ function buildMap(spec: LevelSpec, index: number): DungeonMap {
         if (!door) throw new Error(`Door at ${x},${y} of level ${spec.level} has no door entry`)
         // A door sits in a wall: walls north and south mean you walk through west-east.
         const axis: DoorAxis = isWall(x, y - 1) && isWall(x, y + 1) ? 'westEast' : 'northSouth'
-        doors.set(key, { axis, ...door, previousClosed: door.closed })
+        doors.set(key, { axis, ...door })
       } else if (element === Element.Teleporter) {
         const teleporter = spec.teleporters?.[key]
         if (!teleporter) throw new Error(`Teleporter at ${x},${y} of level ${spec.level} has no teleporter entry`)

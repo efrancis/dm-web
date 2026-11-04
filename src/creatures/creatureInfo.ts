@@ -1,4 +1,4 @@
-import { CREATURE_INFO } from '../ui/graphicsData.ts'
+import { CREATURE_INFO } from '../data/tables.ts'
 
 /** DEFS.H creature types (C00_CREATURE_.. ), with their Dungeon Master names. */
 export const CreatureType = {

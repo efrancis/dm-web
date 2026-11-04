@@ -1,12 +1,13 @@
 /**
- * Export the Amiga DM 3.6 data the game loads at runtime (the ?a36m
- * renderer and the layout debug overlay) to public/a36m/:
+ * Export the Amiga DM 3.6 data the game loads at runtime (the dungeon, the
+ * dungeon view's graphics and the layout debug overlay) to public/a36m/:
  *
  *   node tools/export-a36m.ts [Graphics.DAT] [A36M DEFS.H] [output directory]
  *
  * Defaults: ../data-a36m/Graphics.DAT, ../ReDMCSB_pp/A36M/DEFS.H and
  * public/a36m/. Writes:
  *
+ *   Dungeon.DAT  the English dungeon (compressed) from beside Graphics.DAT, as is
  *   Graphics.DAT copied as is (src/data/a36m.ts decodes it in the browser)
  *   layout.bin   graphic #696 as is (read by src/data/zoneLayout.ts)
  *   zones.json   { names: zone index -> DEFS.H C<nnn>_ZONE_* names,
@@ -14,7 +15,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GraphicsDat } from '../src/data/graphicsDat.ts'
 
@@ -39,6 +40,7 @@ const sizes = Array.from({ length: dat.count }, (_, i) => {
 
 mkdirSync(outDir, { recursive: true })
 writeFileSync(join(outDir, 'Graphics.DAT'), readFileSync(datPath))
+writeFileSync(join(outDir, 'Dungeon.DAT'), readFileSync(join(dirname(datPath), 'Dungeon.DAT')))
 writeFileSync(join(outDir, 'layout.bin'), dat.raw(LAYOUT))
 writeFileSync(join(outDir, 'zones.json'), JSON.stringify({ names: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.join(' / ')])), sizes }) + '\n')
-console.log(`Wrote Graphics.DAT, layout.bin (${dat.raw(LAYOUT).length} bytes) and zones.json (${Object.keys(names).length} zone names) to ${outDir}`)
+console.log(`Wrote Dungeon.DAT, Graphics.DAT, layout.bin (${dat.raw(LAYOUT).length} bytes) and zones.json (${Object.keys(names).length} zone names) to ${outDir}`)

@@ -1,6 +1,8 @@
 /**
- * GRAPHICS.DAT bitmaps, loaded at startup from the PNGs that
+ * The Atari ST interface bitmaps (#0-48, the font and the pointers) the
+ * interface still draws with, loaded at startup from the PNGs that
  * tools/dump-sprites.ts writes to public/assets/ (see its manifest.json).
+ * The dungeon view draws from the Amiga 3.6 Graphics.DAT (a36m.ts).
  *
  * The game draws with palette indices (transparency, D2/D3 palette changes,
  * the map's replacement colours and the light level all work on them), so
@@ -31,15 +33,6 @@ export const Graphic = {
   SlotBoxWounded: 34,
   SlotBoxActingHand: 35,
   FirstObjectIcons: 42,
-  FirstPit: 49,
-  FirstFieldMask: 69,
-  FirstField: 73,
-  FirstFloorSet: 75,
-  FirstWallSet: 77,
-  FirstWallOrnament: 121,
-  FirstDoorButton: 315,
-  FirstObject: 360,
-  FirstCreature: 446,
 } as const
 
 /** Bitmaps dumped from outside the numbered bitmap range. */

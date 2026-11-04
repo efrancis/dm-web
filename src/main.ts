@@ -29,10 +29,8 @@ import { drawZoneOutlines } from './render/debug.ts'
 import { LayoutOverlay } from './render/layoutOverlay.ts'
 import { A36MData } from './data/a36m.ts'
 import { ViewportA36M } from './render/a36m/viewport.ts'
-import { mapPalette } from './render/dungeonPalette.ts'
 import { Display } from './render/Display.ts'
 import { drawMinimap } from './render/minimap.ts'
-import { Renderer } from './render/Renderer.ts'
 import { ActionArea } from './ui/actionArea.ts'
 import { PointerInput } from './ui/input.ts'
 import { InventoryView } from './ui/inventory.ts'
@@ -49,16 +47,22 @@ validateLayout()
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
-const renderer = new Renderer()
 /**
- * The original DUNGEON.DAT, of which the first two maps are loaded: level
+ * The Amiga 3.6 DUNGEON.DAT, of which the first two maps are loaded: level
  * 0 (the entrance and the Hall of Champions) and level 1. With ?mock in the
  * URL, mockMap.ts's hand-made test levels are played instead (with test
  * creatures and objects); the champions come from the file's mirrors either way.
  */
 const LOADED_MAP_COUNT = 2
-// Every bitmap comes from the PNGs tools/dump-sprites.ts writes to public/assets/.
-const [loaded] = await Promise.all([loadDungeon(`${import.meta.env.BASE_URL}dungeon.dat`, LOADED_MAP_COUNT), loadGraphics(`${import.meta.env.BASE_URL}assets/`)])
+// The dungeon and the dungeon view's graphics are Amiga 3.6 (public/a36m/, tools/export-a36m.ts); the
+// interface still draws with the ST bitmaps tools/dump-sprites.ts writes to public/assets/.
+const [loaded, , a36m] = await Promise.all([
+  loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`, LOADED_MAP_COUNT),
+  loadGraphics(`${import.meta.env.BASE_URL}assets/`),
+  A36MData.load(`${import.meta.env.BASE_URL}a36m/`),
+])
+if (!a36m) throw new Error("Can't load public/a36m/Graphics.DAT (run npm run export-a36m)")
+const viewport = new ViewportA36M(a36m)
 for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const useMockDungeon = new URLSearchParams(location.search).has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
@@ -102,8 +106,6 @@ registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
 registerChampionActionEvents(engine, party)
 
-/** F096: each map's dungeon view colours, with its creatures' replacement colours. */
-const mapPalettes = dungeon.maps.map((map) => mapPalette(map.creatureTypes))
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, MOCK_TORCH_LIGHT_POWERS, party.magicalLightAmount)
 const experience: ExperienceContext = {
   party,
@@ -153,8 +155,9 @@ new ViewportClicks(
     experience,
     mover,
     sensors,
-    objectGrabBoxes: renderer.objectGrabBoxes,
-    frontOrnamentBox: () => (viewportA36M ? viewportA36M.frontOrnamentBox : renderer.frontOrnamentBox),
+    layout: a36m.layout,
+    objectGrabBoxes: viewport.objectGrabBoxes,
+    frontOrnamentBox: () => viewport.frontOrnamentBox,
     creatureInCell: (x, y, cell) => {
       const group = creatures.groupAt(x, y)
       return !!group && !hasAttribute(creatureInfo(group.type), CreatureAttribute.Levitation) && creatures.creatureOrdinalInCell(group, cell) > 0
@@ -167,14 +170,9 @@ let showDebug = false
 /** F10: Amiga 3.6 layout zones (null until public/a36m/ loads, or if it was never exported). */
 let layoutOverlay: LayoutOverlay | null = null
 void LayoutOverlay.load().then((overlay) => (layoutOverlay = overlay))
-/** ?a36m: draw the dungeon view with the Amiga 3.6 renderer (work in progress: floor, ceiling and walls only). */
-const useA36M = new URLSearchParams(location.search).has('a36m')
-let viewportA36M: ViewportA36M | null = null
-// It fills the same pile boxes the click handler reads from the ST renderer.
-if (useA36M) void A36MData.load().then((data) => (viewportA36M = data && new ViewportA36M(data, renderer.objectGrabBoxes)))
 
 // Development builds expose the game state for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, renderer, dungeon, loaded, mover, sensors, projectiles } })
+if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles } })
 
 /**
  * Single entry point for movement commands, shared by keyboard and mouse.
@@ -236,27 +234,13 @@ window.addEventListener('keydown', (e) => {
   }
 })
 
-// Debug keys: F1 = debug overlay (minimap, zone outlines, HUD), F2 = wireframe walls,
-// F3 = original wall bitmaps / flat-shaded polygons, F4 = striped flat floor/ceiling,
-// F5 = smooth / DM-stepped doors, F6 = integer scaling, F7 = square / 4:3 CRT pixels,
+// Debug keys: F1 = debug overlay (minimap, zone outlines, HUD), F6 = integer scaling, F7 = square / 4:3 CRT pixels,
 // F8 = vector / font rune glyphs, F9 = dark / always-lit level,
 // F10 = Amiga 3.6 layout overlay (off / UI boxes / walls / viewport points).
 window.addEventListener('keydown', (e) => {
   switch (e.code) {
     case 'F1':
       showDebug = !showDebug
-      break
-    case 'F2':
-      renderer.options.wireframe = !renderer.options.wireframe
-      break
-    case 'F3':
-      renderer.options.wallBitmaps = !renderer.options.wallBitmaps
-      break
-    case 'F4':
-      renderer.options.stripedFloor = !renderer.options.stripedFloor
-      break
-    case 'F5':
-      renderer.options.doorMotion = renderer.options.doorMotion === 'smooth' ? 'dm' : 'smooth'
       break
     case 'F6':
       display.options.integerScale = !display.options.integerScale
@@ -302,27 +286,15 @@ startLoop((dtMs) => {
       const aboveMap = dungeon.maps[above.mapIndex]
       return getSquareType(aboveMap, above.x, above.y) === Element.Pit && (getSquareAttributes(aboveMap, above.x, above.y) & SquareMask.PitOpen) !== 0
     }
-    if (viewportA36M) {
-      viewportA36M.draw(ctx, map, party, {
-        paletteIndex: paletteIndex(),
-        gameTime: engine.gameTime,
-        ceilingPitAt,
-        floorItemsAt: (x, y) => map.floorItems.at(x, y),
-        groupAt: (x, y) => creatures.groupAt(x, y),
-        creatureOrdinalInCell: (group, cell) => creatures.creatureOrdinalInCell(group, cell),
-        projectiles: onMap(projectiles.projectiles),
-        explosions: onMap(projectiles.explosions),
-      })
-    } else renderer.draw(ctx, map, party, {
+    viewport.draw(ctx, map, party, {
+      paletteIndex: paletteIndex(),
+      gameTime: engine.gameTime,
+      ceilingPitAt,
+      floorItemsAt: (x, y) => map.floorItems.at(x, y),
+      groupAt: (x, y) => creatures.groupAt(x, y),
+      creatureOrdinalInCell: (group, cell) => creatures.creatureOrdinalInCell(group, cell),
       projectiles: onMap(projectiles.projectiles),
       explosions: onMap(projectiles.explosions),
-      paletteIndex: paletteIndex(),
-      tickProgress: engine.tickProgress,
-      groupAt: (x, y) => creatures.groupAt(x, y),
-      floorItemsAt: (x, y) => map.floorItems.at(x, y),
-      palette: mapPalettes[map.index],
-      ceilingPitAt,
-      gameTime: engine.gameTime,
     })
     if (showDebug) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   }
@@ -382,9 +354,7 @@ function updateHud(): void {
       (g) =>
         `  ${CREATURE_NAMES[g.type].padEnd(8)} at ${g.x},${g.y} ${BEHAVIOR_NAMES[g.behavior].padEnd(8)} hp ${g.creatures.map((c) => c.health).join('/')}${g.centered ? ' centred' : ` cells ${g.creatures.map((c) => c.cell).join('/')}`} facing ${g.creatures.map((c) => 'NESW'[c.direction]).join('')}`,
     ),
-    `walls   ${renderer.options.wireframe ? 'wireframe' : renderer.options.wallBitmaps ? 'original bitmaps' : 'flat-shaded'}  [F3] [F2]`,
-    `floor   ${renderer.options.stripedFloor ? 'striped' : 'plain'}  [F4]`,
-    `doors   ${renderer.options.doorMotion}  [F5]  ${[...partyMap().doors].map(([k, d]) => `${k}:${doorStatus(d)} ${d.closed.toFixed(2)}`).join('  ')}`,
+    `doors   ${[...partyMap().doors].map(([k, d]) => `${k}:${doorStatus(d)} ${d.closed.toFixed(2)}`).join('  ')}`,
     `move    QWEASD / arrows / numpad 4-9 / click pad`,
     `[F1] toggle debug`,
   ].join('\n')

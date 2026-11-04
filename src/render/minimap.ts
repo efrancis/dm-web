@@ -4,7 +4,7 @@ import { type Party, relativeSquare } from '../dungeon/party.ts'
 import type { Group } from '../creatures/groups.ts'
 import type { Explosion, Projectile } from '../dungeon/projectiles.ts'
 import { ZONES } from '../ui/layout.ts'
-import { DRAW_ORDER } from './viewFrames.ts'
+import { VIEWED_SQUARES } from './a36m/viewport.ts'
 import { drawInZone } from './zone.ts'
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
@@ -41,8 +41,8 @@ export function drawMinimap(
 
     // View cone: every square F128 would look at.
     c.fillStyle = 'rgba(255, 255, 0, 0.25)'
-    for (const slot of DRAW_ORDER) {
-      const sq = relativeSquare(party.direction, slot.depth, slot.lateral, party.x, party.y)
+    for (const square of VIEWED_SQUARES) {
+      const sq = relativeSquare(party.direction, square.forward, square.right, party.x, party.y)
       if (sq.x < 0 || sq.y < 0 || sq.x >= map.width || sq.y >= map.height) continue
       c.fillRect(ORIGIN_X + sq.x * CELL, ORIGIN_Y + sq.y * CELL, CELL - 1, CELL - 1)
     }

@@ -14,9 +14,9 @@ import type { Group } from '../../creatures/groups.ts'
 import type { Direction } from '../../dungeon/party.ts'
 import { CENTERED_CELL, type Explosion, ExplosionType, type Projectile } from '../../dungeon/projectiles.ts'
 import { type FloorItem, type Item, objectInfo, weaponInfo } from '../../items/items.ts'
-import { CREATURE_ASPECTS, OBJECT_ASPECTS } from '../../ui/graphicsData.ts'
+import { CREATURE_ASPECTS, OBJECT_ASPECTS } from '../../data/tables.ts'
 import { ZONE_SHIFT } from '../../data/zoneLayout.ts'
-import type { Box } from '../viewFrames.ts'
+import type { Box } from '../../core/geometry.ts'
 
 /** What F115 needs from the viewport renderer. */
 export interface ThingPainter {

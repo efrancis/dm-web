@@ -4,7 +4,7 @@ import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
 import { type Champion, Statistic, getSkillLevel } from '../party/champion.ts'
 import { disableAction } from '../party/championActions.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
-import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER } from '../ui/graphicsData.ts'
+import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER } from '../data/tables.ts'
 import type { MessageArea } from '../ui/messageArea.ts'
 import { createLightEvent, lightAmount } from './light.ts'
 import { FIRST_SYMBOL_CHARACTER, SYMBOL_STEP_COUNT, SymbolStep, runeOf } from './runes.ts'
@@ -69,7 +69,7 @@ const SPELL_NAMES = [
   'Zokathra',
 ] as const
 
-/** The 25 spells from graphic #560, decoded. */
+/** The 25 spells of G0487 (data/tables.ts), decoded. */
 export const SPELL_TABLE: readonly Spell[] = SPELLS.map((s, i) => {
   const runes: number[] = []
   for (let shift = 16; shift >= 0; shift -= 8) {

@@ -11,6 +11,11 @@ export const CHAR_ADVANCE = 6
 const FONT_COLUMN_WIDTH = 8
 const GLYPH_FIRST_PIXEL = 3
 const FONT_INK = 15
+/**
+ * The 3.6 texts' codes for characters this ST font has elsewhere
+ * (G0255 expands the escapes for ? and ! to x and y, 3.6 font codes).
+ */
+const ST_FONT_CODES: Readonly<Record<string, string>> = { x: '?', y: '!' }
 
 /**
  * Port of F040_TEXT_Print with DM's 5x6 interface font (graphic #557).
@@ -24,7 +29,7 @@ export function drawText(ctx: Ctx2D, x: number, y: number, color: number, backgr
   const bg = paletteColor(background)
   const font = extraGraphic('font')
   for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i) & 0x7f
+    const code = (ST_FONT_CODES[text[i]] ?? text[i]).charCodeAt(0) & 0x7f
     const left = x + i * CHAR_ADVANCE
     ctx.fillStyle = bg
     ctx.fillRect(left, top, GLYPH_WIDTH, GLYPH_HEIGHT)

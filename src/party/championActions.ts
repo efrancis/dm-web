@@ -16,7 +16,7 @@ import {
   ACTION_SETS,
   ACTION_SKILL_INDEX,
   ACTION_STAMINA,
-} from '../ui/graphicsData.ts'
+} from '../data/tables.ts'
 import { type Champion, Slot, equip, getSkillLevel } from './champion.ts'
 import { decrementStamina } from './championTime.ts'
 import { type ExperienceContext, addSkillExperience } from './experience.ts'
@@ -149,7 +149,7 @@ export function getActionList(champion: Champion): number[] {
   for (let i = 1; i < 3; i++) {
     const action = set[i]
     if (action === ACTION_NONE) continue
-    const properties = set[i + 3]
+    const properties = set[i + 2]
     if (properties & MASK_ACTION_REQUIRES_CHARGE) continue
     if (getSkillLevel(champion, ACTION_SKILL_INDEX[action]) >= properties) list.push(action)
   }

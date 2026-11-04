@@ -1,4 +1,4 @@
-import { ARMOUR_INFO, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../ui/graphicsData.ts'
+import { ARMOUR_INFO, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../data/tables.ts'
 
 /**
  * Objects (DUNGEON.C / OBJECT.C): weapons, armour and junk so far. An item

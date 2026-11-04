@@ -5,7 +5,7 @@ import { SYMBOL_STEP_COUNT, SYMBOLS_PER_STEP, runeOf } from '../magic/runes.ts'
 import { type MagicContext, SpellCastResult, addChampionSymbol, castMagicCasterSpell, deleteChampionSymbol } from '../magic/spells.ts'
 import { bitmapToCanvas, fillBox, highlightScreenBox } from '../render/bitmap.ts'
 import { drawText } from '../render/text.ts'
-import { SPELL_AREA_MOUSE_INPUT } from './graphicsData.ts'
+import { SPELL_AREA_MOUSE_INPUT } from './stTables.ts'
 import { MouseButton, type PointerInput, type ScreenPoint } from './input.ts'
 import { type RuneGlyphRenderer, VECTOR_RUNE_GLYPHS } from './runeGlyphs.ts'
 

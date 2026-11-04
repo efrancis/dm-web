@@ -1,5 +1,5 @@
 import type { IndexedBitmap } from '../data/graphicsDat.ts'
-import { ST_PALETTE } from '../ui/graphicsData.ts'
+import { ST_PALETTE } from '../ui/stTables.ts'
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 

@@ -8,18 +8,17 @@ import { NO_CHAMPION, type Party, normalizeDirection, relativeSquare } from '../
 import { Effect, type Sensors } from '../dungeon/sensors.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type ThrowContext, throwLeaderHandObject } from '../items/throwing.ts'
-import { DOOR_BUTTON_BOXES, ViewSquare } from '../render/viewFrames.ts'
-import { OBJECT_PILE_BOXES } from './graphicsData.ts'
+import type { ZoneLayout } from '../data/zoneLayout.ts'
 import { MouseButton, type PointerInput } from './input.ts'
-import { ZONES } from './layout.ts'
 
-const FRONT_DOOR_BUTTON_BOX: Box = DOOR_BUTTON_BOXES[ViewSquare.D1C]!
-/** DM's viewport starts at screen row 33; its click tables are in screen coordinates. */
-const DM_VIEWPORT_Y = 33
-/** G462 pile boxes, viewport-local. */
-const PILE_BOXES: readonly Box[] = OBJECT_PILE_BOXES.map((b) => ({ ...b, y1: b.y1 - DM_VIEWPORT_Y, y2: b.y2 - DM_VIEWPORT_Y }))
-/** F375: rows (screen 47-102) where clicking with an object in hand throws it. */
-const THROW_ROWS = { first: 47 - DM_VIEWPORT_Y, last: 102 - DM_VIEWPORT_Y }
+/** C007_ZONE_VIEWPORT. */
+const ZONE_VIEWPORT = 7
+/** M642_ZONE_OBJECT_PILES: view cells 0-3 (viewport-relative, like the zones below). */
+const ZONE_OBJECT_PILES = 740
+/** M641_ZONE / C746_ZONE: the left / right halves of the view where an object in hand is thrown. */
+const ZONE_THROW = 745
+/** M640_ZONE: the same, narrower, between the frame of a door ahead. */
+const ZONE_THROW_DOOR = 748
 
 export type ViewportClickResult = 'doorButton' | 'wallOrnament' | 'grabbed' | 'dropped' | 'thrown' | null
 
@@ -28,6 +27,8 @@ export interface ViewportClickContext extends ThrowContext {
   /** Objects are grabbed and dropped through it (F267), so floor sensors notice and pits swallow them. */
   readonly mover: Mover
   readonly sensors: Sensors
+  /** The 3.6 layout: the viewport and its click zones. */
+  readonly layout: ZoneLayout
   /** G291 for view cells 0-3, as recorded by the last draw (viewport-local). */
   readonly objectGrabBoxes: readonly (Box | null)[]
   /** G291's C05_VIEW_CELL_DOOR_BUTTON_OR_WALL_ORNAMENT for the wall ahead, as recorded by the last draw: its ornament's box, if it has one. */
@@ -38,7 +39,7 @@ export interface ViewportClickContext extends ThrowContext {
 }
 
 /**
- * Port of F377_COMMAND_ProcessType80_ClickInDungeonView. View cells 0 and 1
+ * Port of F377_COMMAND_ProcessType80_ClickInDungeonView (Amiga 3.6 CLIKVIEW.C). View cells 0 and 1
  * are the front cells of the party's square, 2 and 3 the near cells of the
  * square ahead. With an empty hand the leader:
  *
@@ -73,7 +74,7 @@ export class ViewportClicks {
     this.party = party
     this.ctx = ctx
     this.onResult = onResult
-    const v = ZONES.viewport
+    const v = ctx.layout.zone(ZONE_VIEWPORT)!
     input.addRegion({
       box: { x1: v.x, x2: v.x + v.width - 1, y1: v.y, y2: v.y + v.height - 1 },
       buttons: MouseButton.Left,
@@ -99,7 +100,7 @@ export class ViewportClicks {
     const holding = party.leaderHandObject !== null
 
     if (doorFront) {
-      if (!holding && door.button && boxContains(FRONT_DOOR_BUTTON_BOX, x, y)) {
+      if (!holding && door.button && this.onFrontOrnament(x, y)) {
         ctx.engine.schedule(1, EventType.Door, { mapIndex: party.mapIndex, x: ahead.x, y: ahead.y, cell: 0, effect: Effect.Toggle })
         ctx.engine.stopWaitingForInput()
         return 'doorButton'
@@ -118,31 +119,32 @@ export class ViewportClicks {
 
     if (type === Element.Wall) {
       for (let viewCell = 0; viewCell < 2; viewCell++) {
-        if (boxContains(PILE_BOXES[viewCell], x, y)) return this.drop(viewCell)
+        if (this.inPile(viewCell, x, y)) return this.drop(viewCell)
       }
       if (this.onFrontOrnament(x, y)) return this.touchFrontWall(ahead.x, ahead.y)
       return null
     }
     if (this.throwIfInThrowArea(x, y, doorFront)) return 'thrown'
     for (let viewCell = 0; viewCell < 4; viewCell++) {
-      if (boxContains(PILE_BOXES[viewCell], x, y)) return this.drop(viewCell)
+      if (this.inPile(viewCell, x, y)) return this.drop(viewCell)
     }
     return null
   }
 
+  private inPile(viewCell: number, x: number, y: number): boolean {
+    return this.ctx.layout.contains(ZONE_OBJECT_PILES + viewCell, x, y)
+  }
+
   /**
-   * Port of F375: the middle rows of the view throw, from the left or right
-   * side, except at its edges (wider edges when a door frame is ahead).
+   * Port of F375: the left or right half of the view's middle throws, from
+   * that side (narrower halves when a door frame is ahead).
    * (BUG0_51: throwing doesn't end the tick early, unlike other actions.)
    */
   private throwIfInThrowArea(x: number, y: number, doorFront: boolean): boolean {
-    if (y < THROW_ROWS.first || y > THROW_ROWS.last) return false
-    if (x <= 111) {
-      if (x < (doorFront ? 64 : 32)) return false
-      return throwLeaderHandObject(this.ctx, 0)
-    }
-    if (x > (doorFront ? 163 : 191)) return false
-    return throwLeaderHandObject(this.ctx, 1)
+    const zone = doorFront ? ZONE_THROW_DOOR : ZONE_THROW
+    if (this.ctx.layout.contains(zone, x, y)) return throwLeaderHandObject(this.ctx, 0)
+    if (this.ctx.layout.contains(zone + 1, x, y)) return throwLeaderHandObject(this.ctx, 1)
+    return false
   }
 
   /** The square and absolute cell of a view cell (0-1: party's square, 2-3: the square ahead). */

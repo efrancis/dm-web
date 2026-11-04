@@ -17,7 +17,7 @@ import {
   ACTION_AREA_NAMES_MOUSE_INPUT,
   ACTION_DAMAGE_BOXES,
   ACTION_MENU_BOXES,
-} from './graphicsData.ts'
+} from './stTables.ts'
 import { MouseButton, type PointerInput, type ScreenPoint } from './input.ts'
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D

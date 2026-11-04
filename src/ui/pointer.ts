@@ -3,7 +3,7 @@ import { type IndexedBitmap, crop } from '../data/graphicsDat.ts'
 import type { Party } from '../dungeon/party.ts'
 import { iconIndex } from '../items/items.ts'
 import { bitmapToCanvas } from '../render/bitmap.ts'
-import { POINTER_SHADOW_PALETTE } from './graphicsData.ts'
+import { POINTER_SHADOW_PALETTE } from './stTables.ts'
 import type { ScreenPoint } from './input.ts'
 import { STATUS_BOX_SPACING } from './statusPanel.ts'
 

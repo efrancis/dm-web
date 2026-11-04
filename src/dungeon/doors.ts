@@ -1,8 +1,7 @@
 /**
  * Doors. DM stores a door's state in its square as 0 (open) .. 4 (closed),
  * with 5 for destroyed (M36_DOOR_STATE). Here `closed` runs from 0 (open)
- * to 1 (closed) in DM's quarter steps, one step per game tick; the renderer
- * can interpolate between `previousClosed` and `closed` for smooth motion.
+ * to 1 (closed) in DM's quarter steps, one step per game tick.
  */
 
 /** Axis along which the party walks through the door. */
@@ -11,18 +10,16 @@ export type DoorAxis = 'northSouth' | 'westEast'
 /** DOOR.Vertical: slides up into the ceiling, or splits into two halves. */
 export type DoorMechanism = 'vertical' | 'split'
 
-/** Appearance in the primitive renderer (DM's door sets use bitmaps). */
-export type DoorStyle = 'wood' | 'portcullis'
-
 export type DoorStatus = 'open' | 'closed' | 'opening' | 'closing'
 
 export interface Door {
   readonly axis: DoorAxis
   readonly mechanism: DoorMechanism
-  readonly style: DoorStyle
-  /** First of its door set's three bitmaps, for D3, D2 and D1: C108 + 3 * the map's DoorSet0 or DoorSet1. */
-  readonly graphic: number
-  /** DOOR.OrnamentOrdinal as a global door ornament index (graphic 303 + i), drawn on the door; null for none. */
+  /** The map's DoorSet0 or DoorSet1: the door set (and DOOR_INFO entry) of the door's type. */
+  readonly doorSet: number
+  /** DOOR_INFO MASK0x0001_CREATURES_CAN_SEE_THROUGH (portcullises and Ra doors). */
+  readonly seeThrough: boolean
+  /** DOOR.OrnamentOrdinal as a global door ornament index (3.6 graphic 441 + i), drawn on the door; null for none. */
   readonly ornament: number | null
   /** DOOR_INFO MASK0x0004_ANIMATED: F111 mirrors the bitmap at random each time it is drawn. */
   readonly animated: boolean
@@ -32,8 +29,6 @@ export interface Door {
   readonly button: boolean
   /** 0 = open, 1 = closed. DM's C1..C3 states are 0.25, 0.5 and 0.75. */
   closed: number
-  /** `closed` before the last tick's step, for interpolating between ticks. */
-  previousClosed: number
   /** Where the door is heading: 0 opens it, 1 closes it. */
   target: 0 | 1
 }
@@ -67,7 +62,6 @@ export function isDoorPassable(door: Door): boolean {
  * the champions, not modelled yet).
  */
 export function stepDoor(door: Door, partyInDoorway: boolean): void {
-  door.previousClosed = door.closed
   if (door.closed === door.target) return
   if (door.target === 1 && partyInDoorway) {
     door.target = 0
