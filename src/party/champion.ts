@@ -1,0 +1,236 @@
+import type { EventType, TimelineEvent } from '../core/timeline.ts'
+import type { Direction } from '../dungeon/party.ts'
+import type { Item } from '../items/items.ts'
+
+/**
+ * Champion record: the gameplay subset of ReDMCSB's CHAMPION struct (DEFS.H).
+ * Values use DM's internal units, so formulas can be ported unchanged.
+ */
+export interface Champion {
+  /** Up to 7 characters. */
+  name: string
+  /** Up to 19 characters; shown after the name on the inventory screen. */
+  title: string
+  /** MASK0x0010_MALE in CHAMPION.Attributes. */
+  gender: Gender
+  /** Index into graphic #26 (CHAMPION_PORTRAITS), as set by the mirror's sensor. */
+  portraitIndex: number
+  /** Absolute cell in the party square: 0 NW, 1 NE, 2 SE, 3 SW. */
+  cell: number
+  /** Facing, used for the champion icon at the top right. */
+  direction: Direction
+  currentHealth: number
+  maximumHealth: number
+  /** In tenths: the UI shows stamina / 10 (F290). */
+  currentStamina: number
+  maximumStamina: number
+  currentMana: number
+  maximumMana: number
+  /** Range -1024..2047. Below 0 the panel bar turns yellow, below -512 red (F344). */
+  food: number
+  water: number
+  /** Indexed by Statistic. */
+  statistics: StatisticValue[]
+  /** Experience per skill, indexed by Skill (0-3 base classes, 4-19 hidden skills). */
+  skillExperience: number[]
+  /** Bit n set = the body part of slot n (0-5: hands, head, torso, legs, feet) is wounded. */
+  wounds: number
+  /** Indexed by Slot: the object in each, if any (only the hands are used so far). */
+  slots: (Item | null)[]
+  /**
+   * CHAMPION.Symbols: runes keyed so far (0-23, see magic/runes.ts), power
+   * rune first. At most 4.
+   */
+  symbols: number[]
+  /**
+   * CHAMPION.SymbolStep (0-3): which set of 6 runes the spell area offers.
+   * Normally symbols.length, but it wraps to 0 after the fourth rune.
+   */
+  symbolStep: number
+  /** CHAMPION.Load, in tenths of a kilo: the weight of everything carried (see equip()). */
+  load: number
+  /** CHAMPION.Skills[].TemporaryExperience: recent practice, which counts toward skill levels and fades (F331). */
+  temporaryExperience: number[]
+  /** CHAMPION.ActionDefense: defense added by the action being recovered from (e.g. Parry). */
+  actionDefense: number
+  /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C255_ACTION_NONE = 255). */
+  actionIndex: number
+  /**
+   * MASK0x0008_DISABLE_ACTION: the champion is recovering from an action or
+   * spell and their action hand can't be used (its icon is shaded).
+   */
+  actionDisabled: boolean
+  /** CHAMPION.EnableActionEventIndex: the C11 event that ends the cooldown. */
+  enableActionEvent: TimelineEvent<typeof EventType.EnableChampionAction> | null
+  /** G409_ai_ChampionPendingDamage: damage to apply at the end of the tick (F320). */
+  pendingDamage: number
+  /** G410_ai_ChampionPendingWounds: wound bits to add at the end of the tick. */
+  pendingWounds: number
+  /** CHAMPION.MaximumDamageReceived this tick, and where the blow came from: the champion turns that way (F390). */
+  maximumDamageReceived: number
+  directionMaximumDamageReceived: Direction
+}
+
+export type Gender = 'male' | 'female'
+
+/** CHAMPION.Statistics[i] = { C0_MAXIMUM, C1_CURRENT, C2_MINIMUM }. */
+export interface StatisticValue {
+  maximum: number
+  current: number
+  minimum: number
+}
+
+/** DEFS.H C0_STATISTIC_LUCK .. C6_STATISTIC_ANTIFIRE. */
+export const Statistic = {
+  Luck: 0,
+  Strength: 1,
+  Dexterity: 2,
+  Wisdom: 3,
+  Vitality: 4,
+  AntiMagic: 5,
+  AntiFire: 6,
+} as const
+export type Statistic = (typeof Statistic)[keyof typeof Statistic]
+
+/** DEFS.H C00_SKILL_FIGHTER .. C03_SKILL_WIZARD (4-19 are hidden sub-skills). */
+export const Skill = { Fighter: 0, Ninja: 1, Priest: 2, Wizard: 3 } as const
+
+/**
+ * Port of F303_CHAMPION_GetSkillLevel, without object modifiers (the
+ * Firestaff, pendants, ...). Temporary experience counts unless
+ * `ignoreTemporaryExperience`. A hidden skill (4-19) averages its experience
+ * with its base class; level 1 below 500, +1 per doubling.
+ */
+export function getSkillLevel(champion: Champion, skill: number, ignoreTemporaryExperience = false): number {
+  const total = (s: number) => champion.skillExperience[s] + (ignoreTemporaryExperience ? 0 : champion.temporaryExperience[s])
+  let experience = total(skill)
+  if (skill > Skill.Wizard) {
+    experience = (experience + total((skill - 4) >> 2)) >> 1
+  }
+  let level = 1
+  while (experience >= 500) {
+    experience >>= 1
+    level++
+  }
+  return level
+}
+
+/** DEFS.H C00_SLOT_READY_HAND .. C29_SLOT_BACKPACK_LINE1_9. */
+export const Slot = {
+  ReadyHand: 0,
+  ActionHand: 1,
+  Head: 2,
+  Torso: 3,
+  Legs: 4,
+  Feet: 5,
+  Pouch2: 6,
+  QuiverLine2_1: 7,
+  QuiverLine1_2: 8,
+  QuiverLine2_2: 9,
+  Neck: 10,
+  Pouch1: 11,
+  QuiverLine1_1: 12,
+  BackpackLine1_1: 13,
+  BackpackLine2_2: 14,
+  BackpackLine2_3: 15,
+  BackpackLine2_4: 16,
+  BackpackLine2_5: 17,
+  BackpackLine2_6: 18,
+  BackpackLine2_7: 19,
+  BackpackLine2_8: 20,
+  BackpackLine2_9: 21,
+  BackpackLine1_2: 22,
+  BackpackLine1_3: 23,
+  BackpackLine1_4: 24,
+  BackpackLine1_5: 25,
+  BackpackLine1_6: 26,
+  BackpackLine1_7: 27,
+  BackpackLine1_8: 28,
+  BackpackLine1_9: 29,
+} as const
+export type Slot = (typeof Slot)[keyof typeof Slot]
+export const SLOT_COUNT = 30
+
+/** F279_CHAMPION_GetDecodedValue: base-16 digits written as 'A'-'P'. */
+function decodeValue(s: string): number {
+  let v = 0
+  for (const ch of s) v = (v << 4) + (ch.charCodeAt(0) - 65)
+  return v
+}
+
+export interface MirrorPlacement {
+  portraitIndex: number
+  cell: number
+  direction: Direction
+  food: number
+  water: number
+}
+
+/**
+ * Build a champion from a Hall of Champions mirror record, as
+ * F280_CHAMPION_AddCandidateChampionToParty decodes it. Fields are separated
+ * by '|' (the decoded text's line breaks):
+ *
+ *   NAME|TITLE1|TITLE2|G|hhhhssssmmmm|LLSSDDWWVVAAFF|16 skill levels
+ *
+ * hhhh/ssss/mmmm = health, stamina (tenths), mana; then 7 statistics of 2
+ * digits each; then one level per hidden skill (experience = 125 << level).
+ * In the game food and water start at 1500 + random(256).
+ */
+/** Put an item in a slot (or empty it), keeping CHAMPION.Load up to date. */
+export function equip(champion: Champion, slot: number, item: Item | null, weight: (item: Item | null) => number): void {
+  champion.load += weight(item) - weight(champion.slots[slot])
+  champion.slots[slot] = item
+}
+
+export function championFromMirrorText(text: string, placement: MirrorPlacement): Champion {
+  const [name, title1, title2, gender, vitals, stats, skills] = text.split('|')
+  const statistics = Array.from({ length: 7 }, (_, i) => {
+    const value = decodeValue(stats.slice(i * 2, i * 2 + 2))
+    return { maximum: value, current: value, minimum: i === Statistic.Luck ? 10 : 30 }
+  })
+  const skillExperience = new Array<number>(20).fill(0)
+  for (let i = 0; i < 16; i++) {
+    const level = skills.charCodeAt(i) - 65
+    if (level > 0) skillExperience[4 + i] = 125 << level
+  }
+  // Each base class is the sum of its four hidden skills (4-7, 8-11, ...).
+  for (let base = 0; base < 4; base++) {
+    for (let k = 0; k < 4; k++) skillExperience[base] += skillExperience[(base + 1) * 4 + k]
+  }
+  const health = decodeValue(vitals.slice(0, 4))
+  const stamina = decodeValue(vitals.slice(4, 8))
+  const mana = decodeValue(vitals.slice(8, 12))
+  return {
+    name,
+    title: title1 + title2,
+    gender: gender === 'M' ? 'male' : 'female',
+    portraitIndex: placement.portraitIndex,
+    cell: placement.cell,
+    direction: placement.direction,
+    currentHealth: health,
+    maximumHealth: health,
+    currentStamina: stamina,
+    maximumStamina: stamina,
+    currentMana: mana,
+    maximumMana: mana,
+    food: placement.food,
+    water: placement.water,
+    statistics,
+    skillExperience,
+    wounds: 0,
+    slots: new Array<Item | null>(SLOT_COUNT).fill(null),
+    symbols: [],
+    symbolStep: 0,
+    load: 0,
+    temporaryExperience: new Array<number>(20).fill(0),
+    actionDefense: 0,
+    actionIndex: 255,
+    actionDisabled: false,
+    enableActionEvent: null,
+    pendingDamage: 0,
+    pendingWounds: 0,
+    maximumDamageReceived: 0,
+    directionMaximumDamageReceived: placement.direction,
+  }
+}

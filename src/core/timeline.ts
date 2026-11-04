@@ -1,0 +1,176 @@
+/**
+ * DM's timeline (TIMELINE.C): a queue of events, each due on a game tick.
+ * The tick engine (core/tickEngine.ts) calls process() once per tick, as
+ * F002_MAIN_GameLoop calls F261_TIMELINE_Process.
+ */
+import type { Group } from '../creatures/groups.ts'
+import type { Explosion, Projectile } from '../dungeon/projectiles.ts'
+import type { Effect } from '../dungeon/sensors.ts'
+
+/** Event types, numbered as DEFS.H C01_EVENT_DOOR_ANIMATION ... (only those used so far). */
+export const EventType = {
+  /** C05_EVENT_CORRIDOR: a sensor's effect on a corridor square (group generators and texts, which don't exist yet). */
+  Corridor: 5,
+  /** C06_EVENT_WALL: a sensor's effect on a wall square (countdowns, and/or gates). */
+  Wall: 6,
+  /** C08_EVENT_TELEPORTER: open or close a teleporter. */
+  Teleporter: 8,
+  /** C09_EVENT_PIT: open or close a pit. */
+  Pit: 9,
+  /** C10_EVENT_DOOR: open or close a door, as a sensor, a door button or the Open Door spell does. */
+  Door: 10,
+  /** C11_EVENT_ENABLE_CHAMPION_ACTION: the end of an action cooldown. */
+  EnableChampionAction: 11,
+  /** C25_EVENT_EXPLOSION. */
+  Explosion: 25,
+  /** C29-C31: a creature group reacts to danger on its square, a projectile hit, or the party bumping into it. */
+  GroupReactionDangerOnSquare: 29,
+  GroupReactionHitByProjectile: 30,
+  GroupReactionPartyIsAdjacent: 31,
+  /** C32: update the look (animation) of a whole group; C33-C36 of creature 0-3. */
+  UpdateAspectGroup: 32,
+  UpdateAspectCreature0: 33,
+  UpdateAspectCreature1: 34,
+  UpdateAspectCreature2: 35,
+  UpdateAspectCreature3: 36,
+  /** C37: a group's behaviour (wander, approach, flee); C38-C41 of creature 0-3 while attacking. */
+  UpdateBehaviorGroup: 37,
+  UpdateBehaviorCreature0: 38,
+  UpdateBehaviorCreature1: 39,
+  UpdateBehaviorCreature2: 40,
+  UpdateBehaviorCreature3: 41,
+  /** C48_EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS: a projectile's first move. */
+  MoveProjectileIgnoreImpacts: 48,
+  /** C49_EVENT_MOVE_PROJECTILE. */
+  MoveProjectile: 49,
+  /** C60_EVENT_MOVE_GROUP_SILENT: a group waiting to arrive on a square tries again (F265, F252). */
+  MoveGroup: 60,
+  /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
+  Light: 70,
+} as const
+export type EventType = (typeof EventType)[keyof typeof EventType]
+
+/** The creature group event types, C29 .. C41. */
+export type GroupEventType = Extract<EventType, 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41>
+export const isGroupEventType = (type: number): type is GroupEventType => type >= 29 && type <= 41
+
+/**
+ * Group events are addressed by map and square (EVENT.B.Location): the group there
+ * is the one that acts. `ticks` is EVENT.C.Ticks, the delay F208 carries
+ * between interleaved aspect and behaviour updates.
+ */
+export interface GroupEventPayload {
+  /** The map (EVENT.Map_Time): groups away from the party keep wandering, more slowly. */
+  readonly mapIndex: number
+  readonly x: number
+  readonly y: number
+  readonly ticks: number
+}
+
+/** The square event types F272 sends sensor effects as (G059_auc_Graphic562_SquareTypeToEventType). */
+export type SquareEventType = Extract<EventType, 5 | 6 | 8 | 9 | 10>
+
+/** EVENT.B.Location + EVENT.C.A of a square event, with the map EVENT.Map_Time names. */
+export interface SquareEventPayload {
+  readonly mapIndex: number
+  readonly x: number
+  readonly y: number
+  /** For wall targets, which side's sensors receive the effect. */
+  readonly cell: number
+  readonly effect: Effect
+}
+
+/** The payload each event type carries (EVENT.B / EVENT.C in DM). */
+export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>, Record<SquareEventType, SquareEventPayload> {
+  [EventType.EnableChampionAction]: {
+    readonly championIndex: number
+    /** EVENT.B.SlotOrdinal - 1: a slot to refill from the quiver once the action is enabled (after Throw). */
+    refillSlot?: number
+  }
+  [EventType.Explosion]: { readonly explosion: Explosion }
+  [EventType.MoveProjectileIgnoreImpacts]: { readonly projectile: Projectile }
+  [EventType.MoveProjectile]: { readonly projectile: Projectile }
+  [EventType.MoveGroup]: { readonly group: Group; readonly mapIndex: number; readonly x: number; readonly y: number }
+  [EventType.Light]: { readonly lightPower: number }
+}
+
+export interface TimelineEvent<T extends EventType = EventType> {
+  /** The game tick (G313_ul_GameTime value) the event runs on. */
+  readonly tickToExecute: number
+  readonly eventType: T
+  /**
+   * EVENT.A.A.Priority. Simultaneous events run highest type first, then
+   * highest priority, then in the order they were added (F234).
+   */
+  readonly priority: number
+  readonly payload: EventPayloads[T]
+}
+
+type Handler<T extends EventType> = (event: TimelineEvent<T>) => void
+
+/** Insertion order, the tie-break F234 makes by event address. */
+let nextSequence = 0
+const sequences = new WeakMap<TimelineEvent, number>()
+
+/** F234_TIMELINE_IsEventABeforeEventB. */
+function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
+  if (a.tickToExecute !== b.tickToExecute) return a.tickToExecute < b.tickToExecute
+  // EVENT.A.Type_Priority: a big-endian word, type in the high byte.
+  const aKey = (a.eventType << 8) | a.priority
+  const bKey = (b.eventType << 8) | b.priority
+  if (aKey !== bKey) return aKey > bKey
+  return sequences.get(a)! < sequences.get(b)!
+}
+
+export class Timeline {
+  private events: TimelineEvent[] = []
+  private readonly handlers = new Map<EventType, Handler<EventType>>()
+
+  /** Register what runs when events of `type` expire (F261's switch). */
+  on<T extends EventType>(type: T, handler: Handler<T>): void {
+    if (this.handlers.has(type)) throw new Error(`Event type ${type} already has a handler`)
+    this.handlers.set(type, handler as unknown as Handler<EventType>)
+  }
+
+  /** F238_TIMELINE_AddEvent_GetEventIndex. Returns the event, to delete it later. */
+  add<T extends EventType>(event: TimelineEvent<T>): TimelineEvent<T> {
+    sequences.set(event, nextSequence++)
+    let i = this.events.length
+    while (i > 0 && isBefore(event, this.events[i - 1])) i--
+    this.events.splice(i, 0, event)
+    return event
+  }
+
+  /** F237_TIMELINE_DeleteEvent. */
+  delete(event: TimelineEvent): void {
+    const i = this.events.indexOf(event)
+    if (i !== -1) this.events.splice(i, 1)
+  }
+
+  /** Delete every event matching `predicate` (F181 and friends scan the whole event table). */
+  deleteWhere(predicate: (event: TimelineEvent) => boolean): void {
+    this.events = this.events.filter((e) => !predicate(e))
+  }
+
+  /** The pending events, earliest first. */
+  pending(): readonly TimelineEvent[] {
+    return this.events
+  }
+
+  get eventCount(): number {
+    return this.events.length
+  }
+
+  /**
+   * F261_TIMELINE_Process: run every event due at or before `gameTime`,
+   * earliest first. Events added meanwhile run too if they are already due.
+   */
+  process(gameTime: number): void {
+    while (this.events.length && this.events[0].tickToExecute <= gameTime) {
+      const event = this.events.shift()!
+      const handler = this.handlers.get(event.eventType)
+      if (!handler) throw new Error(`No handler for event type ${event.eventType}`)
+      handler(event)
+    }
+  }
+}

@@ -1,0 +1,296 @@
+import type { TickEngine } from '../core/tickEngine.ts'
+import type { Party } from '../dungeon/party.ts'
+import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
+import { type Champion, Statistic, getSkillLevel } from '../party/champion.ts'
+import { disableAction } from '../party/championActions.ts'
+import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
+import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER } from '../ui/graphicsData.ts'
+import type { MessageArea } from '../ui/messageArea.ts'
+import { createLightEvent, lightAmount } from './light.ts'
+import { FIRST_SYMBOL_CHARACTER, SYMBOL_STEP_COUNT, SymbolStep, runeOf } from './runes.ts'
+
+/** DEFS.H C1_SPELL_KIND_POTION .. C3_SPELL_KIND_OTHER. */
+export const SpellKind = { Potion: 1, Projectile: 2, Other: 3 } as const
+
+/** DEFS.H C0_SPELL_TYPE_OTHER_LIGHT .. C8_SPELL_TYPE_OTHER_FIRESHIELD. */
+export const OtherSpellType = {
+  Light: 0,
+  Darkness: 1,
+  ThievesEye: 2,
+  Invisibility: 3,
+  PartyShield: 4,
+  MagicTorch: 5,
+  Footprints: 6,
+  Zokathra: 7,
+  FireShield: 8,
+} as const
+
+export interface Spell {
+  /** Name from the Dungeon Master manual (not in the game data). */
+  readonly name: string
+  /** Runes after the power rune, e.g. [FUL, IR] for Fireball. */
+  readonly runes: readonly number[]
+  readonly baseRequiredSkillLevel: number
+  readonly skillIndex: number
+  /** M67_SPELL_KIND. */
+  readonly kind: number
+  /** M68_SPELL_TYPE: potion type, explosion type or OtherSpellType, by kind. */
+  readonly type: number
+  /** M69_SPELL_DURATION: ticks the caster's actions are disabled for. */
+  readonly duration: number
+}
+
+/** Names for G487_as_Graphic560_Spells, in table order. */
+const SPELL_NAMES = [
+  'Party Shield',
+  'Magic Footprints',
+  'Invisibility',
+  'Poison Cloud',
+  "Thieves' Eye",
+  'Lightning Bolt',
+  'Light',
+  'Magic Torch',
+  'Fireball',
+  'Ku Potion (Strength)',
+  'Fire Shield',
+  'Harm Non-Material',
+  'Poison Bolt',
+  'Darkness',
+  'Open Door',
+  'Ya Potion (Shield)',
+  'Mon Potion (Stamina)',
+  'Dane Potion (Wisdom)',
+  'Neta Potion (Vitality)',
+  'Vi Potion (Health)',
+  'Antivenin',
+  'Ros Potion (Dexterity)',
+  'Ee Potion (Mana)',
+  'Ven Potion (Poison)',
+  'Zokathra',
+] as const
+
+/** The 25 spells from graphic #560, decoded. */
+export const SPELL_TABLE: readonly Spell[] = SPELLS.map((s, i) => {
+  const runes: number[] = []
+  for (let shift = 16; shift >= 0; shift -= 8) {
+    const character = (s.symbols >> shift) & 0xff
+    if (character) runes.push(character - FIRST_SYMBOL_CHARACTER)
+  }
+  return {
+    name: SPELL_NAMES[i],
+    runes,
+    baseRequiredSkillLevel: s.baseRequiredSkillLevel,
+    skillIndex: s.skillIndex,
+    kind: s.attributes & 0x000f,
+    type: (s.attributes >> 4) & 0x003f,
+    duration: (s.attributes >> 10) & 0x003f,
+  }
+})
+
+/** What casting a spell needs to touch. */
+export interface MagicContext {
+  readonly party: Party
+  readonly engine: TickEngine
+  readonly projectiles: Projectiles
+  readonly messages: MessageArea
+  readonly experience: ExperienceContext
+}
+
+/**
+ * F399's mana cost for rune `index` of the champion's current symbol step:
+ * the base cost, scaled after the first step by the power rune's
+ * multiplier (in eighths, rounded down).
+ */
+export function symbolManaCost(champion: Champion, index: number): number {
+  const step = champion.symbolStep
+  const cost = SYMBOL_BASE_MANA_COST[step][index]
+  if (step === SymbolStep.Power) return cost
+  return (cost * SYMBOL_MANA_COST_MULTIPLIER[champion.symbols[0]]) >> 3
+}
+
+/**
+ * Port of F399_MENUS_AddChampionSymbol: pay for and key rune `index` (0-5)
+ * of the current step. Does nothing if the champion lacks the mana. After
+ * the fourth rune the step wraps to power, and the next rune starts over.
+ */
+export function addChampionSymbol(champion: Champion, index: number): boolean {
+  const step = champion.symbolStep
+  const cost = symbolManaCost(champion, index)
+  if (cost > champion.currentMana) return false
+  champion.currentMana -= cost
+  champion.symbols.length = step
+  champion.symbols.push(runeOf(step, index))
+  champion.symbolStep = (step + 1) % SYMBOL_STEP_COUNT
+  return true
+}
+
+/** Port of F400_MENUS_DeleteChampionSymbol. The mana is not refunded. */
+export function deleteChampionSymbol(champion: Champion): void {
+  if (!champion.symbols.length) return
+  champion.symbolStep = (champion.symbolStep + SYMBOL_STEP_COUNT - 1) % SYMBOL_STEP_COUNT
+  champion.symbols.length = champion.symbolStep
+}
+
+/**
+ * Port of F409_MENUS_GetSpellFromSymbols: match the runes after the power
+ * rune against the spell table. A lone power rune is never a spell.
+ */
+export function getSpellFromSymbols(symbols: readonly number[]): Spell | null {
+  if (symbols.length < 2) return null
+  const key = symbols.slice(1).join(',')
+  return SPELL_TABLE.find((spell) => spell.runes.join(',') === key) ?? null
+}
+
+/** F412 results (DEFS.H C0_SPELL_CAST_FAILURE ..). */
+export const SpellCastResult = { Failure: 0, Success: 1, FailureNeedsFlask: 3 } as const
+export type SpellCastResult = (typeof SpellCastResult)[keyof typeof SpellCastResult]
+
+/** F410 failure types. */
+const SpellFailure = { NeedsMorePractice: 0, MeaninglessSpell: 1, NeedsFlaskInHand: 10 } as const
+type SpellFailure = (typeof SpellFailure)[keyof typeof SpellFailure]
+
+/** G417_apc_BaseSkillNames. */
+const BASE_SKILL_NAMES = ['FIGHTER', 'NINJA', 'PRIEST', 'WIZARD'] as const
+const COLOR_CYAN = 4
+
+/** M03_RANDOM: 0 .. n - 1. */
+const random = (n: number) => Math.floor(Math.random() * n)
+
+/** Port of F410_MENUS_PrintSpellFailureMessage (English versions). */
+function printSpellFailureMessage(messages: MessageArea, champion: Champion, failure: SpellFailure, skillIndex: number): void {
+  const baseSkill = skillIndex > 3 ? (skillIndex - 4) >> 2 : skillIndex
+  messages.printLineFeed()
+  messages.printMessage(COLOR_CYAN, champion.name)
+  switch (failure) {
+    case SpellFailure.NeedsMorePractice:
+      messages.printMessage(COLOR_CYAN, ` NEEDS MORE PRACTICE WITH THIS ${BASE_SKILL_NAMES[baseSkill]} SPELL.`)
+      break
+    case SpellFailure.MeaninglessSpell:
+      messages.printMessage(COLOR_CYAN, ' MUMBLES A MEANINGLESS SPELL.')
+      break
+    case SpellFailure.NeedsFlaskInHand:
+      messages.printMessage(COLOR_CYAN, ' NEEDS AN EMPTY FLASK IN HAND FOR POTION.')
+  }
+}
+
+/**
+ * Port of F412_MENUS_GetChampionSpellCastResult. The keyed runes' mana is
+ * already spent, so a failed spell fizzles and wastes it.
+ *
+ * Each missing skill level is a wisdom roll that can fail with "needs more
+ * practice" (which still teaches a little). A successful spell teaches its
+ * skill and disables the caster's action hand for the spell's duration
+ * (F330). Not modelled yet: potions
+ * (there are no flasks, so they
+ * always fail for lack of one) and the effects of party shield, fire shield,
+ * invisibility, thieves' eye, footprints and Zokathra (cast, but do nothing).
+ */
+export function castChampionSpell(ctx: MagicContext, championIndex: number): SpellCastResult {
+  const { party, messages } = ctx
+  if (championIndex >= party.champions.length) return SpellCastResult.Failure
+  const champion = party.champions[championIndex]
+  if (!champion.currentHealth) return SpellCastResult.Failure
+
+  const spell = getSpellFromSymbols(champion.symbols)
+  if (!spell) {
+    printSpellFailureMessage(messages, champion, SpellFailure.MeaninglessSpell, 0)
+    return SpellCastResult.Failure
+  }
+  /** Symbols[0] - '_': 1 (LO) .. 6 (MON). */
+  const powerOrdinal = champion.symbols[0] + 1
+  const requiredSkillLevel = spell.baseRequiredSkillLevel + powerOrdinal
+  // Harder spells, and more powerful castings, teach more.
+  const experience =
+    random(8) + (requiredSkillLevel << 4) + (((powerOrdinal - 1) * spell.baseRequiredSkillLevel) << 3) + requiredSkillLevel * requiredSkillLevel
+  let skillLevel = getSkillLevel(champion, spell.skillIndex)
+  if (skillLevel < requiredSkillLevel) {
+    const wisdom = champion.statistics[Statistic.Wisdom].current
+    for (let missing = requiredSkillLevel - skillLevel; missing > 0; missing--) {
+      if (random(128) > Math.min(wisdom + 15, 115)) {
+        addSkillExperience(ctx.experience, championIndex, spell.skillIndex, experience >> (requiredSkillLevel - skillLevel))
+        printSpellFailureMessage(messages, champion, SpellFailure.NeedsMorePractice, spell.skillIndex)
+        return SpellCastResult.Failure
+      }
+    }
+  }
+
+  switch (spell.kind) {
+    case SpellKind.Potion:
+      printSpellFailureMessage(messages, champion, SpellFailure.NeedsFlaskInHand, 0)
+      return SpellCastResult.FailureNeedsFlask
+    case SpellKind.Projectile:
+      champion.direction = party.direction
+      if (spell.type === 4 /* C4_SPELL_TYPE_PROJECTILE_OPEN_DOOR */) skillLevel <<= 1
+      castProjectileSpell(ctx, champion, spell.type as ExplosionType, clamp(21, (powerOrdinal + 2) * (4 + (skillLevel << 1)), 255))
+      break
+    case SpellKind.Other:
+      castOtherSpell(ctx, spell.type, (powerOrdinal + 1) << 2)
+  }
+  addSkillExperience(ctx.experience, championIndex, spell.skillIndex, experience)
+  disableAction(ctx.engine, party, championIndex, spell.duration)
+  return SpellCastResult.Success
+}
+
+/**
+ * F327_CHAMPION_IsProjectileSpellCast + F326_CHAMPION_ShootProjectile.
+ * Champions with more maximum mana launch spells that lose less energy per
+ * step. The projectile starts in the front cell on the caster's side.
+ * As in CSB 2.1 (CHANGE8_07_FIX of BUG0_46), the party then can't step in
+ * the projectile's direction for 4 ticks, so it doesn't run into it; DM
+ * only did this for thrown objects.
+ */
+function castProjectileSpell(ctx: MagicContext, champion: Champion, type: ExplosionType, kineticEnergy: number): void {
+  const { party } = ctx
+  let stepEnergy = 10 - Math.min(8, champion.maximumMana >> 3)
+  if (kineticEnergy < stepEnergy << 2) {
+    kineticEnergy += 3
+    stepEnergy--
+  }
+  const direction = champion.direction
+  const cell = ((((champion.cell - direction + 1) & 2) >> 1) + direction) & 3
+  ctx.projectiles.create(type, party.mapIndex, party.x, party.y, cell, direction, kineticEnergy, 90, stepEnergy)
+  party.projectileDisabledMovementTicks = 4
+  party.lastProjectileDisabledMovementDirection = direction
+}
+
+/** F412, C3_SPELL_KIND_OTHER: light and darkness. */
+function castOtherSpell(ctx: MagicContext, type: number, spellPower: number): void {
+  const { party, engine } = ctx
+  switch (type) {
+    case OtherSpellType.Light: {
+      const lightPower = (spellPower >> 1) - 1
+      party.magicalLightAmount += lightAmount(lightPower)
+      createLightEvent(engine, -lightPower, 10000 + ((spellPower - 8) << 9))
+      break
+    }
+    case OtherSpellType.MagicTorch: {
+      const lightPower = (spellPower >> 2) + 1
+      party.magicalLightAmount += lightAmount(lightPower)
+      createLightEvent(engine, -lightPower, 2000 + ((spellPower - 3) << 7))
+      break
+    }
+    case OtherSpellType.Darkness: {
+      const lightPower = spellPower >> 2
+      party.magicalLightAmount -= lightAmount(lightPower)
+      createLightEvent(engine, lightPower, 98)
+      break
+    }
+  }
+}
+
+/** F026_MAIN_GetBoundedValue. */
+const clamp = (min: number, value: number, max: number) => Math.min(Math.max(value, min), max)
+
+/**
+ * Port of F408_MENUS_GetClickOnSpellCastResult: cast the magic caster's
+ * runes, then clear them, unless the spell failed for want of a flask.
+ */
+export function castMagicCasterSpell(ctx: MagicContext): SpellCastResult {
+  const casterIndex = ctx.party.magicCasterIndex
+  const champion = ctx.party.champions[casterIndex]
+  const result = castChampionSpell(ctx, casterIndex)
+  if (result === SpellCastResult.FailureNeedsFlask) return SpellCastResult.Failure
+  champion.symbols = []
+  champion.symbolStep = 0
+  return result
+}

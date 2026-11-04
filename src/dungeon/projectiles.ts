@@ -1,0 +1,282 @@
+import { random } from '../core/random.ts'
+import type { TickEngine } from '../core/tickEngine.ts'
+import { EventType } from '../core/timeline.ts'
+import { type Item, itemWeight, weaponInfo } from '../items/items.ts'
+import { isDoorPassable } from './doors.ts'
+import { type Dungeon, Element, getDoor, getSquareType } from './mockMap.ts'
+import type { Mover } from './move.ts'
+import { type Direction, type Party, relativeSquare } from './party.ts'
+import { Effect } from './sensors.ts'
+
+/**
+ * Explosion things a spell projectile carries: C0xFF80_THING_FIRST_EXPLOSION
+ * + the spell type (DEFS.H C0xFF80_THING_EXPLOSION_FIREBALL ..).
+ */
+export const ExplosionType = {
+  Fireball: 0,
+  Slime: 1,
+  LightningBolt: 2,
+  HarmNonMaterial: 3,
+  OpenDoor: 4,
+  PoisonBolt: 6,
+  PoisonCloud: 7,
+  /** C040_EXPLOSION_SMOKE: left where a creature dies. Never carried by a projectile. */
+  Smoke: 40,
+} as const
+export type ExplosionType = (typeof ExplosionType)[keyof typeof ExplosionType]
+
+/**
+ * A flying projectile (PROJECTILE thing plus its C48/C49 event). Squares
+ * have four cells (0 NW, 1 NE, 2 SE, 3 SW); a projectile steps one cell,
+ * half a square, per tick, so it crosses a square every 2 ticks.
+ */
+export interface Projectile {
+  mapIndex: number
+  x: number
+  y: number
+  cell: number
+  /** Teleporters may turn it. */
+  direction: Direction
+  /** The explosion a spell projectile carries, or null for a thrown object. */
+  readonly type: ExplosionType | null
+  /** PROJECTILE.Slot for a thrown object. */
+  readonly item: Item | null
+  kineticEnergy: number
+  attack: number
+  readonly stepEnergy: number
+}
+
+/** C255_SINGLE_CENTERED_CREATURE: an explosion in the middle of its square. */
+export const CENTERED_CELL = 255
+
+/** An EXPLOSION thing, shown until its C25 event removes it. */
+export interface Explosion {
+  readonly mapIndex: number
+  readonly x: number
+  readonly y: number
+  /** 0-3, or CENTERED_CELL. */
+  readonly cell: number
+  readonly type: ExplosionType
+  attack: number
+}
+
+/**
+ * What projectiles can hit besides walls and doors. The creature system
+ * implements this (F217's creature case); returning true stops the projectile.
+ */
+export interface ProjectileTargets {
+  /** F215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
+  objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impactAttack: number): boolean
+  /** F213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
+  explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
+}
+
+/**
+ * Port of F216_PROJECTILE_GetImpactAttack for spell projectiles: how hard a
+ * projectile hits a creature, from its type, remaining kinetic energy and
+ * attack. Harm Non-Material, Open Door and Poison Cloud do no direct damage;
+ * a Poison Bolt does 1 (its damage is poison, not modelled yet).
+ */
+export function getImpactAttack(p: Projectile): number {
+  let attack: number
+  if (p.item) {
+    // A thrown object: a weapon's kinetic energy (or 0-3), plus half its weight.
+    const info = weaponInfo(p.item)
+    attack = (info ? info.kineticEnergy : random(4)) + (itemWeight(p.item) >> 1)
+    return finishImpactAttack(p, attack)
+  }
+  switch (p.type) {
+    case ExplosionType.Slime:
+      attack = random(16) + random(32)
+      break
+    case ExplosionType.PoisonBolt:
+      return 1
+    case ExplosionType.HarmNonMaterial:
+    case ExplosionType.OpenDoor:
+    case ExplosionType.PoisonCloud:
+      return 0
+    default:
+      attack = random(16) + random(16) + 10
+      if (p.type === ExplosionType.LightningBolt) attack *= 5
+  }
+  return finishImpactAttack(p, attack)
+}
+
+/** The end of F216: combine with kinetic energy, randomise, and weaken with distance flown. */
+function finishImpactAttack(p: Projectile, attack: number): number {
+  attack = ((attack + p.kineticEnergy) >> 4) + 1
+  attack += random((attack >> 1) + 1) + random(4)
+  return Math.max(attack >> 1, attack - (32 - (p.attack >> 3)))
+}
+
+/**
+ * Projectiles and explosions, on any map (PROJEXPL.C). Projectiles fly
+ * until they hit a creature, a wall or a closed door, or run out of
+ * kinetic energy; teleporters send them on. Hitting champions is not
+ * modelled yet.
+ */
+export class Projectiles {
+  readonly projectiles: Projectile[] = []
+  readonly explosions: Explosion[] = []
+  /** Set by the creature system. */
+  targets: ProjectileTargets | null = null
+  /** Set once the mover exists: projectiles crossing squares go through it (teleporters). */
+  mover: Mover | null = null
+
+  private readonly dungeon: Dungeon
+  private readonly engine: TickEngine
+  private readonly party: Party
+
+  constructor(dungeon: Dungeon, engine: TickEngine, party: Party) {
+    this.dungeon = dungeon
+    this.party = party
+    this.engine = engine
+    const { timeline } = engine
+    // F261 dispatches both move events to F219; only the first ignores impacts.
+    timeline.on(EventType.MoveProjectileIgnoreImpacts, ({ payload }) => this.move(payload.projectile, true))
+    timeline.on(EventType.MoveProjectile, ({ payload }) => this.move(payload.projectile, false))
+    timeline.on(EventType.Explosion, ({ payload }) => this.processExplosion(payload.explosion))
+  }
+
+  /** Port of F212_PROJECTILE_Create (for projectiles launched by champions). */
+  create(
+    type: ExplosionType | Item,
+    mapIndex: number,
+    x: number,
+    y: number,
+    cell: number,
+    direction: Direction,
+    kineticEnergy: number,
+    attack: number,
+    stepEnergy: number,
+  ): void {
+    const item = typeof type === 'object' ? type : null
+    const projectile: Projectile = {
+      mapIndex,
+      x,
+      y,
+      cell,
+      direction,
+      type: item ? null : (type as ExplosionType),
+      item,
+      kineticEnergy: Math.min(kineticEnergy, 255),
+      attack,
+      stepEnergy,
+    }
+    this.projectiles.push(projectile)
+    // Projectiles launched by champions ignore impacts on their first move.
+    this.engine.schedule(1, EventType.MoveProjectileIgnoreImpacts, { projectile })
+  }
+
+  /** Port of F219_PROJECTILE_ProcessEvents48To49_Projectile. */
+  private move(p: Projectile, ignoreImpacts: boolean): void {
+    if (!ignoreImpacts) {
+      // F217 for a creature in the projectile's cell (the party can't be hit yet).
+      if (this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))) {
+        this.impact(p, p.x, p.y, p.cell, true)
+        return
+      }
+      if (p.kineticEnergy <= p.stepEnergy) {
+        // F215_PROJECTILE_Delete: a spent spell vanishes; a thrown object drops.
+        this.remove(p)
+        if (p.item) this.targets?.objectLanded(p.item, p.mapIndex, p.x, p.y, p.cell)
+        return
+      }
+      p.kineticEnergy -= p.stepEnergy
+      p.attack = Math.max(0, p.attack - p.stepEnergy)
+    }
+
+    // A projectile in the front half of its square crosses into the next one.
+    const map = this.dungeon.maps[p.mapIndex]
+    const movesToOtherSquare = p.direction === p.cell || ((p.direction + 1) & 3) === p.cell
+    const destination = movesToOtherSquare ? relativeSquare(p.direction, 1, 0, p.x, p.y) : { x: p.x, y: p.y }
+    if (movesToOtherSquare && getSquareType(map, destination.x, destination.y) === Element.Wall) {
+      // The explosion shows on the projectile's square, but its target is the wall: no area damage.
+      this.impact(p, p.x, p.y, p.cell, false)
+      return
+    }
+    const cell = ((p.direction & 1) === (p.cell & 1) ? p.cell - 1 : p.cell + 1) & 3
+    if (!movesToOtherSquare && getSquareType(map, p.x, p.y) === Element.Door && this.hitsDoor(p)) {
+      this.impact(p, p.x, p.y, cell, true)
+      return
+    }
+    p.cell = cell
+    if (movesToOtherSquare && this.mover) {
+      this.mover.moveProjectile(p, destination.x, destination.y)
+    } else {
+      p.x = destination.x
+      p.y = destination.y
+    }
+    // F219: away from the party's map projectiles move every 3 ticks.
+    this.engine.schedule(p.mapIndex === this.party.mapIndex ? 1 : 3, EventType.MoveProjectile, { projectile: p })
+  }
+
+  /**
+   * F217_PROJECTILE_HasImpactOccured, door case: the door sits across the
+   * middle of its square. Open Door toggles doors that have a button and
+   * always stops; other projectiles pass doors at most a quarter closed.
+   */
+  private hitsDoor(p: Projectile): boolean {
+    const door = getDoor(this.dungeon.maps[p.mapIndex], p.x, p.y)!
+    if (p.type === ExplosionType.OpenDoor) {
+      if (door.button) this.engine.schedule(1, EventType.Door, { mapIndex: p.mapIndex, x: p.x, y: p.y, cell: 0, effect: Effect.Toggle })
+      return true
+    }
+    return !isDoorPassable(door)
+  }
+
+  /**
+   * F217's impact: the projectile stops and F213_EXPLOSION_Create puts an
+   * explosion where it hit, as strong as the projectile's remaining kinetic
+   * energy. Slime and poison bolts only hurt what they hit, with no
+   * explosion; lightning explodes at half strength; poison clouds centre.
+   * Fireball and lightning explosions also burn the creatures on their
+   * target square (`damagesSquare`; not when the target was a wall).
+   */
+  private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean): void {
+    this.remove(p)
+    if (p.item) {
+      this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
+      return
+    }
+    if (p.type === ExplosionType.Slime || p.type === ExplosionType.PoisonBolt) return
+    let attack = p.kineticEnergy
+    if (p.type === ExplosionType.LightningBolt && !(attack >>= 1)) return
+    const explosionCell = p.type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
+    const explosion: Explosion = { mapIndex: p.mapIndex, x, y, cell: explosionCell, type: p.type!, attack }
+    this.explosions.push(explosion)
+    this.engine.schedule(1, EventType.Explosion, { explosion })
+    if (damagesSquare && (p.type === ExplosionType.Fireball || p.type === ExplosionType.LightningBolt)) {
+      let areaAttack = (attack >> 1) + 1
+      areaAttack += random(areaAttack) + 1
+      if (p.type === ExplosionType.Fireball || (areaAttack >>= 1)) this.targets?.explosionDamage(p.mapIndex, x, y, areaAttack)
+    }
+  }
+
+  /** F213_EXPLOSION_Create for an explosion not caused by a projectile (smoke). */
+  createExplosion(type: ExplosionType, attack: number, mapIndex: number, x: number, y: number, cell: number): void {
+    const explosion: Explosion = { mapIndex, x, y, cell, type, attack }
+    this.explosions.push(explosion)
+    this.engine.schedule(1, EventType.Explosion, { explosion })
+  }
+
+  /**
+   * F220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
+   * a poison cloud thins out by 3 a tick, smoke by 40.
+   */
+  private processExplosion(explosion: Explosion): void {
+    const thinning =
+      explosion.type === ExplosionType.PoisonCloud ? (explosion.attack >= 6 ? 3 : 0) : explosion.type === ExplosionType.Smoke ? (explosion.attack > 55 ? 40 : 0) : 0
+    if (thinning) {
+      explosion.attack -= thinning
+      this.engine.schedule(1, EventType.Explosion, { explosion })
+      return
+    }
+    this.explosions.splice(this.explosions.indexOf(explosion), 1)
+  }
+
+  private remove(p: Projectile): void {
+    this.projectiles.splice(this.projectiles.indexOf(p), 1)
+  }
+}
