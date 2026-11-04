@@ -44,14 +44,12 @@ import { ViewportClicks } from './ui/viewportClicks.ts'
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
 /**
- * The Amiga 3.6 DUNGEON.DAT, of which the first two maps are loaded: level
- * 0 (the entrance and the Hall of Champions) and level 1. With ?mock in the
- * URL, mockMap.ts's hand-made test levels are played instead (with test
+ * The Amiga 3.6 DUNGEON.DAT, all of its maps. With ?mock in the URL,
+ * mockMap.ts's hand-made test levels are played instead (with test
  * creatures and objects); the champions come from the file's mirrors either way.
  */
-const LOADED_MAP_COUNT = 2
 // The dungeon and the graphics are Amiga 3.6 (public/a36m/, tools/export-a36m.ts).
-const [loaded, a36m] = await Promise.all([loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`, LOADED_MAP_COUNT), A36MData.load(`${import.meta.env.BASE_URL}a36m/`)])
+const [loaded, a36m] = await Promise.all([loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`), A36MData.load(`${import.meta.env.BASE_URL}a36m/`)])
 if (!a36m) throw new Error("Can't load public/a36m/Graphics.DAT (run npm run export-a36m)")
 const viewport = new ViewportA36M(a36m)
 /** G0348_Bitmap_Screen and G0296_puc_Bitmap_Viewport (shared with the dungeon view renderer). */

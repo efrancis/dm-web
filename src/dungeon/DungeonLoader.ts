@@ -702,14 +702,13 @@ const DOOR_STATE_DESTROYED = 5
 const DOOR_SEE_THROUGH = 0x01
 const DOOR_ANIMATED = 0x04
 
-/** DEFS.H C03_ELEMENT_STAIRS and C06_ELEMENT_FAKEWALL, which the game has no Element for yet. */
-const ELEMENT_STAIRS = 3
+/** DEFS.H C06_ELEMENT_FAKEWALL, which the game has no Element for yet. */
 const ELEMENT_FAKEWALL = 6
 
 /**
  * Convert maps 0 .. mapCount - 1 into the game's Dungeon (map indices must
  * stay those of the file, so only a leading run of maps can be loaded).
- * Stairs and fake walls become walls or corridor, teleporters to maps that
+ * Fake walls become walls or corridor, teleporters to maps that
  * aren't loaded are closed, and scrolls, potions and containers are left
  * out; each is reported in `notes`.
  */
@@ -741,7 +740,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const inscriptions = new Map<string, Inscription[]>()
   const stairs = new Map<string, Stairs>()
   const floorItems = new FloorItems()
-  const left = { stairs: 0, fakeWalls: 0, imaginaryWalls: 0, objects: 0, possessions: 0, teleporters: 0 }
+  const left = { fakeWalls: 0, imaginaryWalls: 0, objects: 0, possessions: 0, teleporters: 0 }
 
   for (let y = 0; y < m.height; y++) {
     squares.push([])
@@ -753,11 +752,8 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
       let element = (square >> 5) as number
       let attribute = 0
       let walls: (number | null)[] | null = null
-      if (element === ELEMENT_STAIRS) {
-        // F0364 isn't ported: stairs block like walls do for creatures (F0202). The renderer draws them.
-        element = Element.Wall
+      if (element === Element.Stairs) {
         stairs.set(key, { up: (square & STAIRS_UP) !== 0, northSouth: (square & STAIRS_NORTH_SOUTH) !== 0 })
-        left.stairs++
       } else if (element === ELEMENT_FAKEWALL) {
         // F0172: an open fake wall looks like corridor; a closed one is drawn as wall.
         left.fakeWalls++
@@ -870,7 +866,6 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   }
 
   const where = `map ${m.index}`
-  if (left.stairs) note(`${where}: ${left.stairs} stairs block like walls (taking stairs isn't implemented)`)
   if (left.fakeWalls) note(`${where}: ${left.fakeWalls} fake walls as wall or corridor${left.imaginaryWalls ? `, ${left.imaginaryWalls} of them walk-through` : ''}`)
   if (left.teleporters) note(`${where}: ${left.teleporters} teleporters to maps that aren't loaded closed`)
   if (left.objects) note(`${where}: ${left.objects} scrolls, potions and containers left out`)

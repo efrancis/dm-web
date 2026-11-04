@@ -93,6 +93,7 @@ export function drawMinimap(
 function squareColor(map: DungeonMap, x: number, y: number): string {
   const type = getSquareType(map, x, y)
   if (type === Element.Wall) return '#6d6d6d'
+  if (type === Element.Stairs) return '#b0b040'
   if (type === Element.Door) return isDoorPassable(getDoor(map, x, y)!) ? '#6d4924' : '#db6d24'
   const attributes = getSquareAttributes(map, x, y)
   if (type === Element.Pit) return attributes & SquareMask.PitOpen ? '#000000' : '#3a2a3a'

@@ -192,7 +192,9 @@ export class Projectiles {
     const map = this.dungeon.maps[p.mapIndex]
     const movesToOtherSquare = p.direction === p.cell || ((p.direction + 1) & 3) === p.cell
     const destination = movesToOtherSquare ? relativeSquare(p.direction, 1, 0, p.x, p.y) : { x: p.x, y: p.y }
-    if (movesToOtherSquare && getSquareType(map, destination.x, destination.y) === Element.Wall) {
+    const destinationType = movesToOtherSquare ? getSquareType(map, destination.x, destination.y) : Element.Corridor
+    // Walls stop projectiles, and so do stairs entered from other stairs.
+    if (destinationType === Element.Wall || (destinationType === Element.Stairs && getSquareType(map, p.x, p.y) === Element.Stairs)) {
       // The explosion shows on the projectile's square, but its target is the wall: no area damage.
       this.impact(p, p.x, p.y, p.cell, false)
       return

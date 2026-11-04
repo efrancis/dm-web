@@ -5,11 +5,12 @@ import { type Door, type DoorAxis, isDoorPassable, setDoor, stepDoor } from './d
 import { Direction, type Party, normalizeDirection, relativeSquare } from './party.ts'
 import { Effect, type Sensor, SensorType, WALL_ORNAMENT_INDICES } from './sensors.ts'
 
-/** Square element types, numbered as DM's C00_ELEMENT_WALL .. C05_ELEMENT_TELEPORTER (no stairs or fake walls yet). */
+/** Square element types, numbered as DM's C00_ELEMENT_WALL .. C05_ELEMENT_TELEPORTER (no fake walls yet). */
 export const Element = {
   Wall: 0,
   Corridor: 1,
   Pit: 2,
+  Stairs: 3,
   Door: 4,
   Teleporter: 5,
 } as const
@@ -74,10 +75,7 @@ export interface DungeonMap {
   readonly randomFloorOrnaments: ReadonlyMap<string, number>
   /** Visible TEXT things on wall squares, drawn as inscriptions. */
   readonly inscriptions: ReadonlyMap<string, readonly Inscription[]>
-  /**
-   * Stairs squares. Taking stairs isn't implemented, so `squares` holds them
-   * as walls (they block like walls); only the renderer draws them as stairs.
-   */
+  /** Which way the Stairs squares go and face. */
   readonly stairs: ReadonlyMap<string, Stairs>
   /**
    * The SENSOR things of each square, in thing list order (keyed by

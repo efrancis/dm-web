@@ -570,7 +570,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const dest = relativeSquare(direction as Direction, 1, 0, x, y)
     const map = this.dungeon.maps[group.mapIndex]
     const type = getSquareType(map, dest.x, dest.y)
-    if (type === Element.Wall) return false
+    if (type === Element.Wall || type === Element.Stairs) return false
     const attributes = getSquareAttributes(map, dest.x, dest.y)
     if (
       type === Element.Pit &&

@@ -5,6 +5,7 @@ import type { Item } from '../items/items.ts'
 import { AttackType, damageAllChampions } from '../party/championTime.ts'
 import {
   type Dungeon,
+  type DungeonMap,
   Element,
   SquareMask,
   type Teleporter,
@@ -12,12 +13,13 @@ import {
   getLocationAfterLevelChange,
   getSquareAttributes,
   getSquareType,
+  getStairs,
   getTeleporter,
   isOpenPit,
   setSquareAttribute,
   turn,
 } from './mockMap.ts'
-import { type Direction, type Party, normalizeDirection } from './party.ts'
+import { Direction, type Party, normalizeDirection, relativeSquare } from './party.ts'
 import type { Projectile, Projectiles } from './projectiles.ts'
 import { Effect, type Sensors, type SquareThing } from './sensors.ts'
 
@@ -187,6 +189,13 @@ export class Mover {
         } else if (thing.kind === 'group') {
           if ((result.killed = creatures.fallDamage(thing.group, below))) break
         }
+      } else if (type === Element.Stairs && (thing.kind === 'object' || thing.kind === 'group') && !getStairs(map, result.x, result.y)!.up) {
+        // Objects (and groups, though they never step on stairs) put on stairs going down roll down to the level below.
+        const below = getLocationAfterLevelChange(dungeon, result.mapIndex, 1, result.x, result.y)
+        if (!below) break
+        result.mapIndex = below.mapIndex
+        result.x = below.x
+        result.y = below.y
       } else {
         break
       }
@@ -241,6 +250,28 @@ export class Mover {
   /** F0189's F0267 call: a group leaving the dungeon from a square (it died); floor sensors notice. */
   groupLeftSquare(mapIndex: number, x: number, y: number): void {
     this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'group' }, false, false)
+  }
+
+  /**
+   * F0364_COMMAND_TakeStairs: the party leaves the stairs square it is on
+   * (F0267 to nowhere: its floor sensors see it go), comes out on the level
+   * above or below, facing away from the wall there (F0155), and arrives on
+   * the new map's stairs square (F0002 / F0003 then F0267 from nowhere).
+   * `fromX`, `fromY`: the square the party leaves when it steps onto the
+   * stairs from another square (its sensors see it go too).
+   */
+  takeStairs(from?: { x: number; y: number }): void {
+    const { party, sensors, dungeon } = this.ctx
+    const mapIndex = party.mapIndex
+    if (from) sensors.processThingAdditionOrRemoval(mapIndex, from.x, from.y, { kind: 'party' }, false, false)
+    sensors.processThingAdditionOrRemoval(mapIndex, party.x, party.y, { kind: 'party' }, false, false)
+    const stairs = getStairs(dungeon.maps[mapIndex], party.x, party.y)!
+    const dest = getLocationAfterLevelChange(dungeon, mapIndex, stairs.up ? -1 : 1, party.x, party.y)
+    if (!dest) return
+    party.x = dest.x
+    party.y = dest.y
+    turn(party, normalizeDirection(stairsExitDirection(dungeon.maps[dest.mapIndex], dest.x, dest.y) - party.direction))
+    this.arriveParty(dest.mapIndex, dest.x, dest.y, false)
   }
 
   /**
@@ -401,4 +432,17 @@ export class Mover {
     setSquareAttribute(map, x, y, openMask, effect === Effect.Set)
     if (effect === Effect.Set) this.moveSquareThings(mapIndex, x, y)
   }
+}
+
+/**
+ * Port of F0155_DUNGEON_GetStairsExitDirection: stairs climbed east-west
+ * are left eastwards unless a wall (or other stairs) is east of them, then
+ * westwards; north-south ones northwards, else southwards.
+ */
+function stairsExitDirection(map: DungeonMap, x: number, y: number): Direction {
+  const northSouth = getStairs(map, x, y)!.northSouth
+  const next = relativeSquare(northSouth ? Direction.North : Direction.East, 1, 0, x, y)
+  const type = getSquareType(map, next.x, next.y)
+  const blocked = type === Element.Wall || type === Element.Stairs
+  return (((blocked ? 1 : 0) << 1) + (northSouth ? 0 : 1)) as Direction
 }

@@ -1,6 +1,6 @@
 import { getMaximumLoad, getMovementTicks } from '../party/championStats.ts'
 import { AttackType, addPendingDamage, decrementStamina } from '../party/championTime.ts'
-import { type DungeonMap, isPassable } from './mockMap.ts'
+import { type DungeonMap, Element, getSquareType, isPassable } from './mockMap.ts'
 import type { Mover } from './move.ts'
 import { type Party, normalizeDirection, relativeSquare } from './party.ts'
 
@@ -58,7 +58,7 @@ export function isStepDisabled(party: Party, command: Command): boolean {
 export type CommandResult = 'turned' | 'moved' | 'blocked'
 
 /**
- * Port of F0365 (turn) / F0366 (move) in COMMAND.C, minus sounds. Every step
+ * Port of F0365 (turn) / F0366 (move) in CLIKMENU.C, minus sounds. Every step
  * attempt, even into a wall, costs each champion stamina depending on their
  * load. A step goes through the mover (F0267), so the party may fall through
  * a pit or be teleported, and floor sensors notice. A successful step stops
@@ -66,11 +66,15 @@ export type CommandResult = 'turned' | 'moved' | 'blocked'
  * champion needs (G0310_i_DisabledMovementTicks); the caller keeps step
  * commands queued until then. Walking into a creature is blocked and makes
  * it attack; walking into a wall or closed door hurts the champions on
- * that side a little.
+ * that side a little. Turning or stepping back on stairs, or stepping onto
+ * them, takes the stairs (F0364).
  */
 export function executeCommand(map: DungeonMap, party: Party, command: Command, mover: Mover, obstacles?: MovementObstacles): CommandResult {
+  const onStairs = getSquareType(map, party.x, party.y) === Element.Stairs
   if (!isStepCommand(command)) {
-    mover.turnParty(command === Command.TurnRight ? 1 : -1)
+    // F0365: turning on stairs takes them.
+    if (onStairs) mover.takeStairs()
+    else mover.turnParty(command === Command.TurnRight ? 1 : -1)
     return 'turned'
   }
   // Dead champions don't lose stamina when the party moves (CHANGE8_10).
@@ -78,7 +82,19 @@ export function executeCommand(map: DungeonMap, party: Party, command: Command, 
     if (champion.currentHealth) decrementStamina(champion, Math.trunc((champion.load * 3) / getMaximumLoad(champion)) + 1)
   }
   const arrow = command - Command.MoveForward
+  // F0366: stepping back on stairs takes them; so does stepping onto stairs (without a movement delay).
+  if (onStairs && command === Command.MoveBackward) {
+    mover.takeStairs()
+    return 'moved'
+  }
   const dest = relativeSquare(party.direction, STEP_FORWARD[arrow], STEP_RIGHT[arrow], party.x, party.y)
+  if (getSquareType(map, dest.x, dest.y) === Element.Stairs) {
+    const from = { x: party.x, y: party.y }
+    party.x = dest.x
+    party.y = dest.y
+    mover.takeStairs(from)
+    return 'moved'
+  }
   // With no champions F0366 doesn't check for groups: the party walks onto one and F0267 deletes it.
   if (party.champions.length && obstacles?.groupAt(dest.x, dest.y)) {
     obstacles.partyBumpedInto(dest.x, dest.y)
