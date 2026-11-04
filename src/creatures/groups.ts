@@ -47,6 +47,12 @@ import {
 
 /** M58_EXPERIENCE: how much fighting this creature teaches. */
 const creatureExperience = (properties: number) => (properties >> 8) & 0x000f
+/** CREATURE_INFO.Dexterity 255: the creature always hits and is never hit (3.x). */
+const ALWAYS_HITS = 255
+/** C255_UNKNOWN in CREATURE_INFO.AttackTicks. */
+const NEVER_ATTACKS = 255
+/** C255_IMMUNE_TO_DAMAGE in CREATURE_INFO.Defense. */
+const IMMUNE_TO_DAMAGE = 255
 /** M60_FIRE_RESISTANCE; 15 = immune. */
 const fireResistance = (resistances: number) => (resistances >> 4) & 0x000f
 /** C07_SKILL_PARRY. */
@@ -504,9 +510,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   /**
    * Port of F200_GROUP_GetDistanceToVisibleParty: can the creature (or any
    * creature in the group, for index -1) see the party? It looks only in the
-   * direction it faces (all around for side attackers), not past its sight
-   * range (shorter in the dark, except with night vision), and not through
-   * walls or closed doors. Returns the distance, or 0.
+   * direction it faces (all around for side attackers), and not through
+   * walls or closed doors. Its sight range is shorter in the dark (except
+   * with night vision) and blurred in 3.x: a creature may notice a party
+   * up to 4 squares beyond it or miss it 3 squares inside it, and next to
+   * the party it also counts its other senses, so it can miss an adjacent
+   * party. Returns the distance, or 0.
    */
   private distanceToVisibleParty(group: Group, creatureIndex: number): number {
     const info = creatureInfo(group.type)
@@ -519,7 +528,13 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (directions && !directions.some((d) => isDestinationVisibleFromSource(d, group.x, group.y, party.x, party.y))) return 0
     let range = sightRange(info)
     if (!hasAttribute(info, CreatureAttribute.NightVision)) range -= this.paletteIndex() >> 1
-    if (ctx.distanceToParty > Math.max(1, range)) return 0
+    if (ctx.distanceToParty > range) {
+      if (ctx.distanceToParty === 1) {
+        range += random(((info.ranges >> 4) & 0x000f) + 1) + random(smellRange(info) + 1)
+        if (!random(8)) range += random(2) + 5
+      }
+      if (ctx.distanceToParty > range + random(8) - 3) return 0
+    }
     return distanceBetweenUnblockedSquares(group.x, group.y, party.x, party.y, this.isViewBlocked)
   }
 
@@ -660,7 +675,11 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         }
         aspect.attacking = true
       } else {
-        aspect.flip = (info.graphicInfo & CreatureGraphic.FlipNonAttack) !== 0 && random(2) === 1
+        if (!(info.graphicInfo & CreatureGraphic.FlipNonAttack)) aspect.flip = false
+        // 3.x: a Couatl's mirroring toggles at random rather than being re-rolled.
+        else if (group.type === CreatureType.Couatl) {
+          if (random(2)) aspect.flip = !aspect.flip
+        } else aspect.flip = random(2) === 1
         aspect.attacking = false
       }
     }
@@ -710,8 +729,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return ORDERED_CELLS_TO_ATTACK[index]
   }
 
-  /** Port of F286_CHAMPION_GetTargetChampionIndex: the champion a creature at (x, y) in `cell` hits. */
-  private targetChampionIndex(x: number, y: number, cell: number): number {
+  /** Port of F286_CHAMPION_GetTargetChampionIndex: the champion a creature (or wall) at (x, y) in `cell` hits. */
+  targetChampionIndex(x: number, y: number, cell: number): number {
     const { party } = this
     if (!party.champions.length || distance(x, y, party.x, party.y) > 1) return -1
     for (const targetCell of this.orderedCellsToAttack(party.x, party.y, x, y, cell)) {
@@ -736,7 +755,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const doubledMapDifficulty = this.map.difficulty << 1
     const info = creatureInfo(group.type)
     addSkillExperience(this.experience, championIndex, SKILL_PARRY, creatureExperience(info.properties))
-    if (!((getDexterity(champion) < random(32) + info.dexterity + doubledMapDifficulty - 16 || !random(4)) && !isLucky(champion, 60))) return 0
+    // 3.x: darkness makes the party harder to hit (unless the creature has night vision); a dexterity of 255 always hits.
+    const darkness = hasAttribute(info, CreatureAttribute.NightVision) ? 0 : this.paletteIndex() << 1
+    const hits = info.dexterity === ALWAYS_HITS || ((getDexterity(champion) < random(32) + info.dexterity + doubledMapDifficulty + darkness - 16 || !random(4)) && !isLucky(champion, 60))
+    if (!hits) return 0
     let woundTest = random(65536)
     let allowedWound: number
     if (woundTest & 0x0070) {
@@ -805,11 +827,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   /**
    * Port of F190_GROUP_GetDamageCreatureOutcome. A killed creature leaves
    * smoke; the rest of its group shuffle down, and may be frightened into
-   * fleeing. Lord Chaos can't be hurt.
+   * fleeing. Creatures with a defense of 255 can't be hurt (3.x; the
+   * Atari versions protected the archenemy, Lord Chaos, instead).
    */
   damageCreature(group: Group, creatureIndex: number, damage: number): Outcome {
     const info = creatureInfo(group.type)
-    if (hasAttribute(info, CreatureAttribute.Archenemy)) return Outcome.KilledNone
+    if (info.defense === IMMUNE_TO_DAMAGE) return Outcome.KilledNone
     const creature = group.creatures[creatureIndex]
     if (creature.health > damage) {
       if (damage > 0) creature.health -= damage
@@ -965,9 +988,11 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const doubledMapDifficulty = this.map.difficulty << 1
     let damage = 0
     let outcome: Outcome = Outcome.KilledNone
+    // 3.x: creatures are harder to hit in the dark, and can't be hit at all with a dexterity of 255.
     const hits =
+      info.dexterity !== ALWAYS_HITS &&
       !hasAttribute(info, CreatureAttribute.NonMaterial) &&
-      (getDexterity(champion) > random(32) + info.dexterity + doubledMapDifficulty - 16 || !random(4) || isLucky(champion, 75 - hitProbability))
+      (getDexterity(champion) > random(32) + info.dexterity + doubledMapDifficulty + (this.paletteIndex() << 1) - 16 || !random(4) || isLucky(champion, 75 - hitProbability))
     let missed = !hits
     if (hits) {
       let raw = 0
@@ -1101,7 +1126,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       testedDirections: [false, false, false, false],
       blockedByParty: false,
     })
-    const inAttackRange = (d: number) => d <= attackRange(info) && (!dxParty || !dyParty)
+    /** 3.x: creatures with 255 attack ticks never attack (the Grey Lord). */
+    const canAttack = info.attackTicks !== NEVER_ATTACKS
+    const inAttackRange = (d: number) => d <= attackRange(info) && canAttack && (!dxParty || !dyParty)
     const setTargetToParty = () => {
       group.targetX = party.x
       group.targetY = party.y
@@ -1147,7 +1174,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
           if (eventType <= EventType.GroupReactionPartyIsAdjacent) {
             eventType -= EventType.UpdateAspectGroup // Reactions continue as -1 .. -3.
             if (eventType === Reaction.PartyIsAdjacent) {
-              if (behavior !== Behavior.Attack && behavior !== Behavior.Flee) {
+              if (canAttack && behavior !== Behavior.Attack && behavior !== Behavior.Flee) {
                 this.deleteEvents(x, y)
                 label = 'setAttack'
                 break
@@ -1178,7 +1205,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
             nextEvent.type = (eventType + 5) as GroupEventType
             if (this.distanceToVisibleParty(group, -1)) {
               if (behavior !== Behavior.Attack && behavior !== Behavior.Flee) {
-                if (distance(party.x, party.y, x, y) <= 1) {
+                if (canAttack && distance(party.x, party.y, x, y) <= 1) {
                   label = 'setAttack'
                   break
                 }
@@ -1266,7 +1293,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
           }
           if (distanceToVisibleParty && (hasAttribute(info, CreatureAttribute.SideAttack) || creature.direction === primary)) {
             const range = attackRange(info)
-            if (distanceToVisibleParty <= range && (!dxParty || !dyParty) && range <= random(16) + 1) {
+            // 3.x: a ranged attacker may also attack off the party's row or column, 1 time in 8.
+            if (distanceToVisibleParty <= range && (!dxParty || !dyParty || (range > 1 && !random(8))) && range <= random(16) + 1) {
               const cell = creature.cell
               if (
                 range === 1 &&
@@ -1358,7 +1386,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
               break
             }
             if (ctx.blockedByParty) {
-              if (eventType !== Reaction.DangerOnSquare && (group.behavior !== Behavior.Flee || !this.firstPossibleMovementDirectionOrdinal(group) || random(2))) {
+              if (eventType !== Reaction.DangerOnSquare && canAttack && (group.behavior !== Behavior.Flee || !this.firstPossibleMovementDirectionOrdinal(group) || random(2))) {
                 label = 'setAttack'
                 break
               }

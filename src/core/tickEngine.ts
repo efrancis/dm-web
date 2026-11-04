@@ -1,22 +1,21 @@
 import { type EventPayloads, type EventType, Timeline, type TimelineEvent } from './timeline.ts'
 
+/** Vertical blank rate the timings assume: 50 Hz, a PAL Amiga's (the European 3.6 release). */
+export const VERTICAL_BLANK_HZ = 50
 /**
- * Vertical blank rate the timings assume: 60 Hz, as on an ST driving a
- * colour monitor in NTSC mode. PAL STs ran at 50 Hz, making the game 1/6
- * slower; change this to compare.
+ * F0577_VerticalBlank_Handler ends the wait for input once the count passes
+ * G0318_i_WaitForInputMaximumVerticalBlankCount, which 3.6 sets to 12
+ * (CHAMPION.C): every 13 vertical blank cycles.
  */
-export const VERTICAL_BLANK_HZ = 60
-/**
- * F017_MAIN_Exception28Handler_VerticalBlank ends the wait for input once
- * the count passes G318_i_WaitForInputMaximumVerticalBlankCount = 10: "every
- * 11 vertical blank cycles".
- */
-export const MAXIMUM_VERTICAL_BLANKS_PER_TICK = 10
-/** Length of an idle game tick: 11 vertical blanks, 183 ms at 60 Hz (about 5.5 ticks/s). */
+export const MAXIMUM_VERTICAL_BLANKS_PER_TICK = 12
+/** Length of an idle game tick: 13 vertical blanks, 260 ms at 50 Hz (about 3.8 ticks/s). */
 export const TICK_MS = ((MAXIMUM_VERTICAL_BLANKS_PER_TICK + 1) * 1000) / VERTICAL_BLANK_HZ
 
-/** G432_as_CommandQueue holds 5 entries but "can only contain up to 4 actual commands". */
-const COMMAND_QUEUE_LENGTH = 4
+/**
+ * G0432_as_CommandQueue holds M529_COMMAND_QUEUE_SIZE + 1 = 9 entries; clicks
+ * and key presses may fill 5 of them (2 are kept for button releases).
+ */
+const COMMAND_QUEUE_LENGTH = 5
 
 /** A queued player command (COMMAND in DM): what it does, and whether it may run yet. */
 export interface QueuedCommand {

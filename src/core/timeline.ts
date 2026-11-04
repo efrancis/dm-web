@@ -100,7 +100,7 @@ export interface TimelineEvent<T extends EventType = EventType> {
   readonly eventType: T
   /**
    * EVENT.A.A.Priority. Simultaneous events run highest type first, then
-   * highest priority, then in the order they were added (F234).
+   * highest priority, then lowest event slot first (F234).
    */
   readonly priority: number
   readonly payload: EventPayloads[T]
@@ -108,9 +108,8 @@ export interface TimelineEvent<T extends EventType = EventType> {
 
 type Handler<T extends EventType> = (event: TimelineEvent<T>) => void
 
-/** Insertion order, the tie-break F234 makes by event address. */
-let nextSequence = 0
-const sequences = new WeakMap<TimelineEvent, number>()
+/** Each pending event's index in G0370_ps_Events: F234's last tie-break compares event addresses. */
+const slots = new WeakMap<TimelineEvent, number>()
 
 /** F234_TIMELINE_IsEventABeforeEventB. */
 function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
@@ -119,11 +118,17 @@ function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
   const aKey = (a.eventType << 8) | a.priority
   const bKey = (b.eventType << 8) | b.priority
   if (aKey !== bKey) return aKey > bKey
-  return sequences.get(a)! < sequences.get(b)!
+  return slots.get(a)! < slots.get(b)!
 }
 
 export class Timeline {
   private events: TimelineEvent[] = []
+  /**
+   * F0651 / F0237 / F0238 (3.x): free event slots are a list, most recently
+   * freed first; slots never used yet follow in ascending order.
+   */
+  private readonly freeSlots: number[] = []
+  private nextUnusedSlot = 0
   private readonly handlers = new Map<EventType, Handler<EventType>>()
 
   /** Register what runs when events of `type` expire (F261's switch). */
@@ -134,7 +139,7 @@ export class Timeline {
 
   /** F238_TIMELINE_AddEvent_GetEventIndex. Returns the event, to delete it later. */
   add<T extends EventType>(event: TimelineEvent<T>): TimelineEvent<T> {
-    sequences.set(event, nextSequence++)
+    slots.set(event, this.freeSlots.length ? this.freeSlots.pop()! : this.nextUnusedSlot++)
     let i = this.events.length
     while (i > 0 && isBefore(event, this.events[i - 1])) i--
     this.events.splice(i, 0, event)
@@ -144,12 +149,15 @@ export class Timeline {
   /** F237_TIMELINE_DeleteEvent. */
   delete(event: TimelineEvent): void {
     const i = this.events.indexOf(event)
-    if (i !== -1) this.events.splice(i, 1)
+    if (i === -1) return
+    this.events.splice(i, 1)
+    this.freeSlots.push(slots.get(event)!)
   }
 
-  /** Delete every event matching `predicate` (F181 and friends scan the whole event table). */
+  /** Delete every event matching `predicate` (F181 and friends scan the event table in slot order). */
   deleteWhere(predicate: (event: TimelineEvent) => boolean): void {
-    this.events = this.events.filter((e) => !predicate(e))
+    const doomed = this.events.filter(predicate).sort((a, b) => slots.get(a)! - slots.get(b)!)
+    for (const event of doomed) this.delete(event)
   }
 
   /** The pending events, earliest first. */
@@ -167,7 +175,9 @@ export class Timeline {
    */
   process(gameTime: number): void {
     while (this.events.length && this.events[0].tickToExecute <= gameTime) {
-      const event = this.events.shift()!
+      // F261 deletes the event (freeing its slot) before processing it.
+      const event = this.events[0]
+      this.delete(event)
       const handler = this.handlers.get(event.eventType)
       if (!handler) throw new Error(`No handler for event type ${event.eventType}`)
       handler(event)

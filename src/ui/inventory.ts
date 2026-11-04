@@ -111,7 +111,11 @@ export class InventoryView {
     }
     // C071_COMMAND_CLICK_ON_EYE (F0352): looks while the button is held.
     input.addRegion({ box: box(Zone.Eye), buttons: MouseButton.Left, enabled: isOpen, onPress: () => (this.pressingEye = true) })
-    input.onRelease(() => (this.pressingEye = false))
+    // F0353_INVENTORY_DrawStopPressingEye: having seen their skills, the champion's new levels are no longer highlighted.
+    input.onRelease(() => {
+      if (this.pressingEye && this.isOpen && !party.leaderHandObject) party.champions[party.inventoryIndex].skillRecentlyUpgraded.fill(false)
+      this.pressingEye = false
+    })
   }
 
   /** Whether the eye is showing the held object (its name then leaves the top of the screen, F0352). */
@@ -206,7 +210,7 @@ export class InventoryView {
     for (const skill of [Skill.Fighter, Skill.Ninja, Skill.Priest, Skill.Wizard]) {
       const level = Math.min(16, getSkillLevel(champion, skill, true))
       if (level === 1) continue
-      v.print(x, y, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, `${TEXTS[SKILL_LEVEL_NAMES[level - 2]]} ${TEXTS[BASE_SKILL_NAMES[skill]]}`)
+      v.print(x, y, champion.skillRecentlyUpgraded[skill] ? COLOR_LIGHT_GREEN : COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, `${TEXTS[SKILL_LEVEL_NAMES[level - 2]]} ${TEXTS[BASE_SKILL_NAMES[skill]]}`)
       y += LINE_HEIGHT
     }
     const values = topLeft(v, Zone.StatisticValue)

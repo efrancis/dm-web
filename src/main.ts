@@ -20,6 +20,7 @@ import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
+import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { MOCK_TORCH_LIGHT_POWERS, createMockParty } from './party/mockParty.ts'
@@ -163,6 +164,7 @@ new ViewportClicks(
     layout: a36m.layout,
     objectGrabBoxes: viewport.objectGrabBoxes,
     frontOrnamentBox: () => viewport.frontOrnamentBox,
+    frontOrnament: () => viewport.frontOrnament,
     creatureInCell: (x, y, cell) => {
       const group = creatures.groupAt(x, y)
       return !!group && !hasAttribute(creatureInfo(group.type), CreatureAttribute.Levitation) && creatures.creatureOrdinalInCell(group, cell) > 0
@@ -231,20 +233,26 @@ function commandFor(e: KeyboardEvent): Command | undefined {
   return KEY_COMMANDS[e.code]
 }
 
+/** G0458_as_Graphic561_PrimaryKeyboardInput_Interface: F1-F4 toggle the champions' inventories (C007-C010). */
+const INVENTORY_KEYS = ['F1', 'F2', 'F3', 'F4']
+
 window.addEventListener('keydown', (e) => {
   const command = commandFor(e)
-  if (command !== undefined) {
-    e.preventDefault()
-    runCommand(command)
-  }
+  const inventoryKey = INVENTORY_KEYS.indexOf(e.code)
+  if (command === undefined && inventoryKey === -1) return
+  e.preventDefault()
+  // The 3.6 keyboard handler ignores the keyboard's auto-repeat.
+  if (e.repeat) return
+  if (command !== undefined) runCommand(command)
+  else if (inventoryKey < party.champions.length) toggleInventory(party, inventoryKey)
 })
 
-// Debug keys: F1 = debug overlay (minimap, zone outlines, HUD), F6 = integer scaling, F7 = square / 4:3 CRT pixels,
+// Debug keys: F8 = debug overlay (minimap, HUD), F6 = integer scaling, F7 = square / 4:3 CRT pixels,
 // F9 = dark / always-lit level,
 // F10 = Amiga 3.6 layout overlay (off / UI boxes / walls / viewport points).
 window.addEventListener('keydown', (e) => {
   switch (e.code) {
-    case 'F1':
+    case 'F8':
       showDebug = !showDebug
       break
     case 'F6':
@@ -358,6 +366,6 @@ function updateHud(): void {
     ),
     `doors   ${[...partyMap().doors].map(([k, d]) => `${k}:${doorStatus(d)} ${d.closed.toFixed(2)}`).join('  ')}`,
     `move    QWEASD / arrows / numpad 4-9 / click pad`,
-    `[F1] toggle debug`,
+    `[F8] toggle debug`,
   ].join('\n')
 }

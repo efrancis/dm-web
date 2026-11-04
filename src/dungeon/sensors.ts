@@ -183,9 +183,14 @@ export class Sensors {
     this.processRotation()
   }
 
-  /** Port of F268_SENSOR_AddEvent: a square event on a map, `delay` ticks from now. */
+  /**
+   * Port of F0268_SENSOR_AddEvent: a square event on a map, `delay` ticks
+   * from now. 3.x gives it a priority by effect, so that simultaneous
+   * events on a square run CLEAR, then TOGGLE, then SET.
+   */
   addEvent(type: SquareEventType, mapIndex: number, x: number, y: number, cell: number, effect: Effect, delay: number): void {
-    this.ctx.engine.schedule(delay, type, { mapIndex, x, y, cell, effect })
+    const priority = effect === Effect.Clear ? 3 : effect === Effect.Toggle ? 2 : effect === Effect.Set ? 1 : 0
+    this.ctx.engine.schedule(delay, type, { mapIndex, x, y, cell, effect }, priority)
   }
 
   /** Port of F269_SENSOR_AddSkillExperience: to the leader, or shared among the living champions. */

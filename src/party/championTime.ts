@@ -58,7 +58,8 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
         attack = scaledProduct(attack, 6, 130 - defense)
         break
       case AttackType.Self:
-        attack = scaledProduct(attack, 6, 130 - (defense >> 1))
+        // 3.x: a Ninja's skill helps against bumping into walls and falling.
+        attack = scaledProduct(attack, 6, 130 - ((defense >> 1) + getSkillLevel(champion, Skill.Ninja)))
         break
       default:
         attack = scaledProduct(attack, 6, 130 - defense)

@@ -527,6 +527,7 @@ export class ViewportA36M {
     const { direction, x, y } = party
     const flipped = ((x + y + direction) & 1) === 1
     this.frontOrnamentBox = null
+    this.frontOrnament = null
     this.objectGrabBoxes.fill(null)
     // Fields shimmer once per game tick (each time the original redraws the view), not every frame.
     this.seed = (contents.gameTime * 2654435761 + x * 31 + y * 17 + direction) >>> 0 || 1
@@ -562,6 +563,8 @@ export class ViewportA36M {
    * or null.
    */
   frontOrnamentBox: Box | null = null
+  /** The global index of the ornament on the wall ahead, from the last draw (for G0286 / G0288: alcove, fountain). */
+  frontOrnament: number | null = null
   /**
    * G2210_aai_XYZ_DungeonViewClickable for view cells 0-3 from the last
    * draw: where the top object of each reachable pile is (viewport-local).
@@ -850,6 +853,7 @@ export class ViewportA36M {
     const box = this.blit(bitmap, zone, COLOR_FLESH, 0, height ? bitmap.width : 0, height)
     if (view === VIEW_WALL_D1C_FRONT) {
       this.frontOrnamentBox = box
+      this.frontOrnament = inscription ? null : ornament
       const portrait = getChampionPortrait(map, x, y)
       if (portrait !== null) {
         this.blit(this.data.bitmap(CHAMPION_PORTRAITS_GRAPHIC), ZONE_PORTRAIT_ON_WALL, COLOR_DARK_GRAY, (portrait & 7) * PORTRAIT_WIDTH, PORTRAIT_WIDTH, PORTRAIT_HEIGHT, Math.floor(portrait / 8) * PORTRAIT_HEIGHT)

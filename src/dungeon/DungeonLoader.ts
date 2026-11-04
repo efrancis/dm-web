@@ -25,7 +25,7 @@
 import type { CreatureType } from '../creatures/creatureInfo.ts'
 import type { Behavior } from '../creatures/groups.ts'
 import { FloorItems, type Item, ThingType } from '../items/items.ts'
-import { ALCOVE_ORNAMENT_INDICES, DOOR_INFO, ESCAPE_CHARACTERS, INSCRIPTION_ESCAPE_STRINGS, MESSAGE_ESCAPE_STRINGS } from '../data/tables.ts'
+import { DOOR_INFO, ESCAPE_CHARACTERS, INSCRIPTION_ESCAPE_STRINGS, MESSAGE_ESCAPE_STRINGS } from '../data/tables.ts'
 import type { Door } from './doors.ts'
 import { type Dungeon, type DungeonMap, Element, type Inscription, SquareMask, type Stairs, type Teleporter, squareKey } from './mockMap.ts'
 import type { Direction } from './party.ts'
@@ -545,15 +545,12 @@ function randomOrnamentOrdinal(dat: DungeonDat, map: DatMap, allowed: boolean, c
 /**
  * F171: the random ornament on each side of a wall square, as global wall
  * ornament indices (null if the wall has none). The side facing direction d
- * is hashed with y' = (y + 1) * (d + 1). A closed fake wall allows them on
- * every side or none, and never gets an alcove.
+ * is hashed with y' = (y + 1) * (d + 1).
  */
-function randomWallOrnaments(dat: DungeonDat, map: DatMap, x: number, y: number, square: number, fakeWall: boolean): (number | null)[] | null {
+function randomWallOrnaments(dat: DungeonDat, map: DatMap, x: number, y: number, square: number): (number | null)[] | null {
   const sides = RANDOM_WALL_ORNAMENT_MASKS.map((mask, side) => {
-    const allowed = (square & (fakeWall ? RANDOM_FLOOR_ORNAMENT_ALLOWED : mask)) !== 0
-    const ordinal = randomOrnamentOrdinal(dat, map, allowed, map.randomWallOrnamentCount, x, (y + 1) * (side + 1), 30)
-    const ornament = ordinal ? map.wallOrnaments[ordinal - 1] : null
-    return ornament !== null && fakeWall && ALCOVE_ORNAMENT_INDICES.includes(ornament) ? null : ornament
+    const ordinal = randomOrnamentOrdinal(dat, map, (square & mask) !== 0, map.randomWallOrnamentCount, x, (y + 1) * (side + 1), 30)
+    return ordinal ? map.wallOrnaments[ordinal - 1] : null
   })
   return sides.some((o) => o !== null) ? sides : null
 }
@@ -774,11 +771,11 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
           const floor = randomFloorOrnament(dat, m, x, y, square)
           if (floor !== null) randomFloor.set(key, floor)
         } else {
+          // 3.x puts no random ornaments on closed fake walls (F0172 skips F0171 for them).
           element = Element.Wall
-          walls = randomWallOrnaments(dat, m, x, y, square, true)
         }
       } else if (element === Element.Wall) {
-        walls = randomWallOrnaments(dat, m, x, y, square, false)
+        walls = randomWallOrnaments(dat, m, x, y, square)
       } else if (element === Element.Corridor) {
         const floor = randomFloorOrnament(dat, m, x, y, square)
         if (floor !== null) randomFloor.set(key, floor)

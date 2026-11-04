@@ -637,6 +637,8 @@ export const DOOR_INFO: readonly { attributes: number; defense: number }[] = [
 ]
 /** G0192_auc_Graphic558_AlcoveOrnamentIndices: the wall ornaments that are alcoves. */
 export const ALCOVE_ORNAMENT_INDICES: readonly number[] = [1, 2, 3]
+/** G0193_ai_Graphic558_FountainOrnamentIndices: the wall ornaments that are fountains. */
+export const FOUNTAIN_ORNAMENT_INDICES: readonly number[] = [35]
 
 /**
  * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F168

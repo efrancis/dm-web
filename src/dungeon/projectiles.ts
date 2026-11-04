@@ -76,14 +76,16 @@ export interface ProjectileTargets {
  * Port of F216_PROJECTILE_GetImpactAttack for spell projectiles: how hard a
  * projectile hits a creature, from its type, remaining kinetic energy and
  * attack. Harm Non-Material, Open Door and Poison Cloud do no direct damage;
- * a Poison Bolt does 1 (its damage is poison, not modelled yet).
+ * a Poison Bolt does a sixteenth of its kinetic energy, plus 1 (the rest of
+ * its damage is poison, not modelled yet). 3.x made Lightning Bolts about
+ * three times stronger and thrown objects add their whole weight.
  */
 export function getImpactAttack(p: Projectile): number {
   let attack: number
   if (p.item) {
-    // A thrown object: a weapon's kinetic energy (or 0-3), plus half its weight.
+    // A thrown object: a weapon's kinetic energy (or 0-3), plus its weight.
     const info = weaponInfo(p.item)
-    attack = (info ? info.kineticEnergy : random(4)) + (itemWeight(p.item) >> 1)
+    attack = (info ? info.kineticEnergy : random(4)) + itemWeight(p.item)
     return finishImpactAttack(p, attack)
   }
   switch (p.type) {
@@ -91,14 +93,14 @@ export function getImpactAttack(p: Projectile): number {
       attack = random(16) + random(32)
       break
     case ExplosionType.PoisonBolt:
-      return 1
+      return (p.kineticEnergy >> 4) + 1
     case ExplosionType.HarmNonMaterial:
     case ExplosionType.OpenDoor:
     case ExplosionType.PoisonCloud:
       return 0
     default:
       attack = random(16) + random(16) + 10
-      if (p.type === ExplosionType.LightningBolt) attack *= 5
+      if (p.type === ExplosionType.LightningBolt) attack = (attack << 4) + p.kineticEnergy
   }
   return finishImpactAttack(p, attack)
 }
@@ -229,8 +231,9 @@ export class Projectiles {
   /**
    * F217's impact: the projectile stops and F213_EXPLOSION_Create puts an
    * explosion where it hit, as strong as the projectile's remaining kinetic
-   * energy. Slime and poison bolts only hurt what they hit, with no
-   * explosion; lightning explodes at half strength; poison clouds centre.
+   * energy. Slime only hurts what it hits, with no explosion; lightning
+   * explodes at half strength, a poison bolt (3.x) at a quarter, for one
+   * tick; poison clouds centre.
    * Fireball and lightning explosions also burn the creatures on their
    * target square (`damagesSquare`; not when the target was a wall).
    */
@@ -240,8 +243,9 @@ export class Projectiles {
       this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
       return
     }
-    if (p.type === ExplosionType.Slime || p.type === ExplosionType.PoisonBolt) return
+    if (p.type === ExplosionType.Slime) return
     let attack = p.kineticEnergy
+    if (p.type === ExplosionType.PoisonBolt && !(attack >>= 2)) return
     if (p.type === ExplosionType.LightningBolt && !(attack >>= 1)) return
     const explosionCell = p.type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
     const explosion: Explosion = { mapIndex: p.mapIndex, x, y, cell: explosionCell, type: p.type!, attack }

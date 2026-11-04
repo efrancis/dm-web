@@ -4,8 +4,8 @@ import { type Champion, Slot, Statistic, getSkillLevel } from './champion.ts'
 
 /**
  * Champion statistics as the game uses them in combat and movement
- * (CHAMPION.C F306-F313), ported from Dungeon Master 1.2 (EN). Armour and
- * shields are not modelled yet.
+ * (CHAMPION.C F0306-F0313), ported from Dungeon Master for Amiga 3.6.
+ * Armour and shields are not modelled yet.
  */
 
 /** Port of F306_CHAMPION_GetStaminaAdjustedValue: below half stamina, values shrink towards half. */
@@ -51,30 +51,36 @@ export function getMovementTicks(champion: Champion): number {
 
 
 /**
- * Port of F307_CHAMPION_GetStatisticAdjustedAttack, including BUG0_41: a
- * Megamax C compiler bug makes the statistic always read as 0, so the factor
- * is always 170 and Vitality, Anti-fire and Anti-magic never reduce attacks.
+ * Port of F0307_CHAMPION_GetStatisticAdjustedAttack: the attack scaled by
+ * (170 - statistic) / 128, or an eighth of it when the statistic is above
+ * 154. (The Atari versions' BUG0_41, a compiler bug that ignored the
+ * statistic, doesn't exist on the Amiga: Vitality, Anti-fire and Anti-magic
+ * really reduce attacks.)
  */
-export function statisticAdjustedAttack(_champion: Champion, _statistic: number, attack: number): number {
-  return scaledProduct(attack, 7, 170)
+export function statisticAdjustedAttack(champion: Champion, statistic: number, attack: number): number {
+  const factor = 170 - champion.statistics[statistic].current
+  if (factor < 16) return attack >> 3
+  return scaledProduct(attack, 7, factor)
 }
 
 /**
- * Port of F308_CHAMPION_IsLucky. Each luck test nudges the champion's luck:
- * down when lucky, up when not, within its minimum and maximum.
+ * Port of F0308_CHAMPION_IsLucky. A champion with no luck left is never
+ * lucky; otherwise the test is against twice their luck. Each test nudges
+ * the luck: down when lucky, up when not, within its minimum and maximum.
  */
 export function isLucky(champion: Champion, percentage: number): boolean {
   if (random(2) && random(100) > percentage) return true
   const luck = champion.statistics[Statistic.Luck]
-  const lucky = random(luck.current) > percentage
+  const lucky = luck.current > 0 && random(luck.current << 1) > percentage
   luck.current = Math.min(Math.max(luck.current + (lucky ? -2 : 2), luck.minimum), luck.maximum)
   return lucky
 }
 
-/** Port of F311_CHAMPION_GetDexterity: dexterity reduced by load, randomised, 1-100. */
+/** Port of F0311_CHAMPION_GetDexterity: dexterity reduced by load (to no less than 2), randomised, 1-100. */
 export function getDexterity(champion: Champion): number {
   let dexterity = random(8) + champion.statistics[Statistic.Dexterity].current
   dexterity -= Math.trunc(((dexterity >> 1) * champion.load) / getMaximumLoad(champion))
+  dexterity = Math.max(2, dexterity)
   return Math.min(Math.max(dexterity >> 1, 1 + random(8)), 100 - random(8))
 }
 

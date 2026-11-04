@@ -4,7 +4,7 @@ import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
 import { type Champion, Statistic, getSkillLevel } from '../party/champion.ts'
 import { disableAction } from '../party/championActions.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
-import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER } from '../data/tables.ts'
+import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER, TEXTS } from '../data/tables.ts'
 import type { MessageArea } from '../ui/messageArea.ts'
 import { createLightEvent, lightAmount } from './light.ts'
 import { FIRST_SYMBOL_CHARACTER, SYMBOL_STEP_COUNT, SymbolStep, runeOf } from './runes.ts'
@@ -149,28 +149,26 @@ export type SpellCastResult = (typeof SpellCastResult)[keyof typeof SpellCastRes
 const SpellFailure = { NeedsMorePractice: 0, MeaninglessSpell: 1, NeedsFlaskInHand: 10 } as const
 type SpellFailure = (typeof SpellFailure)[keyof typeof SpellFailure]
 
-/** G417_apc_BaseSkillNames. */
-const BASE_SKILL_NAMES = ['FIGHTER', 'NINJA', 'PRIEST', 'WIZARD'] as const
 const COLOR_CYAN = 4
+/** C51_TEXT-C58_TEXT: each failure message is a prefix, the champion's name and the rest (3.x). */
+const Text = { NeedsMoreWizardPractice: 51, NeedsMorePriestPractice: 53, MeaninglessSpell: 55, NeedsFlaskInHand: 57 } as const
+/** C03_SKILL_WIZARD. */
+const SKILL_WIZARD = 3
 
 /** M03_RANDOM: 0 .. n - 1. */
 const random = (n: number) => Math.floor(Math.random() * n)
 
-/** Port of F410_MENUS_PrintSpellFailureMessage (English versions). */
+/** Port of F0410_MENUS_PrintSpellFailureMessage, with the 3.6 texts. */
 function printSpellFailureMessage(messages: MessageArea, champion: Champion, failure: SpellFailure, skillIndex: number): void {
-  const baseSkill = skillIndex > 3 ? (skillIndex - 4) >> 2 : skillIndex
+  let text: number
+  if (failure === SpellFailure.NeedsMorePractice) {
+    const baseSkill = skillIndex > SKILL_WIZARD ? (skillIndex - 4) >> 2 : skillIndex
+    text = baseSkill === SKILL_WIZARD ? Text.NeedsMoreWizardPractice : Text.NeedsMorePriestPractice
+  } else text = failure === SpellFailure.MeaninglessSpell ? Text.MeaninglessSpell : Text.NeedsFlaskInHand
   messages.printLineFeed()
+  messages.printMessage(COLOR_CYAN, TEXTS[text])
   messages.printMessage(COLOR_CYAN, champion.name)
-  switch (failure) {
-    case SpellFailure.NeedsMorePractice:
-      messages.printMessage(COLOR_CYAN, ` NEEDS MORE PRACTICE WITH THIS ${BASE_SKILL_NAMES[baseSkill]} SPELL.`)
-      break
-    case SpellFailure.MeaninglessSpell:
-      messages.printMessage(COLOR_CYAN, ' MUMBLES A MEANINGLESS SPELL.')
-      break
-    case SpellFailure.NeedsFlaskInHand:
-      messages.printMessage(COLOR_CYAN, ' NEEDS AN EMPTY FLASK IN HAND FOR POTION.')
-  }
+  messages.printMessage(COLOR_CYAN, TEXTS[text + 1])
 }
 
 /**
@@ -235,9 +233,9 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
  * F327_CHAMPION_IsProjectileSpellCast + F326_CHAMPION_ShootProjectile.
  * Champions with more maximum mana launch spells that lose less energy per
  * step. The projectile starts in the front cell on the caster's side.
- * As in CSB 2.1 (CHANGE8_07_FIX of BUG0_46), the party then can't step in
- * the projectile's direction for 4 ticks, so it doesn't run into it; DM
- * only did this for thrown objects.
+ * As in 3.x (CHANGE8_07_FIX of BUG0_46), the party then can't step in
+ * the projectile's direction for 4 ticks, so it doesn't run into it; the
+ * Atari versions only did this for thrown objects.
  */
 function castProjectileSpell(ctx: MagicContext, champion: Champion, type: ExplosionType, kineticEnergy: number): void {
   const { party } = ctx

@@ -9,8 +9,11 @@ import { Effect, type Sensors } from '../dungeon/sensors.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type ThrowContext, throwLeaderHandObject } from '../items/throwing.ts'
 import type { ZoneLayout } from '../data/zoneLayout.ts'
+import { ALCOVE_ORNAMENT_INDICES, FOUNTAIN_ORNAMENT_INDICES } from '../data/tables.ts'
 import { MouseButton, type PointerInput } from './input.ts'
 
+/** What drinking at a fountain sets CHAMPION.Water to. */
+const FULL_WATER = 2048
 /** C007_ZONE_VIEWPORT. */
 const ZONE_VIEWPORT = 7
 /** M642_ZONE_OBJECT_PILES: view cells 0-3 (viewport-relative, like the zones below). */
@@ -33,6 +36,8 @@ export interface ViewportClickContext extends ThrowContext {
   readonly objectGrabBoxes: readonly (Box | null)[]
   /** G291's C05_VIEW_CELL_DOOR_BUTTON_OR_WALL_ORNAMENT for the wall ahead, as recorded by the last draw: its ornament's box, if it has one. */
   readonly frontOrnamentBox: () => Box | null
+  /** The global index of that ornament (G0286_B_FacingAlcove, G0288_B_FacingFountain), if any. */
+  readonly frontOrnament: () => number | null
   /** Whether a creature stands in a cell of a square (it blocks grabbing objects there). */
   readonly creatureInCell: (x: number, y: number, cell: number) => boolean
   readonly engine: TickEngine
@@ -48,7 +53,8 @@ export interface ViewportClickContext extends ThrowContext {
  *   - grabs the top object of a pile they click on (F373; not from under
  *     a creature);
  *   - touches the wall ahead by clicking its ornament (F372): its sensors
- *     react (F275), e.g. a lever or button works a door.
+ *     react (F275), e.g. a lever or button works a door; at a fountain the
+ *     leader drinks their fill (3.x).
  *
  * With an object in hand, the leader throws it by clicking the middle rows
  * of the view (F375, left or right half), or drops it on the pile area
@@ -113,7 +119,12 @@ export class ViewportClicks {
         const box = ctx.objectGrabBoxes[viewCell]
         if (box && boxContains(box, x, y)) return this.grab(viewCell)
       }
-      if (type === Element.Wall && this.onFrontOrnament(x, y)) return this.touchFrontWall(ahead.x, ahead.y)
+      if (type === Element.Wall && this.onFrontOrnament(x, y)) {
+        const ornament = ctx.frontOrnament()
+        // 3.x: an empty hand at a fountain fills the leader's water.
+        if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) party.champions[party.leaderIndex].water = FULL_WATER
+        if (ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.touchFrontWall(ahead.x, ahead.y)
+      }
       return null
     }
 
@@ -136,15 +147,16 @@ export class ViewportClicks {
   }
 
   /**
-   * Port of F375: the left or right half of the view's middle throws, from
-   * that side (narrower halves when a door frame is ahead).
-   * (BUG0_51: throwing doesn't end the tick early, unlike other actions.)
+   * Port of F0375: the left or right half of the view's middle throws, from
+   * that side (narrower halves when a door frame is ahead). A throw ends the
+   * tick early (CHANGE8_11, fixing the Atari versions' BUG0_51).
    */
   private throwIfInThrowArea(x: number, y: number, doorFront: boolean): boolean {
     const zone = doorFront ? ZONE_THROW_DOOR : ZONE_THROW
-    if (this.ctx.layout.contains(zone, x, y)) return throwLeaderHandObject(this.ctx, 0)
-    if (this.ctx.layout.contains(zone + 1, x, y)) return throwLeaderHandObject(this.ctx, 1)
-    return false
+    const side = this.ctx.layout.contains(zone, x, y) ? 0 : this.ctx.layout.contains(zone + 1, x, y) ? 1 : -1
+    if (side === -1 || !throwLeaderHandObject(this.ctx, side)) return false
+    this.ctx.engine.stopWaitingForInput()
+    return true
   }
 
   /** The square and absolute cell of a view cell (0-1: party's square, 2-3: the square ahead). */

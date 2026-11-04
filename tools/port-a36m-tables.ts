@@ -272,6 +272,8 @@ ${objects(rows('DUNGEON.C', 'G0254_as_Graphic559_DoorInfo'), ['attributes', 'def
 ]
 /** G0192_auc_Graphic558_AlcoveOrnamentIndices: the wall ornaments that are alcoves. */
 export const ALCOVE_ORNAMENT_INDICES: readonly number[] = ${list(flat('DUNVIEW.C', 'G0192_auc_Graphic558_AlcoveOrnamentIndices'))}
+/** G0193_ai_Graphic558_FountainOrnamentIndices: the wall ornaments that are fountains. */
+export const FOUNTAIN_ORNAMENT_INDICES: readonly number[] = ${list(flat('DUNVIEW.C', 'G0193_ai_Graphic558_FountainOrnamentIndices'))}
 
 /**
  * G0255_aac_Graphic559_MessageAndScrollEscapeReplacementStrings: F168

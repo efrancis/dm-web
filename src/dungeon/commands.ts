@@ -1,5 +1,5 @@
 import { getMaximumLoad, getMovementTicks } from '../party/championStats.ts'
-import { decrementStamina } from '../party/championTime.ts'
+import { AttackType, addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type DungeonMap, isPassable } from './mockMap.ts'
 import type { Mover } from './move.ts'
 import { type Party, normalizeDirection, relativeSquare } from './party.ts'
@@ -9,7 +9,12 @@ export interface MovementObstacles {
   groupAt(x: number, y: number): unknown
   /** F209 reaction C31: the group turns to attack the party that bumped into it. */
   partyBumpedInto(x: number, y: number): void
+  /** F286_CHAMPION_GetTargetChampionIndex. */
+  targetChampionIndex(x: number, y: number, cell: number): number
 }
+
+/** MASK0x0008_WOUND_TORSO | MASK0x0010_WOUND_LEGS: where walking into a wall hurts. */
+const WALL_BUMP_WOUNDS = 0x0008 | 0x0010
 
 /**
  * Party movement commands, numbered as DEFS.H C001_COMMAND_TURN_LEFT ..
@@ -60,15 +65,17 @@ export type CommandResult = 'turned' | 'moved' | 'blocked'
  * the party from stepping again for as many ticks as its slowest living
  * champion needs (G310_i_DisabledMovementTicks); the caller keeps step
  * commands queued until then. Walking into a creature is blocked and makes
- * it attack. Not modelled: champions hurting themselves walking into walls.
+ * it attack; walking into a wall or closed door hurts the champions on
+ * that side a little.
  */
 export function executeCommand(map: DungeonMap, party: Party, command: Command, mover: Mover, obstacles?: MovementObstacles): CommandResult {
   if (!isStepCommand(command)) {
     mover.turnParty(command === Command.TurnRight ? 1 : -1)
     return 'turned'
   }
+  // CHANGE8_10 (3.x): dead champions no longer lose stamina when the party moves (BUG0_50).
   for (const champion of party.champions) {
-    decrementStamina(champion, Math.trunc((champion.load * 3) / getMaximumLoad(champion)) + 1)
+    if (champion.currentHealth) decrementStamina(champion, Math.trunc((champion.load * 3) / getMaximumLoad(champion)) + 1)
   }
   const arrow = command - Command.MoveForward
   const dest = relativeSquare(party.direction, STEP_FORWARD[arrow], STEP_RIGHT[arrow], party.x, party.y)
@@ -77,7 +84,17 @@ export function executeCommand(map: DungeonMap, party: Party, command: Command, 
     obstacles.partyBumpedInto(dest.x, dest.y)
     return 'blocked'
   }
-  if (!isPassable(map, dest.x, dest.y)) return 'blocked'
+  if (!isPassable(map, dest.x, dest.y)) {
+    // The champions on the side facing the wall (or closed door) hurt themselves (F0321, C2_ATTACK_SELF).
+    if (party.champions.length && obstacles) {
+      const cell = normalizeDirection(arrow + party.direction + 2)
+      const first = obstacles.targetChampionIndex(dest.x, dest.y, cell)
+      if (first >= 0) addPendingDamage(party.champions[first], 1, WALL_BUMP_WOUNDS, AttackType.Self)
+      const second = obstacles.targetChampionIndex(dest.x, dest.y, normalizeDirection(cell + 1))
+      if (second >= 0 && second !== first) addPendingDamage(party.champions[second], 1, WALL_BUMP_WOUNDS, AttackType.Self)
+    }
+    return 'blocked'
+  }
   mover.moveParty(dest.x, dest.y)
   party.disabledMovementTicks = Math.max(1, ...party.champions.filter((c) => c.currentHealth).map(getMovementTicks))
   party.projectileDisabledMovementTicks = 0

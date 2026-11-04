@@ -1,4 +1,5 @@
 import { random } from '../core/random.ts'
+import { CHAMPION_COLORS, TEXTS } from '../data/tables.ts'
 import type { Party } from '../dungeon/party.ts'
 import { Skill, Statistic, getSkillLevel } from './champion.ts'
 
@@ -13,10 +14,8 @@ export interface ExperienceContext {
   readonly messages: { printLineFeed(): void; printMessage(color: number, text: string): void }
 }
 
-/** G417_apc_BaseSkillNames. */
-const BASE_SKILL_NAMES = ['FIGHTER', 'NINJA', 'PRIEST', 'WIZARD'] as const
-/** G046_auc_Graphic562_ChampionColor. */
-const CHAMPION_COLORS = [7, 11, 8, 14] as const
+/** C61_TEXT .. C68_TEXT: the level-up message around the champion's name, 2 per base skill. */
+const TEXT_FIRST_LEVEL_GAINED = 61
 const SKILL_SWING = 4
 const SKILL_SHOOT = 11
 
@@ -30,7 +29,9 @@ const SKILL_SHOOT = 11
  * Gaining a base-class level raises statistics by class: fighters get
  * strength, ninjas dexterity, priests and wizards wisdom, mana and
  * anti-magic; everyone gets health, stamina and, sometimes, vitality and
- * anti-fire. The message area announces it in the champion's colour.
+ * anti-fire. The message area announces it in the champion's colour,
+ * and the skill shows light green in the inventory until the champion's
+ * skills have been looked at (G2016_ai_SkillRecentlyUpgraded).
  */
 export function addSkillExperience(ctx: ExperienceContext, championIndex: number, skill: number, experience: number): void {
   const { party } = ctx
@@ -61,7 +62,7 @@ export function addSkillExperience(ctx: ExperienceContext, championIndex: number
   stats[Statistic.AntiFire].maximum += random(2) & ~levelAfter // Only on even levels.
   const addMana = () => {
     champion.maximumMana = Math.min(champion.maximumMana + Math.min(random(4), baseSkillLevel - 1), 900)
-    stats[Statistic.AntiMagic].maximum += random(3)
+    stats[Statistic.AntiMagic].maximum += random(4)
   }
   switch (baseSkill) {
     case Skill.Fighter:
@@ -93,8 +94,10 @@ export function addSkillExperience(ctx: ExperienceContext, championIndex: number
   champion.maximumHealth = Math.min(champion.maximumHealth + levelAfter + random((levelAfter >> 1) + 1), 999)
   champion.maximumStamina = Math.min(champion.maximumStamina + staminaAmount + random((staminaAmount >> 1) + 1), 9999)
 
+  champion.skillRecentlyUpgraded[baseSkill] = true
   const color = CHAMPION_COLORS[championIndex]
   ctx.messages.printLineFeed()
+  ctx.messages.printMessage(color, TEXTS[TEXT_FIRST_LEVEL_GAINED + baseSkill * 2])
   ctx.messages.printMessage(color, champion.name)
-  ctx.messages.printMessage(color, ` JUST GAINED A ${BASE_SKILL_NAMES[baseSkill]} LEVEL!`)
+  ctx.messages.printMessage(color, TEXTS[TEXT_FIRST_LEVEL_GAINED + baseSkill * 2 + 1])
 }

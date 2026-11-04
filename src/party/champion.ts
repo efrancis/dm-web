@@ -51,6 +51,8 @@ export interface Champion {
   load: number
   /** CHAMPION.Skills[].TemporaryExperience: recent practice, which counts toward skill levels and fades (F331). */
   temporaryExperience: number[]
+  /** G2016_ai_SkillRecentlyUpgraded: base skills that gained a level since the champion's skills were last looked at. */
+  skillRecentlyUpgraded: boolean[]
   /** CHAMPION.ActionDefense: defense added by the action being recovered from (e.g. Parry). */
   actionDefense: number
   /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C255_ACTION_NONE = 255). */
@@ -186,8 +188,9 @@ export function equip(champion: Champion, slot: number, item: Item | null, weigh
 export function championFromMirrorText(text: string, placement: MirrorPlacement): Champion {
   const [name, title1, title2, gender, vitals, stats, skills] = text.split('|')
   const statistics = Array.from({ length: 7 }, (_, i) => {
-    const value = decodeValue(stats.slice(i * 2, i * 2 + 2))
-    return { maximum: value, current: value, minimum: i === Statistic.Luck ? 10 : 30 }
+    // F0280 (3.x): every statistic is at least 30 and has a minimum of 30 (the Atari versions gave Luck a minimum of 10).
+    const value = Math.max(30, decodeValue(stats.slice(i * 2, i * 2 + 2)))
+    return { maximum: value, current: value, minimum: 30 }
   })
   const skillExperience = new Array<number>(20).fill(0)
   for (let i = 0; i < 16; i++) {
@@ -224,6 +227,7 @@ export function championFromMirrorText(text: string, placement: MirrorPlacement)
     symbolStep: 0,
     load: 0,
     temporaryExperience: new Array<number>(20).fill(0),
+    skillRecentlyUpgraded: [false, false, false, false],
     actionDefense: 0,
     actionIndex: 255,
     actionDisabled: false,

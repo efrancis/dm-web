@@ -62,8 +62,8 @@ export interface MoveContext {
   readonly projectiles: Projectiles
 }
 
-/** F267's chain limit: no more than 1000 chained moves at once (teleporters and pits in a loop). */
-const MAXIMUM_CHAINED_MOVES = 1000
+/** F0267's chain limit: no more than 100 chained moves at once (teleporters and pits in a loop; 1000 in the Atari versions). */
+const MAXIMUM_CHAINED_MOVES = 100
 /** MASK0x0010_LEGS | MASK0x0020_FEET: where a fall wounds. */
 const FALL_WOUNDS = (1 << 4) | (1 << 5)
 /** F265: a group that can't arrive yet tries again 5 ticks later. */
