@@ -10,6 +10,7 @@
     "dump-a36m": "node tools/dump-a36m.ts",
     "check-layout": "node tools/check-layout.ts",
     "export-a36m": "node tools/export-a36m.ts",
+    "export-png": "node tools/export-png.ts",
     "port-a36m-tables": "node tools/port-a36m-tables.ts"
   },
   "devDependencies": {
