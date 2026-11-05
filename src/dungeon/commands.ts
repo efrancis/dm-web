@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { getMaximumLoad, getMovementTicks } from '../party/championStats.ts'
 import { AttackType, addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type DungeonMap, Element, getSquareType, isPassable } from './mockMap.ts'
@@ -58,7 +59,7 @@ export function isStepDisabled(party: Party, command: Command): boolean {
 export type CommandResult = 'turned' | 'moved' | 'blocked'
 
 /**
- * Port of F0365 (turn) / F0366 (move) in CLIKMENU.C, minus sounds. Every step
+ * Port of F0365 (turn) / F0366 (move) in CLIKMENU.C. Every step
  * attempt, even into a wall, costs each champion stamina depending on their
  * load. A step goes through the mover (F0267), so the party may fall through
  * a pit or be teleported, and floor sensors notice. A successful step stops
@@ -66,7 +67,7 @@ export type CommandResult = 'turned' | 'moved' | 'blocked'
  * champion needs (G0310_i_DisabledMovementTicks); the caller keeps step
  * commands queued until then. Walking into a creature is blocked and makes
  * it attack; walking into a wall or closed door hurts the champions on
- * that side a little. Turning or stepping back on stairs, or stepping onto
+ * that side a little, with a thud. Turning or stepping back on stairs, or stepping onto
  * them, takes the stairs (F0364).
  */
 export function executeCommand(map: DungeonMap, party: Party, command: Command, mover: Mover, obstacles?: MovementObstacles): CommandResult {
@@ -105,9 +106,10 @@ export function executeCommand(map: DungeonMap, party: Party, command: Command, 
     if (party.champions.length && obstacles) {
       const cell = normalizeDirection(arrow + party.direction + 2)
       const first = obstacles.targetChampionIndex(dest.x, dest.y, cell)
-      if (first >= 0) addPendingDamage(party.champions[first], 1, WALL_BUMP_WOUNDS, AttackType.Self)
+      let damage = first >= 0 ? addPendingDamage(party.champions[first], 1, WALL_BUMP_WOUNDS, AttackType.Self) : 0
       const second = obstacles.targetChampionIndex(dest.x, dest.y, normalizeDirection(cell + 1))
-      if (second >= 0 && second !== first) addPendingDamage(party.champions[second], 1, WALL_BUMP_WOUNDS, AttackType.Self)
+      if (second >= 0 && second !== first) damage += addPendingDamage(party.champions[second], 1, WALL_BUMP_WOUNDS, AttackType.Self)
+      if (damage) requestPlaySound(Sound.PartyDamaged, map.index, dest.x, dest.y, SoundMode.PlayImmediately)
     }
     return 'blocked'
   }

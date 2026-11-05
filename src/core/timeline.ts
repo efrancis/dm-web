@@ -21,6 +21,8 @@ export const EventType = {
   Door: 10,
   /** C11_EVENT_ENABLE_CHAMPION_ACTION: the end of an action cooldown. */
   EnableChampionAction: 11,
+  /** C20_EVENT_PLAY_SOUND: a sound requested to play some ticks later (F0064 with a mode above 1). */
+  PlaySound: 20,
   /** C25_EVENT_EXPLOSION. */
   Explosion: 25,
   /** C29-C31: a creature group reacts to danger on its square, a projectile hit, or the party bumping into it. */
@@ -43,7 +45,7 @@ export const EventType = {
   MoveProjectileIgnoreImpacts: 48,
   /** C49_EVENT_MOVE_PROJECTILE. */
   MoveProjectile: 49,
-  /** C60_EVENT_MOVE_GROUP_SILENT: a group waiting to arrive on a square tries again (F0265, F0252). */
+  /** C60_EVENT_MOVE_GROUP_SILENT / C61_EVENT_MOVE_GROUP_AUDIBLE: a group waiting to arrive on a square tries again (F0265, F0252). */
   MoveGroup: 60,
   /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
   Light: 70,
@@ -87,10 +89,18 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     /** EVENT.B.SlotOrdinal - 1: a slot to refill from the quiver once the action is enabled (after Throw). */
     refillSlot?: number
   }
+  [EventType.PlaySound]: { readonly sound: number; readonly mapIndex: number; readonly x: number; readonly y: number }
   [EventType.Explosion]: { readonly explosion: Explosion }
   [EventType.MoveProjectileIgnoreImpacts]: { readonly projectile: Projectile }
   [EventType.MoveProjectile]: { readonly projectile: Projectile }
-  [EventType.MoveGroup]: { readonly group: Group; readonly mapIndex: number; readonly x: number; readonly y: number }
+  [EventType.MoveGroup]: {
+    readonly group: Group
+    readonly mapIndex: number
+    readonly x: number
+    readonly y: number
+    /** C61: it came through an audible teleporter, and buzzes when it arrives. */
+    readonly audible: boolean
+  }
   [EventType.Light]: { readonly lightPower: number }
 }
 

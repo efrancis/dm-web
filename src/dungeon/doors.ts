@@ -59,15 +59,17 @@ export function isDoorPassable(door: Door): boolean {
  * DoorAnimation moves a door one state and reschedules itself one tick
  * later until it is fully open or closed, so a full open or close takes 4
  * ticks. A door closing on the party bounces back open (DM also damages
- * the champions, not modelled yet).
+ * the champions, not modelled yet). Returns whether the door moved (it
+ * rattles, C02_SOUND_DOOR_RATTLE).
  */
-export function stepDoor(door: Door, partyInDoorway: boolean): void {
-  if (door.closed === door.target) return
+export function stepDoor(door: Door, partyInDoorway: boolean): boolean {
+  if (door.closed === door.target) return false
   if (door.target === 1 && partyInDoorway) {
     door.target = 0
   }
   const step = 1 / STATES
   door.closed = door.target ? Math.min(1, door.closed + step) : Math.max(0, door.closed - step)
+  return true
 }
 
 /** DM's discrete door state (0-4) for a continuous `closed` value. */

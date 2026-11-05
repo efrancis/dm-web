@@ -24,6 +24,8 @@ import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
+import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
+import { WebAudioOutput } from './audio/webAudio.ts'
 import { ObjectPool } from './items/objectPool.ts'
 import { LayoutOverlay } from './render/layoutOverlay.ts'
 import { A36MData } from './data/a36m.ts'
@@ -96,6 +98,7 @@ const partyMap = () => dungeon.maps[party.mapIndex]
 const engine = new TickEngine({
   afterEvents: () => {
     stepDoors(dungeon, party)
+    playPendingSounds()
     applyPendingDamage(party)
   },
   afterTimeAdvance: (gameTime) => {
@@ -110,6 +113,11 @@ const projectiles = new Projectiles(dungeon, engine, party)
 const messages = new MessageArea(engine, screen, a36m)
 registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
+initSound(party, engine)
+// Browsers keep audio suspended until a user gesture.
+const soundOutput = new WebAudioOutput(a36m.dat)
+setSoundOutput(soundOutput)
+for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => soundOutput.resume())
 registerChampionActionEvents(engine, party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
@@ -180,7 +188,7 @@ let layoutOverlay: LayoutOverlay | null = null
 void LayoutOverlay.load().then((overlay) => (layoutOverlay = overlay))
 
 // Development builds expose the game state for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles } })
+if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput } })
 
 /**
  * Single entry point for movement commands, shared by keyboard and mouse.

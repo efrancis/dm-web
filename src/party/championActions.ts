@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { type DungeonMap, Element, getDoor, getSquareType } from '../dungeon/mockMap.ts'
@@ -25,6 +26,7 @@ import { type ExperienceContext, addSkillExperience } from './experience.ts'
 export const Action = {
   Block: 1,
   Chop: 2,
+  BlowHorn: 4,
   Punch: 6,
   Kick: 7,
   WarCry: 8,
@@ -215,15 +217,25 @@ export function performAction(
     getSquareType(map, target.x, target.y) === Element.Door &&
     getDoor(map, target.x, target.y)!.closed === 1
   if (bashesClosedDoor) {
+    requestPlaySound(Sound.CombatAttack, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
     disabledTicks = 6
+    // F0232_GROUP_IsDoorDestroyedByAttack is not modelled yet.
+    requestPlaySound(Sound.WoodenThud, party.mapIndex, party.x, party.y, SoundMode.PlayOneTickLater)
   } else if (MELEE_ACTIONS.includes(action)) {
+    // F0402 starts with the swing's sound, hit or miss.
+    requestPlaySound(Sound.CombatAttack, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
     damage = targets.meleeAttack(championIndex, ACTION_HIT_PROBABILITY[action], ACTION_DAMAGE_FACTOR[action], skill)
     if (damage === null || damage === 'cantReach') {
       performed = false
       experienceGain >>= 1
       disabledTicks >>= 1
     }
+  } else if (action === Action.BlowHorn) {
+    requestPlaySound(Sound.BlowHorn, map.index, target.x, target.y, SoundMode.PlayImmediately)
+    // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
+    performed = false
   } else if (action === Action.WarCry) {
+    requestPlaySound(Sound.WarCry, map.index, target.x, target.y, SoundMode.PlayImmediately)
     // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
     performed = false
   } else if (action === Action.Throw) {

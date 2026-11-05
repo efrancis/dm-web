@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type SquareEventType } from '../core/timeline.ts'
 import { type Item, itemFromObjectType, objectType } from '../items/items.ts'
@@ -354,6 +355,7 @@ export class Sensors {
       }
       if (doNotTrigger) continue
       triggered = true
+      if (sensor.audible) requestPlaySound(Sound.Switch, mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
       const usesUpObject =
         sensor.type === SensorType.WallOrnamentClickWithSpecificObjectRemoved ||
         sensor.type === SensorType.WallOrnamentClickWithSpecificObjectRemovedRotateSensors ||
@@ -431,6 +433,7 @@ export class Sensors {
       let effect: Effect = sensor.effect
       if (effect === Effect.Hold) effect = trigger ? Effect.Set : Effect.Clear
       else if (!trigger) continue
+      if (sensor.audible) requestPlaySound(Sound.Switch, mapIndex, x, y, SoundMode.PlayIfPrioritized)
       this.triggerEffect(map, sensor, effect, x, y, CELL_ANY)
     }
     this.processRotation()

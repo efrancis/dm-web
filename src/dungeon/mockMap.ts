@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { FloorItems, ThingType } from '../items/items.ts'
@@ -453,7 +454,9 @@ export function isPassable(map: DungeonMap, x: number, y: number): boolean {
 export function stepDoors(dungeon: Dungeon, party: Party): void {
   for (const map of dungeon.maps) {
     for (const [key, door] of map.doors) {
-      stepDoor(door, map.index === party.mapIndex && key === squareKey(party.x, party.y))
+      if (!stepDoor(door, map.index === party.mapIndex && key === squareKey(party.x, party.y))) continue
+      const [x, y] = key.split(',').map(Number)
+      requestPlaySound(Sound.DoorRattle, map.index, x, y, SoundMode.PlayIfPrioritized)
     }
   }
 }

@@ -1,0 +1,88 @@
+import { SOUNDS } from '../data/tables.ts'
+import type { GraphicsDat } from '../data/graphicsDat.ts'
+import type { SoundOutput, SoundVolume } from './sound.ts'
+
+/**
+ * The Amiga's sound hardware in Web Audio: each of F0709's two voices is a
+ * pair of channels, one per ear, playing the same 8-bit samples at their
+ * own volume (0-64, linear). Each side of the Amiga mixes two channels, so
+ * a channel at full volume reaches half the output range.
+ */
+
+/** PAL Amiga colour clock: a channel plays one sample every `period` ticks of it. */
+const PAL_CLOCK_HZ = 3546895
+/** F0709: ioa_Period = 72800 / SOUND_DATA.Period. */
+const PERIOD_DIVIDEND = 72800
+/** Amiga channel volumes go up to 64. */
+const MAXIMUM_VOLUME = 64
+/** Two channels share each side. */
+const CHANNEL_SHARE = 0.5
+
+interface Voice {
+  readonly left: GainNode
+  readonly right: GainNode
+  source: AudioBufferSourceNode | null
+}
+
+export class WebAudioOutput implements SoundOutput {
+  private readonly context: AudioContext
+  private readonly buffers: (AudioBuffer | null)[]
+  private readonly voices: Voice[]
+
+  /**
+   * Decode every sound of SOUNDS from Graphics.DAT: a big-endian word
+   * sample count, then signed 8-bit samples (F0709 skips the word).
+   */
+  constructor(dat: GraphicsDat, context = new AudioContext()) {
+    this.context = context
+    this.buffers = SOUNDS.map(({ graphicIndex, period }) => {
+      const raw = dat.raw(graphicIndex)
+      const count = raw.length - 2
+      if (count <= 0) return null
+      const rate = PAL_CLOCK_HZ / Math.floor(PERIOD_DIVIDEND / period)
+      const buffer = context.createBuffer(1, count, rate)
+      const samples = buffer.getChannelData(0)
+      for (let i = 0; i < count; i++) samples[i] = ((raw[i + 2] << 24) >> 24) / 128
+      return buffer
+    })
+    const merger = context.createChannelMerger(2)
+    merger.connect(context.destination)
+    this.voices = [0, 1].map(() => {
+      const left = context.createGain()
+      const right = context.createGain()
+      left.connect(merger, 0, 0)
+      right.connect(merger, 0, 1)
+      return { left, right, source: null }
+    })
+  }
+
+  /** Browsers only let audio start after a user gesture: call this from one. */
+  resume(): void {
+    if (this.context.state === 'suspended') void this.context.resume()
+  }
+
+  isVoiceIdle(voice: number): boolean {
+    return !this.voices[voice].source
+  }
+
+  start(voice: number, sound: number, volume: SoundVolume): void {
+    const buffer = this.buffers[sound]
+    if (!buffer) return
+    const v = this.voices[voice]
+    if (v.source) {
+      v.source.onended = null
+      v.source.stop()
+    }
+    v.left.gain.value = (volume.left / MAXIMUM_VOLUME) * CHANNEL_SHARE
+    v.right.gain.value = (volume.right / MAXIMUM_VOLUME) * CHANNEL_SHARE
+    const source = this.context.createBufferSource()
+    source.buffer = buffer
+    source.connect(v.left)
+    source.connect(v.right)
+    source.onended = () => {
+      if (v.source === source) v.source = null
+    }
+    v.source = source
+    source.start()
+  }
+}

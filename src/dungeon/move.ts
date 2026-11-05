@@ -1,3 +1,4 @@
+import { Sound, SoundMode, creatureMovementSound, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { Behavior, type Group } from '../creatures/groups.ts'
@@ -81,6 +82,8 @@ interface ChainResult {
   /** A projectile's direction after teleporter rotations. */
   direction: Direction
   teleported: boolean
+  /** L0726_B_Audible: the last teleporter taken was audible. */
+  audible: boolean
   /** A group that died falling. */
   killed: boolean
 }
@@ -113,7 +116,7 @@ export class Mover {
     const { engine } = ctx
     engine.timeline.on(EventType.Pit, ({ payload }) => this.processPitEvent(payload.mapIndex, payload.x, payload.y, payload.effect))
     engine.timeline.on(EventType.Teleporter, ({ payload }) => this.processTeleporterEvent(payload.mapIndex, payload.x, payload.y, payload.effect))
-    engine.timeline.on(EventType.MoveGroup, ({ payload }) => this.processMoveGroupEvent(payload.group, payload.mapIndex, payload.x, payload.y))
+    engine.timeline.on(EventType.MoveGroup, ({ payload }) => this.processMoveGroupEvent(payload.group, payload.mapIndex, payload.x, payload.y, payload.audible))
   }
 
   private isPartySquare(mapIndex: number, x: number, y: number): boolean {
@@ -136,6 +139,7 @@ export class Mover {
       cell: thing.kind === 'object' || thing.kind === 'projectile' ? thing.cell : 0,
       direction: thing.kind === 'projectile' ? thing.direction : party.direction,
       teleported: false,
+      audible: false,
       killed: false,
     }
     const requiredScope =
@@ -155,12 +159,15 @@ export class Mover {
         result.y = teleporter.targetY
         result.mapIndex = teleporter.targetMapIndex
         result.teleported = true
+        result.audible = teleporter.audible
         if (thing.kind === 'party') {
           party.x = result.x
           party.y = result.y
+          if (teleporter.audible) requestPlaySound(Sound.Buzz, result.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
           const direction = teleporter.absoluteRotation ? teleporter.rotation : party.direction + teleporter.rotation
           turn(party, normalizeDirection(direction - party.direction))
         } else if (thing.kind === 'group') {
+          if (teleporter.audible) requestPlaySound(Sound.Buzz, result.mapIndex, result.x, result.y, SoundMode.PlayIfPrioritized)
           creatures.rotate(thing.group, teleporter)
         } else if (thing.kind === 'projectile') {
           // F0263_MOVE_GetTeleporterRotatedProjectileThing.
@@ -184,8 +191,10 @@ export class Mover {
         if (thing.kind === 'party') {
           party.x = result.x
           party.y = result.y
-          // F0324_CHAMPION_DamageAll_GetDamagedChampionCount (the scream isn't played).
-          if (party.champions.length) damageAllChampions(party, 20, FALL_WOUNDS, AttackType.Self)
+          // F0324_CHAMPION_DamageAll_GetDamagedChampionCount: the party screams if anyone got hurt.
+          if (party.champions.length && damageAllChampions(party, 20, FALL_WOUNDS, AttackType.Self)) {
+            requestPlaySound(Sound.Scream, result.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
+          }
         } else if (thing.kind === 'group') {
           if ((result.killed = creatures.fallDamage(thing.group, below))) break
         }
@@ -318,9 +327,10 @@ export class Mover {
       if (source) creatures.deleteEvents(source.x, source.y, sourceMap)
       if (wasOnPartyMap) creatures.deactivate(group)
       group.x = group.y = -1
-      this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex: end.mapIndex, x: end.x, y: end.y })
+      this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex: end.mapIndex, x: end.x, y: end.y, audible: end.audible })
       return true
     }
+    requestPlaySound(creatureMovementSound(group.type), end.mapIndex, end.x, end.y, SoundMode.PlayIfPrioritized)
     // F0276 before F0163 links the group: "a group is already there" must not count this one.
     if (!levitates) sensors.processThingAdditionOrRemoval(end.mapIndex, end.x, end.y, { kind: 'group' }, false, true)
     creatures.linkGroup(group, end.mapIndex, end.x, end.y)
@@ -343,13 +353,14 @@ export class Mover {
    * on a square arrives if the party and other groups have left it, or
    * tries again 5 ticks later.
    */
-  private processMoveGroupEvent(group: Group, mapIndex: number, x: number, y: number): void {
+  private processMoveGroupEvent(group: Group, mapIndex: number, x: number, y: number, audible: boolean): void {
     if (!this.isPartySquare(mapIndex, x, y) && !this.ctx.creatures.groupAt(x, y, mapIndex)) {
+      if (audible) requestPlaySound(Sound.Buzz, mapIndex, x, y, SoundMode.PlayIfPrioritized)
       group.mapIndex = mapIndex
       this.moveGroup(group, null, x, y)
       return
     }
-    this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex, x, y })
+    this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex, x, y, audible })
   }
 
   /**

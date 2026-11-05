@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { type Box, boxContains } from '../core/geometry.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
@@ -107,6 +108,7 @@ export class ViewportClicks {
 
     if (doorFront) {
       if (!holding && door.button && this.onFrontOrnament(x, y)) {
+        requestPlaySound(Sound.Switch, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
         ctx.engine.schedule(1, EventType.Door, { mapIndex: party.mapIndex, x: ahead.x, y: ahead.y, cell: 0, effect: Effect.Toggle })
         ctx.engine.stopWaitingForInput()
         return 'doorButton'
@@ -122,7 +124,10 @@ export class ViewportClicks {
       if (type === Element.Wall && this.onFrontOrnament(x, y)) {
         const ornament = ctx.frontOrnament()
         // An empty hand at a fountain fills the leader's water.
-        if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) party.champions[party.leaderIndex].water = FULL_WATER
+        if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) {
+          party.champions[party.leaderIndex].water = FULL_WATER
+          requestPlaySound(Sound.Swallow, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
+        }
         if (ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.touchFrontWall(ahead.x, ahead.y)
       }
       return null

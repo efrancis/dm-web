@@ -1,3 +1,4 @@
+import { Sound, SoundMode, creatureAttackSound, creatureMovementSound, requestPlaySound } from '../audio/sound.ts'
 import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type GroupEventPayload, type GroupEventType, isGroupEventType } from '../core/timeline.ts'
@@ -17,7 +18,7 @@ import {
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
-import { type Item, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
+import { type Item, ThingType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
 import { Slot, getSkillLevel } from '../party/champion.ts'
 import { getDexterity, getStrength, isLucky } from '../party/championStats.ts'
@@ -669,7 +670,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       if (isAttacking) {
         if (info.graphicInfo & CreatureGraphic.FlipAttack) {
           if (aspect.attacking && group.type === CreatureType.AnimatedArmour) {
-            if (random(2)) aspect.flip = !aspect.flip
+            if (random(2)) {
+              aspect.flip = !aspect.flip
+              requestPlaySound(Sound.CombatAttack, group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
+            }
           } else if (!aspect.attacking || !(info.graphicInfo & CreatureGraphic.FlipDuringAttack)) {
             aspect.flip = random(2) === 1
           }
@@ -681,7 +685,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         if (!(info.graphicInfo & CreatureGraphic.FlipNonAttack)) aspect.flip = false
         // A Couatl's mirroring toggles at random rather than being re-rolled.
         else if (group.type === CreatureType.Couatl) {
-          if (random(2)) aspect.flip = !aspect.flip
+          if (random(2)) {
+            aspect.flip = !aspect.flip
+            requestPlaySound(creatureMovementSound(CreatureType.Couatl), group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
+          }
         } else aspect.flip = random(2) === 1
         aspect.attacking = false
       }
@@ -787,7 +794,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     attack >>= 2
     attack += random(4) + 1
     if (random(2)) attack -= random((attack >> 1) + 1) - 1
-    return addPendingDamage(champion, attack, allowedWound, info.attackType)
+    const damage = addPendingDamage(champion, attack, allowedWound, info.attackType)
+    // C02: after the creature's attack sound.
+    if (damage) requestPlaySound(Sound.Champion0Damaged + championIndex, this.party.mapIndex, this.party.x, this.party.y, SoundMode.PlayOneTickLater)
+    return damage
   }
 
   /**
@@ -817,13 +827,15 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       championIndex = this.targetChampionIndex(group.x, group.y, targetCell)
       if (championIndex < 0) return false
     }
-    if (group.type === CreatureType.Giggler) return true
-    const damage = this.championDamage(group, championIndex) + 1
-    const champion = party.champions[championIndex]
-    if (damage > champion.maximumDamageReceived) {
-      champion.maximumDamageReceived = damage
-      champion.directionMaximumDamageReceived = opposite(primary)
+    if (group.type !== CreatureType.Giggler) {
+      const damage = this.championDamage(group, championIndex) + 1
+      const champion = party.champions[championIndex]
+      if (damage > champion.maximumDamageReceived) {
+        champion.maximumDamageReceived = damage
+        champion.directionMaximumDamageReceived = opposite(primary)
+      }
     }
+    requestPlaySound(creatureAttackSound(group.type), group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
     return true
   }
 
@@ -887,13 +899,19 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    */
   private dropFixedPossessions(type: CreatureType, mapIndex: number, x: number, y: number, cell: number): void {
     if (this.dropPossessionsAt) ({ mapIndex, x, y } = this.dropPossessionsAt)
-    for (const possession of CREATURE_FIXED_POSSESSIONS[type] ?? []) {
+    const possessions = CREATURE_FIXED_POSSESSIONS[type]
+    if (!possessions) return
+    let weaponDropped = false
+    for (const possession of possessions) {
       if (possession & 0x8000 && random(2)) continue
       const item = itemFromObjectInfoIndex(possession & 0x7fff)
+      if (item.thingType === ThingType.Weapon) weaponDropped = true
       if (!this.objects.getUnusedThing(item.thingType, this.dungeon, this.party)) continue
       const dropCell = cell === CENTERED_CELL || !random(4) ? random(4) : cell
       this.mover.placeObject(item, mapIndex, x, y, dropCell)
     }
+    // Every caller dm-web has (death in combat, falling, F0187) uses C02: after the blow's own sound.
+    requestPlaySound(weaponDropped ? Sound.MetallicThud : Sound.WoodenThud, mapIndex, x, y, SoundMode.PlayOneTickLater)
   }
 
   /** ProjectileTargets: a thrown object that stopped falls to the floor (F0215), or through a pit or teleporter. */

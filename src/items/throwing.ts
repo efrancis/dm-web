@@ -1,3 +1,4 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { NO_CHAMPION, type Party, normalizeDirection } from '../dungeon/party.ts'
@@ -65,6 +66,7 @@ export function throwObject(ctx: ThrowContext, championIndex: number, slot: numb
     equip(champion, slot, null, itemWeight)
   }
 
+  requestPlaySound(Sound.CombatAttack, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
   decrementStamina(champion, throwingStaminaCost(item))
   disableAction(ctx.engine, party, championIndex, 4)
   let experience = 8

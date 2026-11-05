@@ -46,6 +46,83 @@ export const WOUND_MASKS: readonly number[] = [32, 16, 8, 4]
 /** G0023_aac_Graphic562_OrderedCellsToAttack: the order in which a creature picks the cells to attack. */
 export const ORDERED_CELLS_TO_ATTACK: readonly (readonly number[])[] = [[0, 1, 3, 2], [1, 0, 2, 3], [1, 2, 0, 3], [2, 1, 3, 0], [3, 2, 0, 1], [2, 3, 1, 0], [0, 3, 1, 2], [3, 0, 2, 1]]
 
+/**
+ * G0060_as_Graphic562_Sounds: per sound index (C00_SOUND_* .. C34_SOUND_*),
+ * the graphic holding its samples, its rate (F0709 plays it at Amiga period
+ * 72800 / period) and its priority (F0064's tie-break between pending sounds).
+ */
+export const SOUNDS: readonly { graphicIndex: number; period: number; priority: number }[] = [
+  { graphicIndex: 671, period: 112, priority: 11 },
+  { graphicIndex: 672, period: 112, priority: 15 },
+  { graphicIndex: 673, period: 112, priority: 72 },
+  { graphicIndex: 673, period: 79, priority: 72 },
+  { graphicIndex: 674, period: 112, priority: 10 },
+  { graphicIndex: 675, period: 112, priority: 99 },
+  { graphicIndex: 675, period: 112, priority: 98 },
+  { graphicIndex: 677, period: 112, priority: 110 },
+  { graphicIndex: 678, period: 112, priority: 2 },
+  { graphicIndex: 679, period: 112, priority: 80 },
+  { graphicIndex: 680, period: 112, priority: 82 },
+  { graphicIndex: 681, period: 112, priority: 84 },
+  { graphicIndex: 682, period: 112, priority: 86 },
+  { graphicIndex: 684, period: 112, priority: 40 },
+  { graphicIndex: 685, period: 112, priority: 70 },
+  { graphicIndex: 687, period: 138, priority: 75 },
+  { graphicIndex: 683, period: 112, priority: 95 },
+  { graphicIndex: 707, period: 120, priority: 106 },
+  { graphicIndex: 704, period: 86, priority: 105 },
+  { graphicIndex: 690, period: 112, priority: 57 },
+  { graphicIndex: 691, period: 112, priority: 52 },
+  { graphicIndex: 692, period: 112, priority: 50 },
+  { graphicIndex: 693, period: 112, priority: 96 },
+  { graphicIndex: 688, period: 112, priority: 60 },
+  { graphicIndex: 708, period: 138, priority: 56 },
+  { graphicIndex: 689, period: 112, priority: 55 },
+  { graphicIndex: 709, period: 138, priority: 58 },
+  { graphicIndex: 710, period: 112, priority: 53 },
+  { graphicIndex: 701, period: 138, priority: 24 },
+  { graphicIndex: 702, period: 138, priority: 21 },
+  { graphicIndex: 703, period: 138, priority: 23 },
+  { graphicIndex: 705, period: 138, priority: 27 },
+  { graphicIndex: 706, period: 138, priority: 28 },
+  { graphicIndex: 711, period: 138, priority: 29 },
+  { graphicIndex: 712, period: 150, priority: 22 },
+]
+/** G2003_aauc_CreatureSounds: by CREATURE_INFO.attackSoundOrdinal - 1, the attack sound and the movement sound (-1: none). */
+export const CREATURE_SOUNDS: readonly (readonly [number, number])[] = [[23, 33], [25, -1], [19, 31], [20, 31], [21, 31], [22, 30], [24, 31], [26, 32], [27, 29], [4, 30], [13, 34], [13, 28], [25, 30], [-1, 32], [-1, 29], [-1, 30], [-1, 31], [23, 31]]
+/**
+ * G1028_aauc_DistanceToSoundVolume (SOUND.C, F0505): the Amiga channel volume
+ * (0-64) of one ear, by row 12 + squares behind the party (negative: ahead)
+ * and column 12 + squares toward that ear's side (negative: the other side).
+ */
+export const DISTANCE_TO_SOUND_VOLUME: readonly (readonly number[])[] = [
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 5, 6, 6, 6, 6, 5, 5, 5, 5, 5, 5, 4, 4, 4],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 6, 6, 6, 6, 6, 6, 5, 5, 5, 5, 5, 4, 4],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 7, 7, 7, 7, 6, 6, 6, 6, 5, 5, 5, 5, 4],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 8, 8, 7, 7, 7, 7, 6, 6, 6, 5, 5, 5, 4],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 4, 6, 9, 9, 8, 8, 8, 7, 7, 6, 6, 6, 5, 5, 5],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 6, 10, 10, 10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 5],
+  [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 7, 12, 12, 11, 10, 9, 9, 8, 7, 7, 6, 6, 5, 5],
+  [1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 7, 15, 14, 13, 12, 11, 9, 8, 8, 7, 6, 6, 5, 5],
+  [1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 8, 20, 19, 16, 14, 12, 10, 9, 8, 7, 7, 6, 6, 5],
+  [1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 8, 29, 26, 21, 16, 13, 11, 10, 8, 7, 7, 6, 6, 5],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 4, 8, 58, 41, 26, 19, 14, 12, 10, 9, 8, 7, 6, 6, 5],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 6, 64, 58, 29, 20, 15, 12, 10, 9, 8, 7, 6, 6, 5],
+  [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 6, 41, 29, 19, 13, 10, 8, 7, 6, 6, 5, 5, 4, 4],
+  [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 6, 21, 19, 15, 12, 10, 8, 7, 6, 5, 5, 4, 4, 4],
+  [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 6, 14, 13, 12, 10, 9, 7, 7, 6, 5, 5, 4, 4, 4],
+  [0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 5, 11, 10, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 4],
+  [0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 5, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 4, 4],
+  [0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 5, 7, 7, 7, 7, 6, 6, 5, 5, 5, 4, 4, 4, 4],
+  [0, 1, 1, 1, 1, 1, 1, 2, 2, 1, 3, 4, 6, 6, 6, 6, 6, 5, 5, 5, 4, 4, 4, 4, 3],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 6, 6, 5, 5, 5, 5, 5, 4, 4, 4, 4, 3, 3],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 3, 3, 3],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 5, 5, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3],
+  [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3],
+]
+
 /** G0485_aauc_Graphic560_SymbolBaseManaCost: per rune row (power, element, form, class/alignment), per rune. */
 export const SYMBOL_BASE_MANA_COST: readonly (readonly number[])[] = [
   [1, 2, 3, 4, 5, 6],

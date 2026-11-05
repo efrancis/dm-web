@@ -29,6 +29,8 @@ type Value = number | Value[]
 
 const defineSources = new Map<string, string>()
 for (const m of read('DEFS.H').matchAll(/^#define\s+(\w+)[ \t]+([^\n]*?)\s*(?:\/\*.*)?$/gm)) defineSources.set(m[1], m[2])
+// COMPILE.H: the null pointer some initialisers end with (G0060's sound buffers).
+defineSources.set('NULL', '0')
 const defines = new Map<string, number>()
 
 /** Evaluate a constant C expression: numbers, character literals, DEFS.H constants and operators. */
@@ -165,6 +167,25 @@ export const SLOT_MASKS: readonly number[] = ${list(flat('DATA.C', 'G0038_ai_Gra
 export const WOUND_MASKS: readonly number[] = ${list(flat('DATA.C', 'G0024_auc_Graphic562_WoundProbabilityIndexToWoundMask'))}
 /** G0023_aac_Graphic562_OrderedCellsToAttack: the order in which a creature picks the cells to attack. */
 export const ORDERED_CELLS_TO_ATTACK: readonly (readonly number[])[] = ${list(rows('DATA.C', 'G0023_aac_Graphic562_OrderedCellsToAttack').map(list))}
+
+/**
+ * G0060_as_Graphic562_Sounds: per sound index (C00_SOUND_* .. C34_SOUND_*),
+ * the graphic holding its samples, its rate (F0709 plays it at Amiga period
+ * 72800 / period) and its priority (F0064's tie-break between pending sounds).
+ */
+export const SOUNDS: readonly { graphicIndex: number; period: number; priority: number }[] = [
+${objects(rows('DATA.C', 'G0060_as_Graphic562_Sounds'), ['graphicIndex', null, 'period', 'priority', null, null, null, null])}
+]
+/** G2003_aauc_CreatureSounds: by CREATURE_INFO.attackSoundOrdinal - 1, the attack sound and the movement sound (-1: none). */
+export const CREATURE_SOUNDS: readonly (readonly [number, number])[] = ${list(rows('DUNGEON.C', 'G2003_aauc_CreatureSounds').map(list))}
+/**
+ * G1028_aauc_DistanceToSoundVolume (SOUND.C, F0505): the Amiga channel volume
+ * (0-64) of one ear, by row 12 + squares behind the party (negative: ahead)
+ * and column 12 + squares toward that ear's side (negative: the other side).
+ */
+export const DISTANCE_TO_SOUND_VOLUME: readonly (readonly number[])[] = [
+${rows('SOUND.C', 'G1028_aauc_DistanceToSoundVolume').map((r) => `  ${list(r)},`).join('\n')}
+]
 
 /** G0485_aauc_Graphic560_SymbolBaseManaCost: per rune row (power, element, form, class/alignment), per rune. */
 export const SYMBOL_BASE_MANA_COST: readonly (readonly number[])[] = [

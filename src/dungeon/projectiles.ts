@@ -1,7 +1,8 @@
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
-import { type Item, itemWeight, weaponInfo } from '../items/items.ts'
+import { type Item, ThingType, itemWeight, weaponInfo } from '../items/items.ts'
 import { isDoorPassable } from './doors.ts'
 import { type Dungeon, Element, getDoor, getSquareType } from './mockMap.ts'
 import type { Mover } from './move.ts'
@@ -70,6 +71,17 @@ export interface ProjectileTargets {
   hitCreature(projectile: Projectile, x: number, y: number, cell: number, impactAttack: number): boolean
   /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
+}
+
+/**
+ * F0213_EXPLOSION_Create's sound: Fireball, Slime and Lightning Bolt
+ * explosions bang (strong above attack 80), the other spells' make the
+ * spell sound, smoke is silent.
+ */
+function playExplosionSound(e: Explosion): void {
+  if (e.type === ExplosionType.Smoke) return
+  const sound = e.type < ExplosionType.HarmNonMaterial ? (e.attack > 80 ? Sound.StrongExplosion : Sound.WeakExplosion) : Sound.Spell
+  requestPlaySound(sound, e.mapIndex, e.x, e.y, SoundMode.PlayIfPrioritized)
 }
 
 /**
@@ -240,11 +252,13 @@ export class Projectiles {
    */
   private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean): void {
     this.remove(p)
-    if (p.item) {
-      this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
+    if (p.item || p.type === ExplosionType.Slime) {
+      // No explosion: a thud, metallic for weapons.
+      const sound = p.item?.thingType === ThingType.Weapon ? Sound.MetallicThud : Sound.WoodenThud
+      requestPlaySound(sound, p.mapIndex, p.x, p.y, SoundMode.PlayIfPrioritized)
+      if (p.item) this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
       return
     }
-    if (p.type === ExplosionType.Slime) return
     let attack = p.kineticEnergy
     if (p.type === ExplosionType.PoisonBolt && !(attack >>= 2)) return
     if (p.type === ExplosionType.LightningBolt && !(attack >>= 1)) return
@@ -252,6 +266,7 @@ export class Projectiles {
     const explosion: Explosion = { mapIndex: p.mapIndex, x, y, cell: explosionCell, type: p.type!, attack }
     this.explosions.push(explosion)
     this.engine.schedule(1, EventType.Explosion, { explosion })
+    playExplosionSound(explosion)
     if (damagesSquare && (p.type === ExplosionType.Fireball || p.type === ExplosionType.LightningBolt)) {
       let areaAttack = (attack >> 1) + 1
       areaAttack += random(areaAttack) + 1
@@ -264,6 +279,7 @@ export class Projectiles {
     const explosion: Explosion = { mapIndex, x, y, cell, type, attack }
     this.explosions.push(explosion)
     this.engine.schedule(1, EventType.Explosion, { explosion })
+    playExplosionSound(explosion)
   }
 
   /**
