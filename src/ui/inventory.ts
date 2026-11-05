@@ -6,6 +6,7 @@ import { clickOnSlot } from '../items/leaderHand.ts'
 import { type Champion, SLOT_COUNT, Skill, Statistic, getSkillLevel } from '../party/champion.ts'
 import { getMaximumLoad } from '../party/championStats.ts'
 import { toggleInventory } from '../party/partyActions.ts'
+import { ChampionRename, PanelCommand, RENAME_CHARACTERS, RenameKey, type ReviveContext, clickInResurrectReincarnatePanel } from '../party/revive.ts'
 import { type Area, type Surface, areaToBox } from '../render/surface.ts'
 import { MouseButton, type PointerInput } from './input.ts'
 import { INVENTORY_FIRST_SLOT_BOX, drawIconInZone, drawSlot, slotBoxBorder, slotBoxZone, Graphic as SlotGraphic } from './slots.ts'
@@ -38,12 +39,35 @@ const Zone = {
   ObjectDescription: 556,
   SkillValue: 557,
   StatisticValue: 559,
-  /** C566: the X at the top right. */
+  /** C562 / C564 / C566: the save, rest and close icons at the top right. */
+  SaveGameIcon: 562,
+  RestIcon: 564,
   CloseInventoryIcon: 566,
+  /** M664-M666: the Resurrect, Reincarnate and Cancel buttons of the candidate's panel. */
+  Resurrect: 570,
+  Reincarnate: 571,
+  Cancel: 573,
+  /** M702 / M703: the name and title fields of the rename panel; M667-M669 its Backspace, OK and Title keys; M670-M700 its characters. */
+  RenameName: 574,
+  RenameTitle: 575,
+  RenameBackspace: 577,
+  RenameOk: 579,
+  RenameTitleKey: 581,
+  RenameFirstCharacter: 583,
 } as const
 
 /** C017_GRAPHIC_INVENTORY, C018-C020 panel parts, C029-C031. */
-const Graphic = { Inventory: 17, ArrowForChestContent: 18, EyeForObjectDescription: 19, PanelEmpty: 20, ObjectDescriptionCircle: 29, FoodLabel: 30, WaterLabel: 31 } as const
+const Graphic = {
+  Inventory: 17,
+  ArrowForChestContent: 18,
+  EyeForObjectDescription: 19,
+  PanelEmpty: 20,
+  PanelRenameChampion: 27,
+  ObjectDescriptionCircle: 29,
+  FoodLabel: 30,
+  WaterLabel: 31,
+  PanelResurrectReincarnate: 40,
+} as const
 /** Text indices (DEFS.H C<nn>_). */
 const Text = { Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, KilogramWithPeriod: 39, Kilogram: 40, FirstStatisticName: 41, Health: 48 } as const
 /** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
@@ -60,6 +84,8 @@ const CHARACTER_WIDTH = 6
 const BAR_SHADOW_OFFSET = 2
 
 const COLOR_BLACK = 0
+const COLOR_CYAN = 4
+const COLOR_DARK_GREEN = 6
 const COLOR_LIGHT_BROWN = 5
 const COLOR_LIGHT_GREEN = 7
 const COLOR_RED = 8
@@ -84,13 +110,17 @@ export class InventoryView {
   private readonly data: A36MData
   /** G0331_B_PressingEye. */
   private pressingEye = false
+  /** F0281 under way: the reincarnated champion's new name being typed. */
+  private rename: ChampionRename | null = null
 
   /** `viewport`: the viewport bitmap the sheet is drawn in. */
-  constructor(input: PointerInput, screen: Surface, viewport: Surface, data: A36MData, party: Party) {
+  constructor(input: PointerInput, screen: Surface, viewport: Surface, data: A36MData, party: Party, revive: ReviveContext) {
     this.party = party
     this.viewport = viewport
     this.data = data
     const isOpen = () => party.inventoryIndex !== NO_CHAMPION
+    // A candidate's inventory can't be closed (C011 is ignored); the panel decides.
+    const canClose = () => isOpen() && party.candidateIndex === NO_CHAMPION && !this.isRenaming
     const close = () => toggleInventory(party, party.inventoryIndex)
     // G0449, the secondary input list while the inventory is open: its zones are viewport-relative.
     const origin = screen.zone(Zone.Viewport)!
@@ -98,8 +128,28 @@ export class InventoryView {
       const z = viewport.zone(zone)!
       return areaToBox({ ...z, x: z.x + origin.x, y: z.y + origin.y })
     }
-    input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: isOpen, onPress: close })
-    input.addRegion({ box: box(Zone.CloseInventoryIcon), buttons: MouseButton.Left, enabled: isOpen, onPress: close })
+    // G0457_as_Graphic561_MouseInput_PanelResurrectReincarnateCancel (F0378 with a candidate).
+    const candidatePanel = () => isOpen() && party.candidateIndex !== NO_CHAMPION
+    const panelButtons = [
+      [Zone.Resurrect, PanelCommand.Resurrect],
+      [Zone.Reincarnate, PanelCommand.Reincarnate],
+      [Zone.Cancel, PanelCommand.Cancel],
+    ] as const
+    for (const [zone, command] of panelButtons) {
+      input.addRegion({ box: box(zone), buttons: MouseButton.Left, enabled: candidatePanel, onPress: () => (this.rename = clickInResurrectReincarnatePanel(revive, command)) })
+    }
+    // G2045_as_MouseInput_PanelChampionRename: the only input while renaming; the right button types a space.
+    input.exclusiveMode = () => this.isRenaming
+    const renameKeys: [number, number][] = [
+      [Zone.RenameBackspace, RenameKey.Backspace],
+      [Zone.RenameOk, RenameKey.Ok],
+      [Zone.RenameTitleKey, RenameKey.Title],
+      ...[...RENAME_CHARACTERS].map((_, i): [number, number] => [Zone.RenameFirstCharacter + i, RenameKey.FirstCharacter + i]),
+    ]
+    for (const [zone, command] of renameKeys) input.addRegion({ box: box(zone), buttons: MouseButton.Left, onPress: () => this.pressRenameKey(command) }, true)
+    input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, onPress: () => this.pressRenameKey(RenameKey.FirstCharacter + RENAME_CHARACTERS.indexOf(' ')) }, true)
+    input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: canClose, onPress: close })
+    input.addRegion({ box: box(Zone.CloseInventoryIcon), buttons: MouseButton.Left, enabled: canClose, onPress: close })
     // C028-C057_COMMAND_CLICK_ON_SLOT_BOX for the 30 inventory slots.
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       input.addRegion({
@@ -118,6 +168,17 @@ export class InventoryView {
     })
   }
 
+  /** Whether a reincarnated champion's name is being typed (F0281): the game stands still. */
+  get isRenaming(): boolean {
+    return this.rename !== null && !this.rename.done
+  }
+
+  /** A key of the rename panel, clicked or typed (G2046_as_PrimaryKeyboardInput_PanelChampionRename). */
+  pressRenameKey(command: number): void {
+    this.rename?.press(command)
+    if (this.rename?.done) this.rename = null
+  }
+
   /** Whether the eye is showing the held object (its name then leaves the top of the screen, F0352). */
   get examiningHeldObject(): boolean {
     return this.isOpen && this.pressingEye && this.party.leaderHandObject !== null
@@ -133,11 +194,15 @@ export class InventoryView {
     const index = this.party.inventoryIndex
     const champion = this.party.champions[index]
     v.blit(data.bitmap(Graphic.Inventory), { x: 0, y: 0, width: v.width, height: v.height })
+    // F0355: a candidate (or a champion being renamed) can't save, rest or close.
+    if (this.party.candidateIndex !== NO_CHAMPION || this.isRenaming) {
+      for (const zone of [Zone.SaveGameIcon, Zone.RestIcon, Zone.CloseInventoryIcon]) v.fillZone(zone, COLOR_DARKEST_GRAY)
+    }
     for (let i = 0; i < 3; i++) v.printZone(Zone.HealthLabel + i, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, TEXTS[Text.Health + i])
     for (let slot = 0; slot < SLOT_COUNT; slot++) drawSlot(v, data, champion, slot, INVENTORY_FIRST_SLOT_BOX + slot)
     // F0292 MASK0x0080_NAME_TITLE: the title follows a space unless it starts with punctuation.
     const separator = ',;-'.includes(champion.title[0]) ? '' : ' '
-    v.printZone(Zone.NameAndTitle, index === this.party.leaderIndex ? COLOR_GOLD : COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, champion.name + separator + champion.title)
+    if (!this.isRenaming) v.printZone(Zone.NameAndTitle, index === this.party.leaderIndex ? COLOR_GOLD : COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, champion.name + separator + champion.title)
     // F0290: health, stamina, mana.
     const values = [
       [champion.currentHealth, champion.maximumHealth],
@@ -149,9 +214,36 @@ export class InventoryView {
     this.drawLoad(champion)
     // F0347 / F0352: what the panel shows.
     const held = this.party.leaderHandObject
-    if (this.pressingEye && held) this.drawObjectPanel(held)
+    if (this.rename && this.isRenaming) this.drawRenamePanel(this.rename)
+    // F0346_INVENTORY_DrawPanel_ResurrectReincarnate.
+    else if (this.party.candidateIndex !== NO_CHAMPION) v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
+    else if (this.pressingEye && held) this.drawObjectPanel(held)
     else if (this.pressingEye) this.drawSkillsAndStatistics(champion)
     else this.drawFoodWaterPanel(champion)
+  }
+
+  /**
+   * F0281's panel: the name and title line cleared, the keyboard in the
+   * panel, underscores where characters can go, the typed text, and a gold
+   * underscore where the next character will go (none once the title is
+   * full).
+   */
+  private drawRenamePanel(rename: ChampionRename): void {
+    const v = this.viewport
+    v.fill(v.layout.resolve(Zone.NameAndTitle, 0, 0, CHARACTER_WIDTH * 27 - 1, 6), COLOR_DARKEST_GRAY)
+    v.blitZone(this.data.bitmap(Graphic.PanelRenameChampion), Zone.Panel, COLOR_CYAN)
+    v.printZone(Zone.RenameName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, '_______')
+    v.printZone(Zone.RenameTitle, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, '___________________')
+    // F0636_GetZoneTopLeftCoordinatesWith1PixelMargin: where F0281 prints each character.
+    const origin = (zone: number) => v.layout.resolve(zone, 0, 0, 1, 1)
+    const name = origin(Zone.RenameName)
+    const title = origin(Zone.RenameTitle)
+    if (!name || !title) return
+    v.print(name.x, name.y, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, rename.champion.name)
+    v.print(title.x, title.y, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, rename.champion.title)
+    if (rename.titleIsFull) return
+    const at = rename.editingTitle ? title : name
+    v.print(at.x + rename.index * CHARACTER_WIDTH, at.y, COLOR_GOLD, COLOR_DARKEST_GRAY, '_')
   }
 
   /**

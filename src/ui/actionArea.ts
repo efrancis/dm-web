@@ -101,7 +101,8 @@ export class ActionArea {
     input.addRegion({
       box: areaToBox(screen.zone(Zone.ActionArea)!),
       buttons: MouseButton.Left,
-      enabled: () => party.champions.length > 0,
+      // C111 is ignored while a candidate is on trial (G0299).
+      enabled: () => party.champions.length > 0 && party.candidateIndex === NO_CHAMPION,
       onPress: (p) => this.click(p),
     })
   }
@@ -219,7 +220,7 @@ export class ActionArea {
   }
 
   /** F0388_MENUS_ClearActingChampion. */
-  private clearActingChampion(): void {
+  clearActingChampion(): void {
     this.actingChampionIndex = NO_CHAMPION
     this.actionList = []
   }

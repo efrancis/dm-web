@@ -42,6 +42,11 @@ export interface Party {
   leaderHandObject: Item | null
   /** Champion whose inventory is open (G0423_i_InventoryChampionOrdinal - 1), or NO_CHAMPION. */
   inventoryIndex: number
+  /**
+   * G0299_ui_CandidateChampionOrdinal - 1: the champion just taken from a
+   * mirror, still on trial (always the last one), or NO_CHAMPION.
+   */
+  candidateIndex: number
   /** G0514_i_MagicCasterChampionIndex: whose runes the spell area shows, or NO_CHAMPION. */
   magicCasterIndex: number
   /** G0407_s_Party.MagicalLightAmount: light added by spells, decaying over time. */
@@ -85,3 +90,6 @@ export function relativeSquare(
   y += STEP_NORTH[rightDir] * right
   return { x, y }
 }
+
+/** Whether champion `index` is the candidate on trial (G0299_ui_CandidateChampionOrdinal). */
+export const isCandidate = (party: Party, index: number) => index !== NO_CHAMPION && index === party.candidateIndex

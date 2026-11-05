@@ -22,10 +22,12 @@ export interface PartyStart {
  * Test party: IAIDO, ZED and GOTHMOG (a pure wizard, fire skill level 4,
  * 18 mana: enough to cast a LO Fireball), from their Hall of Champions
  * mirrors, then mock damage so every bar and colour state is visible, and
- * test weapons and a torch.
+ * test weapons and a torch. With `empty`, the party starts as in the game:
+ * nobody yet, to be recruited from the mirrors.
  */
-export function createMockParty(mirrors: readonly ChampionMirror[], start: PartyStart): Party {
+export function createMockParty(mirrors: readonly ChampionMirror[], start: PartyStart, empty = false): Party {
   const { direction } = start
+  if (empty) return { ...emptyParty(start), leaderIndex: NO_CHAMPION, magicCasterIndex: NO_CHAMPION }
   const mirror = (name: string) => {
     const found = mirrors.find((m) => m.name === name)
     if (!found) throw new Error(`No champion mirror for ${name}`)
@@ -51,17 +53,21 @@ export function createMockParty(mirrors: readonly ChampionMirror[], start: Party
   equip(zed, Slot.ActionHand, weapon(WeaponType.Axe), itemWeight)
   equip(gothmog, Slot.ReadyHand, { ...weapon(WeaponType.Torch), chargeCount: MOCK_TORCH_CHARGE_COUNT }, itemWeight)
 
-  // F0282: the first champion to join becomes leader and magic caster.
+  // F0280: the first champion to join becomes leader and magic caster.
+  return { ...emptyParty(start), champions: [iaido, zed, gothmog], leaderIndex: 0, magicCasterIndex: 0 }
+}
+
+function emptyParty(start: PartyStart): Omit<Party, 'leaderIndex' | 'magicCasterIndex'> {
+  const { direction } = start
   return {
     mapIndex: start.mapIndex,
     x: start.x,
     y: start.y,
     direction,
-    champions: [iaido, zed, gothmog],
-    leaderIndex: 0,
+    champions: [],
     leaderHandObject: null,
     inventoryIndex: NO_CHAMPION,
-    magicCasterIndex: 0,
+    candidateIndex: NO_CHAMPION,
     magicalLightAmount: 0,
     disabledMovementTicks: 0,
     projectileDisabledMovementTicks: 0,

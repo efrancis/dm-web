@@ -24,6 +24,7 @@ import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
+import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
 import { WebAudioOutput } from './audio/webAudio.ts'
 import { ObjectPool } from './items/objectPool.ts'
@@ -68,11 +69,16 @@ const MIDDLE_ROWS = { first: viewportZone.y, last: viewportZone.y + viewportZone
 /** C014_OBJECT_NAME_MAXIMUM_LENGTH: F0768 pads the name with spaces. */
 const OBJECT_NAME_LENGTH = 14
 const COLOR_BLACK = 0
+/** C013_ZONE_SPELL_AREA, C011_ZONE_ACTION_AREA. */
+const ZONE_SPELL_AREA = 13
+const ZONE_ACTION_AREA = 11
 const COLOR_CYAN = 4
 for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
-const useMockDungeon = new URLSearchParams(location.search).has('mock')
+const params = new URLSearchParams(location.search)
+const useMockDungeon = params.has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
-const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart)
+// ?noparty: start as the game does, with nobody yet (recruit from the Hall of Champions' mirrors).
+const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart, params.has('noparty'))
 const objects = useMockDungeon ? ObjectPool.unlimited() : ObjectPool.fromDungeonDat(loaded.dat)
 // The party has already been recruited: F0282 disables each champion's mirror sensor, which empties the mirror.
 if (!useMockDungeon) {
@@ -128,7 +134,7 @@ const experience: ExperienceContext = {
   messages,
 }
 const creatures = new Creatures(engine, dungeon, party, projectiles, paletteIndex, experience, objects)
-const sensors = new Sensors({ dungeon, party, engine, experience, objects, groupOn: creatures.groupOn })
+const sensors = new Sensors({ dungeon, party, engine, experience, objects, groupOn: creatures.groupOn, addCandidateChampion: (portrait) => addCandidateChampionToParty(revive, portrait) })
 const mover = new Mover({ dungeon, party, engine, sensors, creatures, projectiles })
 creatures.mover = mover
 projectiles.mover = mover
@@ -158,7 +164,9 @@ const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, c
 statusPanel.actingChampion = () => actionArea.actingChampion
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION
 const movementArrows = new MovementArrows(input, screen, a36m, runCommand, movementEnabled)
-const inventory = new InventoryView(input, screen, viewportBitmap, a36m, party)
+/** The Hall of Champions' mirrors (REVIVE.C). */
+const revive: ReviveContext = { party, dungeon, engine, mirrors: loaded.mirrors, messages, clearActingChampion: () => actionArea.clearActingChampion() }
+const inventory = new InventoryView(input, screen, viewportBitmap, a36m, party, revive)
 new ViewportClicks(
   input,
   dungeon,
@@ -245,7 +253,24 @@ function commandFor(e: KeyboardEvent): Command | undefined {
 /** G0458_as_Graphic561_PrimaryKeyboardInput_Interface: F1-F4 toggle the champions' inventories (C007-C010). */
 const INVENTORY_KEYS = ['F1', 'F2', 'F3', 'F4']
 
+/** G2046_as_PrimaryKeyboardInput_PanelChampionRename: letters, , . ; : and space type; Backspace erases; Return moves on to the title. */
+function renameKeyFor(e: KeyboardEvent): number | undefined {
+  if (e.code === 'Backspace') return RenameKey.Backspace
+  if (e.code === 'Enter') return RenameKey.Title
+  const character = e.code.startsWith('Key') ? e.code.slice(3) : { Comma: ',', Period: '.', Semicolon: e.shiftKey ? ':' : ';', Space: ' ' }[e.code]
+  const index = character === undefined ? -1 : RENAME_CHARACTERS.indexOf(character)
+  return index < 0 ? undefined : RenameKey.FirstCharacter + index
+}
+
 window.addEventListener('keydown', (e) => {
+  if (inventory.isRenaming) {
+    // F0281 reads only its own keys.
+    const key = renameKeyFor(e)
+    if (key === undefined) return
+    e.preventDefault()
+    if (!e.repeat) inventory.pressRenameKey(key)
+    return
+  }
   const command = commandFor(e)
   const inventoryKey = INVENTORY_KEYS.indexOf(e.code)
   if (command === undefined && inventoryKey === -1) return
@@ -253,7 +278,8 @@ window.addEventListener('keydown', (e) => {
   // The 3.6 keyboard handler ignores the keyboard's auto-repeat.
   if (e.repeat) return
   if (command !== undefined) runCommand(command)
-  else if (inventoryKey < party.champions.length) toggleInventory(party, inventoryKey)
+  // C007-C010 are ignored while a candidate is on trial.
+  else if (inventoryKey < party.champions.length && party.candidateIndex === NO_CHAMPION) toggleInventory(party, inventoryKey)
 })
 
 // Debug keys: F8 = debug overlay (minimap, HUD), F6 = integer scaling, F7 = square / 4:3 CRT pixels,
@@ -289,7 +315,8 @@ window.addEventListener('keydown', (e) => {
 // DM's would. When the whole party is dead the clock stops (G0303_B_PartyDead).
 startLoop((dtMs) => {
   const now = performance.now()
-  if (!isPartyDead(party)) engine.frame(dtMs)
+  // F0281's rename loop holds the game.
+  if (!isPartyDead(party) && !inventory.isRenaming) engine.frame(dtMs)
   const ctx = display.ctx
   const map = partyMap()
   const onMap = <T extends { mapIndex: number }>(things: readonly T[]) => things.filter((t) => t.mapIndex === map.index)
@@ -320,6 +347,11 @@ startLoop((dtMs) => {
   statusPanel.draw()
   spellArea.draw(now)
   actionArea.draw(now)
+  // F0456_START_DrawDisabledMenus while a candidate is on trial (until F0282 ends).
+  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming) {
+    screen.shade(screen.zone(ZONE_SPELL_AREA), COLOR_BLACK)
+    screen.shade(screen.zone(ZONE_ACTION_AREA), COLOR_BLACK)
+  }
   movementArrows.draw(now)
   messages.draw()
   // F0034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).

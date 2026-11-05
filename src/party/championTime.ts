@@ -1,5 +1,5 @@
 import { random, scaledProduct } from '../core/random.ts'
-import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
+import { NO_CHAMPION, type Party, isCandidate } from '../dungeon/party.ts'
 import { type Champion, Skill, Statistic, getSkillLevel } from './champion.ts'
 import { USE_SHARP_DEFENSE, getWoundDefense, statisticAdjustedAttack } from './championStats.ts'
 import { setLeader } from './partyActions.ts'
@@ -92,9 +92,10 @@ export function damageAllChampions(party: Party, attack: number, allowedWounds: 
   attack -= spread
   spread <<= 1
   let damaged = 0
-  for (const champion of party.champions) {
-    if (addPendingDamage(champion, Math.max(1, attack + random(spread)), allowedWounds, attackType)) damaged++
-  }
+  party.champions.forEach((champion, index) => {
+    // F0321 spares the candidate on trial.
+    if (!isCandidate(party, index) && addPendingDamage(champion, Math.max(1, attack + random(spread)), allowedWounds, attackType)) damaged++
+  })
   return damaged
 }
 
@@ -178,8 +179,9 @@ export const isPartyDead = (party: Party) => party.champions.length > 0 && party
  */
 export function applyTimeEffects(party: Party, gameTime: number): void {
   const timeCriteria = ((gameTime & 0x0080) + ((gameTime & 0x0100) >> 2) + ((gameTime & 0x0040) << 2)) >> 2
-  for (const champion of party.champions) {
-    if (!champion.currentHealth) continue
+  for (const [index, champion] of party.champions.entries()) {
+    // The candidate on trial is left out.
+    if (!champion.currentHealth || isCandidate(party, index)) continue
     regenerateMana(champion, timeCriteria)
     for (let skill = 0; skill < champion.temporaryExperience.length; skill++) {
       if (champion.temporaryExperience[skill] > 0) champion.temporaryExperience[skill]--

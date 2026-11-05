@@ -1,6 +1,6 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
-import type { Party } from '../dungeon/party.ts'
+import { type Party, isCandidate } from '../dungeon/party.ts'
 import { LIGHT_POWER_TO_LIGHT_AMOUNT, PALETTE_INDEX_TO_LIGHT_AMOUNT } from '../data/tables.ts'
 import { isTorch } from '../items/items.ts'
 import { Slot } from '../party/champion.ts'
@@ -61,7 +61,9 @@ export const TORCH_BURN_INTERVAL_MASK = 511
  */
 export function decreaseTorchesLightPower(party: Party): boolean {
   let changed = false
-  for (const champion of party.champions) {
+  // The candidate on trial (always the last champion) is left out.
+  for (const [index, champion] of party.champions.entries()) {
+    if (isCandidate(party, index)) continue
     for (let slot = Slot.ActionHand; slot >= Slot.ReadyHand; slot--) {
       const item = champion.slots[slot]
       if (!isTorch(item) || !item.chargeCount) continue

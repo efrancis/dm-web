@@ -52,7 +52,13 @@ export class PointerInput {
 
   private readonly display: Display
   private readonly regions: HitRegion[] = []
+  /**
+   * While it returns true, only regions added with `exclusive` respond, as
+   * when F0281 replaces every input list with the rename panel's.
+   */
+  exclusiveMode: () => boolean = () => false
   private readonly releaseListeners: (() => void)[] = []
+  private readonly exclusiveRegions = new Set<HitRegion>()
 
   constructor(display: Display) {
     this.display = display
@@ -75,8 +81,9 @@ export class PointerInput {
     el.addEventListener('contextmenu', (e) => e.preventDefault())
   }
 
-  /** Register a region. Returns a function that unregisters it. */
-  addRegion(region: HitRegion): () => void {
+  /** Register a region (`exclusive`: one of the exclusive mode's). Returns a function that unregisters it. */
+  addRegion(region: HitRegion, exclusive = false): () => void {
+    if (exclusive) this.exclusiveRegions.add(region)
     this.regions.push(region)
     return () => {
       const i = this.regions.indexOf(region)
@@ -91,8 +98,9 @@ export class PointerInput {
 
   private dispatch(point: ScreenPoint, button: number): void {
     if (!button) return
+    const exclusive = this.exclusiveMode()
     const region = this.regions.find(
-      (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true),
+      (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true) && (!exclusive || this.exclusiveRegions.has(r)),
     )
     region?.onPress(point, button)
   }

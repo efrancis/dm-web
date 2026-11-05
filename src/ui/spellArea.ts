@@ -56,7 +56,8 @@ export class SpellArea {
     input.addRegion({
       box: areaToBox(screen.zone(Zone.SpellArea)!),
       buttons: MouseButton.Left,
-      enabled: () => ctx.party.magicCasterIndex !== NO_CHAMPION,
+      // C100 is ignored while a candidate is on trial (G0299).
+      enabled: () => ctx.party.magicCasterIndex !== NO_CHAMPION && ctx.party.candidateIndex === NO_CHAMPION,
       onPress: (p) => this.click(p),
     })
   }

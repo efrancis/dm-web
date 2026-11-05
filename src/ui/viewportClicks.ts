@@ -99,9 +99,14 @@ export class ViewportClicks {
   click(x: number, y: number): ViewportClickResult {
     const { party, ctx } = this
     const map = this.dungeon.maps[party.mapIndex]
-    if (party.leaderIndex === NO_CHAMPION) return null
     const ahead = relativeSquare(party.direction, 1, 0, party.x, party.y)
     const type = getSquareType(map, ahead.x, ahead.y)
+    if (party.leaderIndex === NO_CHAMPION) {
+      // Without a leader (no champions yet) only a wall's sensors respond: a champion mirror (F0275).
+      if (type !== Element.Wall || !this.onFrontOrnament(x, y)) return null
+      const ornament = ctx.frontOrnament()
+      return ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament) ? this.touchFrontWall(ahead.x, ahead.y) : null
+    }
     const door = type === Element.Door ? getDoor(map, ahead.x, ahead.y)! : null
     const doorFront = door !== null && isDoorFacing(door, party.direction)
     const holding = party.leaderHandObject !== null

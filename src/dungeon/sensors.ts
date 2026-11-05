@@ -108,6 +108,8 @@ export interface SensorContext {
   readonly experience: ExperienceContext
   /** The object records new objects take (F0166). */
   readonly objects: ObjectPool
+  /** F0280: a champion mirror was clicked. */
+  readonly addCandidateChampion: (portraitIndex: number) => void
   /** Whether a group stands on a square of a map. */
   readonly groupOn: (mapIndex: number, x: number, y: number) => boolean
 }
@@ -288,12 +290,12 @@ export class Sensors {
    *
    * A HOLD sensor sets its target when it would trigger and clears it when
    * it wouldn't. Returns whether any sensor triggered (the click ends the
-   * tick). Alcove storage (C013) and exchangers (C016) need objects in
-   * walls, which don't exist yet.
+   * tick). A champion mirror (C127) offers its champion (F0280); it is the
+   * only sensor that works without a leader. Alcove storage (C013) and
+   * exchangers (C016) need objects in walls, which don't exist yet.
    */
   isTriggeredByClickOnWall(mapIndex: number, x: number, y: number, cell: number): boolean {
     const { party } = this.ctx
-    if (party.leaderIndex === NO_CHAMPION) return false
     const map = this.ctx.dungeon.maps[mapIndex]
     const list = getSensors(map, x, y)
     let triggered = false
@@ -303,13 +305,20 @@ export class Sensors {
     for (let i = 0; i < list.length; i++) {
       const sensor = list[i]
       toProcess[sensor.cell]--
-      if (sensor.type === SensorType.Disabled || sensor.cell !== cell) continue
+      if (sensor.type === SensorType.Disabled) continue
+      // Without a leader only champion mirrors respond.
+      if (party.leaderIndex === NO_CHAMPION && sensor.type !== SensorType.ChampionPortrait) continue
+      if (sensor.cell !== cell) continue
       const held = party.leaderHandObject
       const emptyHanded = !held
       const holdsDataObject = !!held && objectType(held) === sensor.data
       let effect: Effect = sensor.effect
       let doNotTrigger: boolean
       switch (sensor.type) {
+        case SensorType.ChampionPortrait:
+          // F0280_CHAMPION_AddCandidateChampionToParty; the mirror doesn't count as triggered.
+          this.ctx.addCandidateChampion(sensor.data)
+          continue
         case SensorType.WallOrnamentClick:
           if (sensor.effect === Effect.Hold) continue
           doNotTrigger = false

@@ -16,7 +16,7 @@ import {
   getSquareType,
   getTeleporter,
 } from '../dungeon/mockMap.ts'
-import { type Direction, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
+import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
 import { type Item, ThingType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
@@ -794,7 +794,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     attack >>= 2
     attack += random(4) + 1
     if (random(2)) attack -= random((attack >> 1) + 1) - 1
-    const damage = addPendingDamage(champion, attack, allowedWound, info.attackType)
+    // F0321 spares the candidate on trial.
+    const damage = isCandidate(this.party, championIndex) ? 0 : addPendingDamage(champion, attack, allowedWound, info.attackType)
     // C02: after the creature's attack sound.
     if (damage) requestPlaySound(Sound.Champion0Damaged + championIndex, this.party.mapIndex, this.party.x, this.party.y, SoundMode.PlayOneTickLater)
     return damage

@@ -1,7 +1,7 @@
 import { boxContains } from '../core/geometry.ts'
 import type { A36MData } from '../data/a36m.ts'
 import { CHAMPION_COLORS } from '../data/tables.ts'
-import type { Party } from '../dungeon/party.ts'
+import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { type Champion, Slot } from '../party/champion.ts'
 import { clickInStatusBox, toggleInventory } from '../party/partyActions.ts'
 import { NO_TRANSPARENCY, type Surface, areaToBox } from '../render/surface.ts'
@@ -68,20 +68,23 @@ export class StatusPanel {
     this.data = data
     const box = (zone: number) => areaToBox(screen.zone(zone)!)
     // G0455 (hands, names) and G0447 (the rest), the primary inputs: register them first.
+    const noCandidate = () => party.candidateIndex === NO_CHAMPION
     for (let i = 0; i < MAX_CHAMPIONS; i++) {
       for (const slot of [Slot.ReadyHand, Slot.ActionHand]) {
         input.addRegion({
           box: box(211 + i * 2 + slot),
           buttons: MouseButton.Left,
-          enabled: () => i < party.champions.length && i !== party.inventoryIndex && party.champions[i].currentHealth > 0,
+          // F0302 ignores the status box hands while a candidate is on trial.
+          enabled: () => i < party.champions.length && i !== party.inventoryIndex && party.champions[i].currentHealth > 0 && noCandidate(),
           onPress: () => onHand(i, slot),
         })
       }
       // C007-C010_COMMAND_TOGGLE_INVENTORY: the left button on the bar graphs (CHANGE7_28), or the right one anywhere.
-      input.addRegion({ box: box(Zone.BarGraphs + i), buttons: MouseButton.Left, enabled: () => i < party.champions.length, onPress: () => toggleInventory(party, i) })
+      // With a candidate (G0299) status boxes and inventory toggles are ignored.
+      input.addRegion({ box: box(Zone.BarGraphs + i), buttons: MouseButton.Left, enabled: () => i < party.champions.length && noCandidate(), onPress: () => toggleInventory(party, i) })
       const nameBox = box(Zone.Name + i)
-      input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Left, onPress: (p) => clickInStatusBox(party, i, boxContains(nameBox, p.x, p.y)) })
-      input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Right, enabled: () => i < party.champions.length, onPress: () => toggleInventory(party, i) })
+      input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Left, enabled: noCandidate, onPress: (p) => clickInStatusBox(party, i, boxContains(nameBox, p.x, p.y)) })
+      input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Right, enabled: () => i < party.champions.length && noCandidate(), onPress: () => toggleInventory(party, i) })
     }
   }
 
