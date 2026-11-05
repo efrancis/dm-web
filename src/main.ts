@@ -12,7 +12,7 @@ import { Mover } from './dungeon/move.ts'
 import { DIRECTION_NAMES, Direction, NO_CHAMPION, relativeSquare } from './dungeon/party.ts'
 import { Projectiles } from './dungeon/projectiles.ts'
 import { SensorType, Sensors } from './dungeon/sensors.ts'
-import { dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
+import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
 import { getSpellFromSymbols } from './magic/spells.ts'
 import { itemName } from './items/items.ts'
@@ -23,7 +23,7 @@ import { registerChampionActionEvents } from './party/championActions.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
-import { MOCK_TORCH_LIGHT_POWERS, createMockParty } from './party/mockParty.ts'
+import { createMockParty } from './party/mockParty.ts'
 import { LayoutOverlay } from './render/layoutOverlay.ts'
 import { A36MData } from './data/a36m.ts'
 import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH, ViewportA36M } from './render/a36m/viewport.ts'
@@ -97,6 +97,7 @@ const engine = new TickEngine({
     applyPendingDamage(party)
   },
   afterTimeAdvance: (gameTime) => {
+    if (!(gameTime & TORCH_BURN_INTERVAL_MASK)) decreaseTorchesLightPower(party)
     turnChampionsTowardAttackers(party, actionArea.actingChampion)
     if (!(gameTime & (TIME_EFFECTS_INTERVAL_TICKS - 1))) applyTimeEffects(party, gameTime)
     if (party.disabledMovementTicks) party.disabledMovementTicks--
@@ -109,7 +110,7 @@ registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
 registerChampionActionEvents(engine, party)
 
-const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, MOCK_TORCH_LIGHT_POWERS, party.magicalLightAmount)
+const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
 const experience: ExperienceContext = {
   party,
   gameTime: () => engine.gameTime,

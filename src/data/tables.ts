@@ -37,6 +37,8 @@ export const TEXTS: readonly string[] = ['FIGHTER', 'NINJA', 'WIZARD', 'PRIEST',
 export const LIGHT_POWER_TO_LIGHT_AMOUNT: readonly number[] = [0, 5, 12, 24, 33, 40, 46, 51, 59, 68, 76, 82, 89, 94, 97, 100]
 /** G0040_ai_Graphic562_PaletteIndexToLightAmount: the light amount each dungeon view palette needs, brightest (0) to darkest (5). */
 export const PALETTE_INDEX_TO_LIGHT_AMOUNT: readonly number[] = [99, 75, 50, 25, 1, 0]
+/** G0029_auc_Graphic562_ChargeCountToTorchType: added to C004_ICON_WEAPON_TORCH_UNLIT for a lit torch with that many charges (F0033). */
+export const CHARGE_COUNT_TO_TORCH_TYPE: readonly number[] = [0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3]
 /** G0038_ai_Graphic562_SlotMasks: which objects fit each slot (30 champion slots, then 8 chest slots). */
 export const SLOT_MASKS: readonly number[] = [0xffff, 0xffff, 0x0002, 0x0008, 0x0010, 0x0020, 0x0100, 0x0080, 0x0080, 0x0080, 0x0004, 0x0100, 0x0040, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x0400, 0x0400, 0x0400, 0x0400, 0x0400, 0x0400, 0x0400, 0x0400]
 /** G0024_auc_Graphic562_WoundProbabilityIndexToWoundMask. */

@@ -4,11 +4,11 @@ import { WeaponType, itemWeight, weapon } from '../items/items.ts'
 import { Slot, championFromMirrorText, equip } from './champion.ts'
 
 /**
- * Objects don't exist yet: light powers of the torches the party would be
- * holding, for F0337. One torch of power 5 (light amount 40) gives palette 3
- * of 6, dim enough that light spells visibly brighten the dungeon.
+ * GOTHMOG's test torch: 5 charges (light power 5, light amount 40) give
+ * palette 3 of 6, dim enough that light spells visibly brighten the
+ * dungeon. It burns down one charge every 512 ticks (F0338).
  */
-export const MOCK_TORCH_LIGHT_POWERS: readonly number[] = [5]
+const MOCK_TORCH_CHARGE_COUNT = 5
 
 /** Where the party starts: a map, a square and a direction. */
 export interface PartyStart {
@@ -22,7 +22,7 @@ export interface PartyStart {
  * Test party: IAIDO, ZED and GOTHMOG (a pure wizard, fire skill level 4,
  * 18 mana: enough to cast a LO Fireball), from their Hall of Champions
  * mirrors, then mock damage so every bar and colour state is visible, and
- * test weapons.
+ * test weapons and a torch.
  */
 export function createMockParty(mirrors: readonly ChampionMirror[], start: PartyStart): Party {
   const { direction } = start
@@ -46,9 +46,10 @@ export function createMockParty(mirrors: readonly ChampionMirror[], start: Party
 
   // Test weapons (objects can't be picked up yet): IAIDO a Samurai Sword
   // (Slash / Parry / Melee), ZED an Axe (Swing / Chop / Melee). GOTHMOG
-  // fights bare-handed (Punch / Kick / War Cry).
+  // fights bare-handed (Punch / Kick / War Cry), with a torch in the ready hand.
   equip(iaido, Slot.ActionHand, weapon(WeaponType.SamuraiSword), itemWeight)
   equip(zed, Slot.ActionHand, weapon(WeaponType.Axe), itemWeight)
+  equip(gothmog, Slot.ReadyHand, { ...weapon(WeaponType.Torch), chargeCount: MOCK_TORCH_CHARGE_COUNT }, itemWeight)
 
   // F0282: the first champion to join becomes leader and magic caster.
   return {

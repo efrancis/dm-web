@@ -1,4 +1,4 @@
-import { ARMOUR_INFO, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../data/tables.ts'
+import { ARMOUR_INFO, CHARGE_COUNT_TO_TORCH_TYPE, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../data/tables.ts'
 
 /**
  * Objects (DUNGEON.C / OBJECT.C): weapons, armour and junk so far. An item
@@ -13,10 +13,14 @@ export type ThingType = (typeof ThingType)[keyof typeof ThingType]
 export interface Item {
   readonly thingType: ThingType
   readonly type: number
+  /** WEAPON.ChargeCount (0-15): for a torch, its light power; burns down (F0338). Absent = 0. */
+  chargeCount?: number
+  /** WEAPON.Lit: only for torches, set while held in a hand (F0300 / F0301). */
+  lit?: boolean
 }
 
 /** DEFS.H weapon types used so far. */
-export const WeaponType = { Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23 } as const
+export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23 } as const
 
 /** C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
 const FIRST_WEAPON_INFO_INDEX = 23
@@ -57,8 +61,23 @@ export function itemFromObjectType(type: number): Item | null {
   return null
 }
 
-/** F0033_OBJECT_GetIconIndex (charged and lit variants don't exist yet). */
-export const iconIndex = (item: Item) => objectInfo(item).iconIndex
+/** C004_ICON_WEAPON_TORCH_UNLIT .. C007_ICON_WEAPON_TORCH_LIT. */
+const ICON_TORCH_UNLIT = 4
+const ICON_TORCH_LIT = 7
+
+/** Whether F0032 gives one of the torch types (as F0337, F0338 and F0300 / F0301 test it). */
+export const isTorch = (item: Item | null): item is Item => {
+  if (!item) return false
+  const type = objectType(item)
+  return type >= ICON_TORCH_UNLIT && type <= ICON_TORCH_LIT
+}
+
+/** F0033_OBJECT_GetIconIndex: a lit torch shows how much it has burnt (other charged variants don't exist yet). */
+export function iconIndex(item: Item): number {
+  const icon = objectInfo(item).iconIndex
+  if (icon === ICON_TORCH_UNLIT && item.lit) return icon + CHARGE_COUNT_TO_TORCH_TYPE[item.chargeCount ?? 0]
+  return icon
+}
 
 /** G0352_apc_ObjectNames. */
 export const itemName = (item: Item) => OBJECT_NAMES[iconIndex(item)]

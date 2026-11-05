@@ -1,6 +1,6 @@
 import type { EventType, TimelineEvent } from '../core/timeline.ts'
 import type { Direction } from '../dungeon/party.ts'
-import type { Item } from '../items/items.ts'
+import { type Item, isTorch } from '../items/items.ts'
 
 /**
  * Champion record: the gameplay subset of ReDMCSB's CHAMPION struct (DEFS.H).
@@ -179,10 +179,18 @@ export interface MirrorPlacement {
  * digits each; then one level per hidden skill (experience = 125 << level).
  * In the game food and water start at 1500 + random(256).
  */
-/** Put an item in a slot (or empty it), keeping CHAMPION.Load up to date. */
+/**
+ * Put an item in a slot (or empty it), keeping CHAMPION.Load up to date. As
+ * F0300 / F0301 do, a torch goes out when it leaves a hand and is lit when
+ * it is put in one.
+ */
 export function equip(champion: Champion, slot: number, item: Item | null, weight: (item: Item | null) => number): void {
-  champion.load += weight(item) - weight(champion.slots[slot])
+  const previous = champion.slots[slot]
+  champion.load += weight(item) - weight(previous)
   champion.slots[slot] = item
+  if (slot > Slot.ActionHand) return
+  if (previous && isTorch(previous)) previous.lit = false
+  if (item && isTorch(item)) item.lit = true
 }
 
 export function championFromMirrorText(text: string, placement: MirrorPlacement): Champion {

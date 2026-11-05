@@ -157,6 +157,8 @@ export const TEXTS: readonly string[] = ${list(gameTexts.map(quote))}
 export const LIGHT_POWER_TO_LIGHT_AMOUNT: readonly number[] = ${list(flat('DATA.C', 'G0039_ai_Graphic562_LightPowerToLightAmount'))}
 /** G0040_ai_Graphic562_PaletteIndexToLightAmount: the light amount each dungeon view palette needs, brightest (0) to darkest (5). */
 export const PALETTE_INDEX_TO_LIGHT_AMOUNT: readonly number[] = ${list(flat('DATA.C', 'G0040_ai_Graphic562_PaletteIndexToLightAmount'))}
+/** G0029_auc_Graphic562_ChargeCountToTorchType: added to C004_ICON_WEAPON_TORCH_UNLIT for a lit torch with that many charges (F0033). */
+export const CHARGE_COUNT_TO_TORCH_TYPE: readonly number[] = ${list(flat('DATA.C', 'G0029_auc_Graphic562_ChargeCountToTorchType'))}
 /** G0038_ai_Graphic562_SlotMasks: which objects fit each slot (30 champion slots, then 8 chest slots). */
 export const SLOT_MASKS: readonly number[] = ${list(flat('DATA.C', 'G0038_ai_Graphic562_SlotMasks').map((v) => hex(v & 0xffff)))}
 /** G0024_auc_Graphic562_WoundProbabilityIndexToWoundMask. */

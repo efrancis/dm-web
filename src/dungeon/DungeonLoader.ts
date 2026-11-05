@@ -612,8 +612,10 @@ const STEP_Y = [-1, 0, 1, 0] as const
 /** The THING types the game has objects for, and how they become Items. */
 function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
   switch (thing.type) {
-    case DatThingType.Weapon:
-      return { thingType: ThingType.Weapon, type: dat.things.weapons[thing.index].type }
+    case DatThingType.Weapon: {
+      const { type, chargeCount, lit } = dat.things.weapons[thing.index]
+      return { thingType: ThingType.Weapon, type, chargeCount, lit }
+    }
     case DatThingType.Armour:
       return { thingType: ThingType.Armour, type: dat.things.armours[thing.index].type }
     case DatThingType.Junk:
