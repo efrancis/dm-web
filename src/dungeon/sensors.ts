@@ -1,6 +1,7 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type SquareEventType } from '../core/timeline.ts'
 import { type Item, itemFromObjectType, objectType } from '../items/items.ts'
+import type { ObjectPool } from '../items/objectPool.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import type { ExperienceContext } from '../party/experience.ts'
 import { addSkillExperience } from '../party/experience.ts'
@@ -104,6 +105,8 @@ export interface SensorContext {
   readonly party: Party
   readonly engine: TickEngine
   readonly experience: ExperienceContext
+  /** The object records new objects take (F0166). */
+  readonly objects: ObjectPool
   /** Whether a group stands on a square of a map. */
   readonly groupOn: (mapIndex: number, x: number, y: number) => boolean
 }
@@ -360,7 +363,7 @@ export class Sensors {
       } else if (emptyHanded && sensor.type === SensorType.WallObjectGeneratorRotateSensors) {
         // F0167_DUNGEON_GetObjectForProjectileLauncherOrObjectGenerator.
         const item = itemFromObjectType(sensor.data)
-        if (item) putObjectInLeaderHand(party, item)
+        if (item && this.ctx.objects.getUnusedThing(item.thingType, this.ctx.dungeon, party)) putObjectInLeaderHand(party, item)
       }
       this.triggerEffect(map, sensor, effect, x, y, cell)
     }

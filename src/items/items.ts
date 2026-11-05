@@ -13,10 +13,20 @@ export type ThingType = (typeof ThingType)[keyof typeof ThingType]
 export interface Item {
   readonly thingType: ThingType
   readonly type: number
-  /** WEAPON.ChargeCount (0-15): for a torch, its light power; burns down (F0338). Absent = 0. */
+  /**
+   * WEAPON.ChargeCount (0-15) / JUNK.ChargeCount (0-3). Absent = 0. A
+   * torch's light power, which burns down (F0338); 1 while an Illumulet or
+   * Jewel Symal is worn at the neck (F0300 / F0301).
+   */
   chargeCount?: number
   /** WEAPON.Lit: only for torches, set while held in a hand (F0300 / F0301). */
   lit?: boolean
+  /**
+   * DoNotDiscard: F0165 never recycles the object. Set on every object of
+   * the dungeon file, cleared when a torch burns out (F0338); objects made
+   * during the game start without it (F0166 clears new things).
+   */
+  doNotDiscard?: boolean
 }
 
 /** DEFS.H weapon types used so far. */
@@ -64,6 +74,12 @@ export function itemFromObjectType(type: number): Item | null {
 /** C004_ICON_WEAPON_TORCH_UNLIT .. C007_ICON_WEAPON_TORCH_LIT. */
 const ICON_TORCH_UNLIT = 4
 const ICON_TORCH_LIT = 7
+/** C008_ICON_JUNK_WATER, C010_ICON_JUNK_JEWEL_SYMAL_UNEQUIPPED, C012_ICON_JUNK_ILLUMULET_UNEQUIPPED: the next icon is the full / worn one. */
+export const ICON_WATER = 8
+export const ICON_JEWEL_SYMAL_UNEQUIPPED = 10
+export const ICON_ILLUMULET_UNEQUIPPED = 12
+/** C014 Flamitt, C016 Eye of Time, C018 Stormring, C020 Staff of Claws, C023 Bolt Blade / Storm, C025 Fury / Ra Blade: _EMPTY, the next icon is charged. */
+const ICONS_EMPTY_CHARGED_WEAPON: readonly number[] = [14, 16, 18, 20, 23, 25]
 
 /** Whether F0032 gives one of the torch types (as F0337, F0338 and F0300 / F0301 test it). */
 export const isTorch = (item: Item | null): item is Item => {
@@ -72,10 +88,18 @@ export const isTorch = (item: Item | null): item is Item => {
   return type >= ICON_TORCH_UNLIT && type <= ICON_TORCH_LIT
 }
 
-/** F0033_OBJECT_GetIconIndex: a lit torch shows how much it has burnt (other charged variants don't exist yet). */
+/**
+ * F0033_OBJECT_GetIconIndex for weapons, armour and junk: a lit torch
+ * shows how much it has burnt, a full waterskin, a worn Illumulet or Jewel
+ * Symal and a charged weapon have their own icon. (The compass, open
+ * scrolls and potions don't exist as objects yet.)
+ */
 export function iconIndex(item: Item): number {
   const icon = objectInfo(item).iconIndex
-  if (icon === ICON_TORCH_UNLIT && item.lit) return icon + CHARGE_COUNT_TO_TORCH_TYPE[item.chargeCount ?? 0]
+  const charges = item.chargeCount ?? 0
+  if (icon === ICON_TORCH_UNLIT) return item.lit ? icon + CHARGE_COUNT_TO_TORCH_TYPE[charges] : icon
+  if (icon === ICON_WATER || icon === ICON_JEWEL_SYMAL_UNEQUIPPED || icon === ICON_ILLUMULET_UNEQUIPPED) return charges ? icon + 1 : icon
+  if (ICONS_EMPTY_CHARGED_WEAPON.includes(icon)) return charges ? icon + 1 : icon
   return icon
 }
 

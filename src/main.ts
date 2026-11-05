@@ -24,6 +24,7 @@ import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
+import { ObjectPool } from './items/objectPool.ts'
 import { LayoutOverlay } from './render/layoutOverlay.ts'
 import { A36MData } from './data/a36m.ts'
 import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH, ViewportA36M } from './render/a36m/viewport.ts'
@@ -70,6 +71,7 @@ for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const useMockDungeon = new URLSearchParams(location.search).has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
 const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart)
+const objects = useMockDungeon ? ObjectPool.unlimited() : ObjectPool.fromDungeonDat(loaded.dat)
 // The party has already been recruited: F0282 disables each champion's mirror sensor, which empties the mirror.
 if (!useMockDungeon) {
   for (const champion of party.champions) {
@@ -117,8 +119,8 @@ const experience: ExperienceContext = {
   mapDifficulty: () => partyMap().difficulty,
   messages,
 }
-const creatures = new Creatures(engine, dungeon, party, projectiles, paletteIndex, experience)
-const sensors = new Sensors({ dungeon, party, engine, experience, groupOn: creatures.groupOn })
+const creatures = new Creatures(engine, dungeon, party, projectiles, paletteIndex, experience, objects)
+const sensors = new Sensors({ dungeon, party, engine, experience, objects, groupOn: creatures.groupOn })
 const mover = new Mover({ dungeon, party, engine, sensors, creatures, projectiles })
 creatures.mover = mover
 projectiles.mover = mover

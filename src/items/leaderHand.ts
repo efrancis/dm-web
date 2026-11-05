@@ -42,10 +42,10 @@ export function clickOnSlot(party: Party, championIndex: number, slot: number): 
   if (held) removeObjectFromLeaderHand(party)
   if (inSlot) {
     // F0300_CHAMPION_GetObjectRemovedFromSlot.
-    equip(champion, slot, null, itemWeight)
+    party.magicalLightAmount += equip(champion, slot, null, itemWeight)
     putObjectInLeaderHand(party, inSlot)
   }
   // F0301_CHAMPION_AddObjectInSlot.
-  if (held) equip(champion, slot, held, itemWeight)
+  if (held) party.magicalLightAmount += equip(champion, slot, held, itemWeight)
   return true
 }

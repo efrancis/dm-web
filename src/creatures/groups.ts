@@ -18,6 +18,7 @@ import {
 import { type Direction, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
 import { type Item, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
+import type { ObjectPool } from '../items/objectPool.ts'
 import { Slot, getSkillLevel } from '../party/champion.ts'
 import { getDexterity, getStrength, isLucky } from '../party/championStats.ts'
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
@@ -253,6 +254,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   private readonly bySquare = new Map<string, Group>()
   /** Set while a group falls: where its dead creatures' possessions drop (F0187). */
   private dropPossessionsAt: { mapIndex: number; x: number; y: number } | null = null
+  /** The object records the possessions take (F0166). */
+  private readonly objects: ObjectPool
   private ctx: AiContext = {
     distanceToParty: 0,
     primaryToParty: 0,
@@ -262,8 +265,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     blockedByParty: false,
   }
 
-  constructor(engine: TickEngine, dungeon: Dungeon, party: Party, projectiles: Projectiles, paletteIndex: () => number, experience: ExperienceContext) {
+  constructor(engine: TickEngine, dungeon: Dungeon, party: Party, projectiles: Projectiles, paletteIndex: () => number, experience: ExperienceContext, objects: ObjectPool) {
     this.engine = engine
+    this.objects = objects
     this.dungeon = dungeon
     this.party = party
     this.projectiles = projectiles
@@ -885,8 +889,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (this.dropPossessionsAt) ({ mapIndex, x, y } = this.dropPossessionsAt)
     for (const possession of CREATURE_FIXED_POSSESSIONS[type] ?? []) {
       if (possession & 0x8000 && random(2)) continue
+      const item = itemFromObjectInfoIndex(possession & 0x7fff)
+      if (!this.objects.getUnusedThing(item.thingType, this.dungeon, this.party)) continue
       const dropCell = cell === CENTERED_CELL || !random(4) ? random(4) : cell
-      this.mover.placeObject(itemFromObjectInfoIndex(possession & 0x7fff), mapIndex, x, y, dropCell)
+      this.mover.placeObject(item, mapIndex, x, y, dropCell)
     }
   }
 

@@ -55,8 +55,8 @@ export const TORCH_BURN_INTERVAL_MASK = 511
 
 /**
  * Port of F0338_INVENTORY_DecreaseTorchesLightPower_CPSE: every torch in a
- * champion's hand loses one charge, down to 0 (a burnt-out torch stays a
- * torch). Returns whether any charge changed (the caller then refreshes the
+ * champion's hand loses one charge, down to 0. A burnt-out torch stays a
+ * torch, but loses DoNotDiscard. Returns whether any charge changed (the caller then refreshes the
  * palette and the object icons, which dm-web does every frame anyway).
  */
 export function decreaseTorchesLightPower(party: Party): boolean {
@@ -65,7 +65,8 @@ export function decreaseTorchesLightPower(party: Party): boolean {
     for (let slot = Slot.ActionHand; slot >= Slot.ReadyHand; slot--) {
       const item = champion.slots[slot]
       if (!isTorch(item) || !item.chargeCount) continue
-      item.chargeCount--
+      // A burnt-out torch may be recycled by F0165 once it is left somewhere.
+      if (--item.chargeCount === 0) item.doNotDiscard = false
       changed = true
     }
   }

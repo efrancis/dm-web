@@ -167,6 +167,8 @@ export interface DatGroup {
 
 export interface DatWeapon {
   readonly type: number
+  /** DoNotDiscard: F0165 never recycles the object. */
+  readonly doNotDiscard: boolean
   readonly cursed: boolean
   readonly poisoned: boolean
   readonly chargeCount: number
@@ -176,6 +178,7 @@ export interface DatWeapon {
 
 export interface DatArmour {
   readonly type: number
+  readonly doNotDiscard: boolean
   readonly cursed: boolean
   readonly chargeCount: number
   readonly broken: boolean
@@ -198,6 +201,7 @@ export interface DatContainer {
 
 export interface DatJunk {
   readonly type: number
+  readonly doNotDiscard: boolean
   readonly cursed: boolean
   readonly chargeCount: number
 }
@@ -441,17 +445,18 @@ function decodeThings(records: number[][][]): DatThings {
     })),
     weapons: records[DatThingType.Weapon].map(([, w]) => ({
       type: bits(w, 0, 7),
+      doNotDiscard: flag(w, 7),
       cursed: flag(w, 8),
       poisoned: flag(w, 9),
       chargeCount: bits(w, 10, 4),
       broken: flag(w, 14),
       lit: flag(w, 15),
     })),
-    armours: records[DatThingType.Armour].map(([, w]) => ({ type: bits(w, 0, 7), cursed: flag(w, 8), chargeCount: bits(w, 9, 4), broken: flag(w, 13) })),
+    armours: records[DatThingType.Armour].map(([, w]) => ({ type: bits(w, 0, 7), doNotDiscard: flag(w, 7), cursed: flag(w, 8), chargeCount: bits(w, 9, 4), broken: flag(w, 13) })),
     scrolls: records[DatThingType.Scroll].map(([, w]) => ({ textThingIndex: bits(w, 0, 10), closed: bits(w, 10, 6) })),
     potions: records[DatThingType.Potion].map(([, w]) => ({ power: bits(w, 0, 8), type: bits(w, 8, 7) })),
     containers: records[DatThingType.Container].map(([, slot, w]) => ({ slot, type: bits(w, 1, 2) })),
-    junks: records[DatThingType.Junk].map(([, w]) => ({ type: bits(w, 0, 7), cursed: flag(w, 8), chargeCount: bits(w, 14, 2) })),
+    junks: records[DatThingType.Junk].map(([, w]) => ({ type: bits(w, 0, 7), doNotDiscard: flag(w, 7), cursed: flag(w, 8), chargeCount: bits(w, 14, 2) })),
     next: records.map((list) => list.map((r) => r[0])),
   }
 }
@@ -613,13 +618,17 @@ const STEP_Y = [-1, 0, 1, 0] as const
 function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
   switch (thing.type) {
     case DatThingType.Weapon: {
-      const { type, chargeCount, lit } = dat.things.weapons[thing.index]
-      return { thingType: ThingType.Weapon, type, chargeCount, lit }
+      const { type, chargeCount, lit, doNotDiscard } = dat.things.weapons[thing.index]
+      return { thingType: ThingType.Weapon, type, chargeCount, lit, doNotDiscard }
     }
-    case DatThingType.Armour:
-      return { thingType: ThingType.Armour, type: dat.things.armours[thing.index].type }
-    case DatThingType.Junk:
-      return { thingType: ThingType.Junk, type: dat.things.junks[thing.index].type }
+    case DatThingType.Armour: {
+      const { type, doNotDiscard } = dat.things.armours[thing.index]
+      return { thingType: ThingType.Armour, type, doNotDiscard }
+    }
+    case DatThingType.Junk: {
+      const { type, chargeCount, doNotDiscard } = dat.things.junks[thing.index]
+      return { thingType: ThingType.Junk, type, chargeCount, doNotDiscard }
+    }
     default:
       return null
   }

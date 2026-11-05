@@ -1,6 +1,7 @@
 import type { EventType, TimelineEvent } from '../core/timeline.ts'
 import type { Direction } from '../dungeon/party.ts'
-import { type Item, isTorch } from '../items/items.ts'
+import { LIGHT_POWER_TO_LIGHT_AMOUNT } from '../data/tables.ts'
+import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, isTorch, objectType } from '../items/items.ts'
 
 /**
  * Champion record: the gameplay subset of ReDMCSB's CHAMPION struct (DEFS.H).
@@ -179,19 +180,42 @@ export interface MirrorPlacement {
  * digits each; then one level per hidden skill (experience = 125 << level).
  * In the game food and water start at 1500 + random(256).
  */
+/** G0039 light amount an Illumulet worn at the neck adds to the party's magical light (light power 2). */
+const ILLUMULET_LIGHT_AMOUNT = LIGHT_POWER_TO_LIGHT_AMOUNT[2]
+
 /**
- * Put an item in a slot (or empty it), keeping CHAMPION.Load up to date. As
- * F0300 / F0301 do, a torch goes out when it leaves a hand and is lit when
- * it is put in one.
+ * Put an item in a slot (or empty it), keeping CHAMPION.Load up to date,
+ * with what F0300 / F0301 do to the objects: a torch goes out when it
+ * leaves a hand and is lit when put in one; an Illumulet or Jewel Symal
+ * gets charge 1 while worn at the neck (its "equipped" icon), 0 when taken
+ * off. Returns the change in the party's magical light amount (an
+ * Illumulet put on or taken off), for the caller to add to
+ * Party.magicalLightAmount; 0 for every slot but the neck.
  */
-export function equip(champion: Champion, slot: number, item: Item | null, weight: (item: Item | null) => number): void {
+export function equip(champion: Champion, slot: number, item: Item | null, weight: (item: Item | null) => number): number {
   const previous = champion.slots[slot]
   champion.load += weight(item) - weight(previous)
   champion.slots[slot] = item
-  if (slot > Slot.ActionHand) return
-  if (previous && isTorch(previous)) previous.lit = false
-  if (item && isTorch(item)) item.lit = true
+  if (slot <= Slot.ActionHand) {
+    if (previous && isTorch(previous)) previous.lit = false
+    if (item && isTorch(item)) item.lit = true
+    return 0
+  }
+  if (slot !== Slot.Neck) return 0
+  let lightChange = 0
+  if (previous && isWornAtNeck(previous)) {
+    previous.chargeCount = 0
+    if (objectType(previous) === ICON_ILLUMULET_UNEQUIPPED) lightChange -= ILLUMULET_LIGHT_AMOUNT
+  }
+  if (item && isWornAtNeck(item)) {
+    item.chargeCount = 1
+    if (objectType(item) === ICON_ILLUMULET_UNEQUIPPED) lightChange += ILLUMULET_LIGHT_AMOUNT
+  }
+  return lightChange
 }
+
+/** The objects F0300 / F0301 change at the neck: Illumulet and Jewel Symal. */
+const isWornAtNeck = (item: Item) => objectType(item) === ICON_ILLUMULET_UNEQUIPPED || objectType(item) === ICON_JEWEL_SYMAL_UNEQUIPPED
 
 export function championFromMirrorText(text: string, placement: MirrorPlacement): Champion {
   const [name, title1, title2, gender, vitals, stats, skills] = text.split('|')
