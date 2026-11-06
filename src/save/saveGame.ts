@@ -98,13 +98,16 @@ export function saveGame(ctx: SaveContext): SavedGame {
   }
 }
 
-/** Why a saved game can't be loaded, or null if it can. */
-export function checkSavedGame(file: unknown): string | null {
+/**
+ * Why a saved game can't be loaded, or null if it can: 'damaged' (not a
+ * dm-web saved game, or broken), or 'other game' (another dungeon, or a
+ * dm-web version whose saves have another shape).
+ */
+export function checkSavedGame(file: unknown): 'damaged' | 'other game' | null {
   const save = file as Partial<SavedGame> | null
-  if (!save || typeof save !== 'object' || save.format !== FORMAT) return 'NOT A DM-WEB SAVED GAME'
-  if (save.dungeon !== DUNGEON) return 'SAVED GAME OF ANOTHER DUNGEON'
-  if (save.version !== SAVE_FORMAT_VERSION) return 'SAVED GAME OF ANOTHER DM-WEB VERSION'
-  if (!save.state || !Array.isArray(save.state.table)) return 'DAMAGED SAVED GAME'
+  if (!save || typeof save !== 'object' || save.format !== FORMAT) return 'damaged'
+  if (save.dungeon !== DUNGEON || save.version !== SAVE_FORMAT_VERSION) return 'other game'
+  if (!save.state || !Array.isArray(save.state.table)) return 'damaged'
   return null
 }
 

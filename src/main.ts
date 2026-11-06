@@ -46,7 +46,10 @@ import { SpellArea } from './ui/spellArea.ts'
 import { StatusPanel } from './ui/statusPanel.ts'
 import { ViewportClicks } from './ui/viewportClicks.ts'
 import { Endgame } from './ui/endgame.ts'
-import type { SaveContext } from './save/saveGame.ts'
+import { type SaveContext, checkSavedGame, loadGame } from './save/saveGame.ts'
+import { readSavedGame } from './save/storage.ts'
+import { Dialog } from './ui/dialog.ts'
+import { SaveMenu } from './ui/saveMenu.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
@@ -221,6 +224,25 @@ void LayoutOverlay.load().then((overlay) => (layoutOverlay = overlay))
 // Development builds expose the game state for automated browser checks.
 /** What saving reads and loading overwrites (src/save). */
 const saveContext: SaveContext = { dungeon, party, engine, creatures, projectiles, objects }
+/** The 3.6 dialog box, which also stops the game while it is open. */
+const dialog = new Dialog(a36m, input, screen)
+/** Set before restarting the page to start the saved game in the slot (F0435 then F0462). */
+const RESUME_KEY = 'dm-web:resume'
+const resumeSavedGame = () => {
+  sessionStorage.setItem(RESUME_KEY, '1')
+  location.reload()
+}
+const saveMenu = new SaveMenu({ ...saveContext, dialog, quit: () => location.reload(), resumeSavedGame })
+inventory.saveGame = () => void saveMenu.open()
+if (sessionStorage.getItem(RESUME_KEY)) {
+  sessionStorage.removeItem(RESUME_KEY)
+  const save = await readSavedGame().catch(() => undefined)
+  if (save && !checkSavedGame(save)) {
+    loadGame(saveContext, save)
+    saveMenu.loadGameTime = saveMenu.lastSaveTime = engine.gameTime
+    saveMenu.restartGameAllowed = true
+  }
+}
 if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext } })
 
 /**
@@ -289,6 +311,14 @@ function renameKeyFor(e: KeyboardEvent): number | undefined {
 
 window.addEventListener('keydown', (e) => {
   if (endgame.active) return
+  if (dialog.isOpen) {
+    // F0424: with a single choice, Return picks it; nothing else is read.
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      e.preventDefault()
+      if (!e.repeat) dialog.pressReturn()
+    }
+    return
+  }
   if (inventory.isRenaming) {
     // F0281 reads only its own keys.
     const key = renameKeyFor(e)
@@ -351,7 +381,8 @@ window.addEventListener('keydown', (e) => {
 startLoop((dtMs) => {
   const now = performance.now()
   // F0281's rename loop holds the game.
-  if (!isPartyDead(party) && !inventory.isRenaming) engine.frame(dtMs)
+  // F0281's rename loop and the dialogs (F0424) hold the game too.
+  if (!isPartyDead(party) && !inventory.isRenaming && !dialog.isOpen) engine.frame(dtMs)
   if (isPartyDead(party)) endgame.start()
   endgame.frame(dtMs)
   const ctx = display.ctx
@@ -365,7 +396,8 @@ startLoop((dtMs) => {
   screen.pixels.fill(0)
 
   // The viewport bitmap holds the inventory or the dungeon view (F0097 picks the middle rows' palette accordingly).
-  if (inventory.isOpen) inventory.draw()
+  if (dialog.isOpen && dialog.isInViewport) viewportBitmap.blit(dialog.bitmap, { x: 0, y: 0, width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT })
+  else if (inventory.isOpen) inventory.draw()
   else if (isPartyResting()) {
     // F0379_COMMAND_DrawRestScreen.
     viewportBitmap.pixels.fill(COLOR_BLACK)
@@ -394,7 +426,8 @@ startLoop((dtMs) => {
   spellArea.draw(now)
   actionArea.draw(now)
   // F0456_START_DrawDisabledMenus while a candidate is on trial (until F0282 ends) or the party rests.
-  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming || isPartyResting()) {
+  // F0433 draws them disabled while saving.
+  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming || isPartyResting() || dialog.isOpen) {
     screen.shade(screen.zone(ZONE_SPELL_AREA), COLOR_BLACK)
     screen.shade(screen.zone(ZONE_ACTION_AREA), COLOR_BLACK)
   }
@@ -408,7 +441,7 @@ startLoop((dtMs) => {
   // During the endgame's fade to black (F0436) both palettes fade.
   const topAndBottomPalette = endgame.gamePalette(interfacePalette)
   screen.present(ctx, topAndBottomPalette, 0, MIDDLE_ROWS.first)
-  screen.present(ctx, endgame.gamePalette(inventory.isOpen ? interfacePalette : viewport.palette(paletteIndex())), MIDDLE_ROWS.first, MIDDLE_ROWS.last)
+  screen.present(ctx, endgame.gamePalette(inventory.isOpen || dialog.isOpen ? interfacePalette : viewport.palette(paletteIndex())), MIDDLE_ROWS.first, MIDDLE_ROWS.last)
   screen.present(ctx, topAndBottomPalette, MIDDLE_ROWS.last)
   if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)

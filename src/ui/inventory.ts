@@ -152,6 +152,8 @@ export class InventoryView {
     input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: renaming, onPress: () => this.pressRenameKey(RenameKey.FirstCharacter + RENAME_CHARACTERS.indexOf(' ')) }, true)
     input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: canClose, onPress: close })
     input.addRegion({ box: box(Zone.CloseInventoryIcon), buttons: MouseButton.Left, enabled: canClose, onPress: close })
+    // C140_COMMAND_SAVE_GAME.
+    input.addRegion({ box: box(Zone.SaveGameIcon), buttons: MouseButton.Left, enabled: canClose, onPress: () => this.saveGame() })
     // C145_COMMAND_REST: not with a candidate (CHANGE2_15_FIX), whose panel hides the icon.
     input.addRegion({ box: box(Zone.RestIcon), buttons: MouseButton.Left, enabled: canClose, onPress: () => rest(party) })
     // C028-C057_COMMAND_CLICK_ON_SLOT_BOX for the 30 inventory slots.
@@ -171,6 +173,9 @@ export class InventoryView {
       this.pressingEye = false
     })
   }
+
+  /** The disk icon: opens the save menu (set by the game). */
+  saveGame: () => void = () => {}
 
   /** Whether a reincarnated champion's name is being typed (F0281): the game stands still. */
   get isRenaming(): boolean {
