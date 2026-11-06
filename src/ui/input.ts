@@ -102,11 +102,8 @@ export class PointerInput {
     this.releaseListeners.push(listener)
   }
 
-  /** When this returns true no region gets clicks (F0444 removes every input list). */
-  blocked: () => boolean = () => false
-
   private dispatch(point: ScreenPoint, button: number): void {
-    if (!button || this.blocked()) return
+    if (!button) return
     const exclusive = this.exclusiveModes.some((active) => active())
     const region = this.regions.find(
       (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true) && exclusive === this.exclusiveRegions.has(r),

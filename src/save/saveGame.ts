@@ -37,6 +37,8 @@ export interface SavedGame {
   readonly dungeon: typeof DUNGEON
   /** When it was saved (ISO 8601), and some details to show about it. */
   readonly savedAt: string
+  /** G0525_l_GameID: chosen at random for each new game; restarting only accepts a save of the same game. */
+  readonly gameId: number
   readonly gameTime: number
   readonly champions: readonly string[]
   readonly state: EncodedGraph
@@ -70,7 +72,7 @@ interface SavedState {
   readonly maps: SavedMap[]
 }
 
-export function saveGame(ctx: SaveContext): SavedGame {
+export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
   const { dungeon, party, engine } = ctx
   const state: SavedState = {
     gameTime: engine.gameTime,
@@ -92,6 +94,7 @@ export function saveGame(ctx: SaveContext): SavedGame {
     version: SAVE_FORMAT_VERSION,
     dungeon: DUNGEON,
     savedAt: new Date().toISOString(),
+    gameId,
     gameTime: engine.gameTime,
     champions: party.champions.map((c) => c.name),
     state: encodeGraph(state),

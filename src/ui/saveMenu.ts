@@ -44,6 +44,8 @@ export class SaveMenu {
   /** G0319_ul_LoadGameTime and G2018_ul_LastSaveTime. */
   loadGameTime = 0
   lastSaveTime = 0
+  /** G0525_l_GameID: a new game's is random (F0435), a loaded game keeps its own. */
+  gameId = Math.floor(Math.random() * 2 ** 31)
   /** G0524_B_RestartGameAllowed: the game was saved or loaded, so the endgame may offer to restart it. */
   restartGameAllowed = false
   private readonly ctx: SaveMenuContext
@@ -83,7 +85,7 @@ export class SaveMenu {
       }
       dialog.show({ message2: TEXTS[Text.Saving], choices: [] })
       try {
-        await writeSavedGame(saveGame(this.ctx))
+        await writeSavedGame(saveGame(this.ctx, this.gameId))
       } catch (error) {
         console.error(error)
         await dialog.ask({ message1: TEXTS[Text.UnableToSave], choices: [TEXTS[Text.Ok]] })
@@ -114,7 +116,7 @@ export class SaveMenu {
       const choice = await dialog.ask({ choices: [TEXTS[Text.Cancel], EXPORT, IMPORT] })
       if (choice === 1) return false
       if (choice === 2) {
-        downloadSavedGame(saveGame(this.ctx))
+        downloadSavedGame(saveGame(this.ctx, this.gameId))
         this.saved()
         return false
       }

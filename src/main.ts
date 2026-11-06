@@ -170,9 +170,11 @@ if (useMockDungeon) {
 }
 
 const input = new PointerInput(display)
-// F0666_endgame quits the game; here a new one starts.
-const endgame = new Endgame(a36m, party, () => location.reload())
-input.blocked = () => endgame.active
+// F0666_endgame quits the game; here the page goes back to the entrance.
+const endgame = new Endgame(a36m, party, input, () => location.reload(), {
+  allowed: () => saveMenu.restartGameAllowed,
+  restart: () => restartGame(),
+})
 // G0450_as_Graphic561_PrimaryMouseInput_PartyResting: the only input while resting (C146_COMMAND_WAKE_UP).
 input.addExclusiveMode(isPartyResting)
 const ZONE_SCREEN = 2
@@ -237,7 +239,7 @@ const resumeSavedGame = () => {
 const saveMenu = new SaveMenu({ ...saveContext, dialog, quit: () => location.reload(), resumeSavedGame })
 inventory.saveGame = () => void saveMenu.open()
 /** DEFS.H texts for loading (F0435, F0462). */
-const LoadText = { GameLoaded: 78, CantFindSavedGame: 80, GameDamaged: 86, Loading: 88, Ok: 105, Cancel: 106 } as const
+const LoadText = { GameLoaded: 78, CantFindSavedGame: 80, NotTheSameGame: 85, GameDamaged: 86, Loading: 88, Ok: 105, Cancel: 106 } as const
 const IMPORT = 'IMPORT'
 /** Whether the game has begun (F0462_START_StartGame_CPSEF); until then the entrance or a dialog has the screen. */
 let gameStarted = false
@@ -262,6 +264,7 @@ async function loadSavedGame(): Promise<boolean> {
   }
   dialog.show({ message2: TEXTS[LoadText.Loading], choices: [] }, 'screen')
   loadGame(saveContext, save)
+  saveMenu.gameId = save.gameId
   saveMenu.loadGameTime = saveMenu.lastSaveTime = engine.gameTime
   saveMenu.restartGameAllowed = true
   return true
@@ -276,6 +279,23 @@ async function startGame(loaded: boolean): Promise<void> {
   }
   dialog.close()
   gameStarted = true
+}
+
+/**
+ * RESTART THIS GAME (C215, then F0435 with G0523_B_RestartGameRequested):
+ * only the saved game of this very game will do. Returns false (after
+ * saying why) if it can't be loaded.
+ */
+async function restartGame(): Promise<boolean> {
+  const save = await readSavedGame().catch(() => undefined)
+  const problem = !save ? LoadText.CantFindSavedGame : checkSavedGame(save) ? LoadText.GameDamaged : save.gameId !== saveMenu.gameId ? LoadText.NotTheSameGame : null
+  if (problem === null) {
+    resumeSavedGame()
+    return true
+  }
+  await dialog.ask({ message1: TEXTS[problem], choices: [TEXTS[LoadText.Ok]] }, 'screen')
+  dialog.close()
+  return false
 }
 
 /** RESUME on the entrance: back to the entrance if nothing was loaded. */
@@ -450,7 +470,7 @@ startLoop((dtMs) => {
     display.present()
     return
   }
-  if (!gameStarted && !showingGameLoaded) {
+  if ((!gameStarted && !showingGameLoaded) || endgame.restarting) {
     // F0435's dialogs, centered on a black screen (dialog set 1).
     screen.pixels.fill(COLOR_BLACK)
     if (dialog.isOpen) screen.blit(dialog.bitmap, { ...dialog.origin(screen), width: dialog.bitmap.width, height: dialog.bitmap.height })
