@@ -88,8 +88,9 @@ for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const params = new URLSearchParams(location.search)
 const useMockDungeon = params.has('mock')
 const dungeon = useMockDungeon ? MOCK_DUNGEON : loaded.dungeon
-// ?noparty: start as the game does, with nobody yet (recruit from the Hall of Champions' mirrors).
-const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart, params.has('noparty'))
+// The party starts as in the game, with nobody yet (recruit from the Hall of Champions' mirrors);
+// ?party starts with the test party instead, for debugging.
+const party = createMockParty(loaded.mirrors, useMockDungeon ? MOCK_PARTY_START : loaded.partyStart, !params.has('party'))
 const objects = useMockDungeon ? ObjectPool.unlimited() : ObjectPool.fromDungeonDat(loaded.dat)
 // The party has already been recruited: F0282 disables each champion's mirror sensor, which empties the mirror.
 if (!useMockDungeon) {
@@ -383,6 +384,23 @@ function renameKeyFor(e: KeyboardEvent): number | undefined {
   const index = character === undefined ? -1 : RENAME_CHARACTERS.indexOf(character)
   return index < 0 ? undefined : RenameKey.FirstCharacter + index
 }
+
+// Ctrl-S / Cmd-S (not in 3.6): quick save to the slot, no dialog, whenever the save menu could open
+// and the game is running (not while resting, renaming, in a dialog, at the entrance or after death).
+// The browser's own "save page" never opens, and the key goes no further (it would type an S while renaming).
+const QUICK_SAVE_MESSAGE = 'GAME SAVED.'
+const COLOR_WHITE = 15
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey)) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  if (e.repeat || !gameStarted || endgame.active || entrance.isShown || inventory.isRenaming || isPartyResting() || isPartyDead(party)) return
+  void saveMenu.quickSave().then((saved) => {
+    if (!saved) return
+    messages.printLineFeed()
+    messages.printMessage(COLOR_WHITE, QUICK_SAVE_MESSAGE)
+  })
+})
 
 window.addEventListener('keydown', (e) => {
   if (endgame.active) return

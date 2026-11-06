@@ -97,6 +97,23 @@ export class SaveMenu {
     dialog.close()
   }
 
+  /**
+   * Ctrl-S / Cmd-S (not in 3.6): save to the slot at once, without the
+   * dialog, when the save menu could be opened. Returns whether it saved.
+   */
+  async quickSave(): Promise<boolean> {
+    const { dialog, party } = this.ctx
+    if (!party.champions.length || party.candidateIndex !== -1 || dialog.isOpen) return false
+    try {
+      await writeSavedGame(saveGame(this.ctx, this.gameId))
+    } catch (error) {
+      console.error(error)
+      return false
+    }
+    this.saved()
+    return true
+  }
+
   /** The game was just saved (G2018_ul_LastSaveTime, G0524_B_RestartGameAllowed). */
   private saved(): void {
     this.lastSaveTime = this.ctx.engine.gameTime
