@@ -130,6 +130,9 @@ export type Outcome = (typeof Outcome)[keyof typeof Outcome]
 /** CM1..CM3_EVENT_CREATE_REACTION_EVENT_*: F0209 called directly to schedule a reaction. */
 const Reaction = { PartyIsAdjacent: -1, HitByProjectile: -2, DangerOnSquare: -3 } as const
 
+/** F0241: what a closing door does to creatures under it. */
+const DOOR_ATTACK = 5
+
 /** C4_BEHAVIOR_USELESS: F0180/F0184 reset any behaviour from here up (flee, attack, approach) to wander. */
 const BEHAVIOR_USELESS = 4
 
@@ -947,6 +950,14 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (resistance === 15) return
     if (hasAttribute(info, CreatureAttribute.NonMaterial)) attack >>= 2
     if ((attack -= random((resistance << 1) + 1)) > 0) this.damageAllCreatures(group, attack)
+  }
+
+  /**
+   * F0241's creature part: a closing door hits every creature of the group
+   * for 5; survivors react to the danger on their square (C29).
+   */
+  doorHit(group: Group): void {
+    if (this.damageAllCreatures(group, DOOR_ATTACK) !== Outcome.KilledAll) this.processEvent(Reaction.DangerOnSquare, group.x, group.y, 0, group.mapIndex)
   }
 
   /** Port of F0191_GROUP_GetDamageAllCreaturesOutcome: each creature takes the attack, give or take an eighth. */

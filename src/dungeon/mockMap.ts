@@ -2,7 +2,9 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { FloorItems, ThingType } from '../items/items.ts'
-import { type Door, type DoorAxis, isDoorPassable, setDoor, stepDoor } from './doors.ts'
+import { type Door, type DoorAxis, dmDoorState, doorClosedForState, isDoorPassable, setDoor, stepDoor } from './doors.ts'
+import type { Group } from '../creatures/groups.ts'
+import { CreatureAttribute, creatureHeight, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
 import { Direction, type Party, normalizeDirection, relativeSquare } from './party.ts'
 import { Effect, type Sensor, SensorType, WALL_ORNAMENT_INDICES } from './sensors.ts'
 
@@ -457,19 +459,69 @@ export function isPassable(map: DungeonMap, x: number, y: number): boolean {
   return true
 }
 
+/** What a closing door can hit (F0241). */
+export interface DoorContext {
+  readonly party: Party
+  /** F0175_GROUP_GetThing on any map. */
+  readonly groupAt: (x: number, y: number, mapIndex: number) => Group | undefined
+  /** The creatures of a group under a closing door are hit (F0191 for 5, then a C29 reaction). */
+  readonly doorHit: (group: Group) => void
+  /** The champions under a closing door are hit; returns how many were hurt (F0324). */
+  readonly damageParty: () => number
+}
+
 /**
- * Advance every moving door, on every map, by one state; call once per game
- * tick. Stands in for each door's self-rescheduling C01_EVENT_DOOR_ANIMATION event.
+ * Port of F0241_TIMELINE_ProcessEvent1_DoorAnimation for every moving door,
+ * on every map; call once per game tick. It stands in for each door's
+ * self-rescheduling C01_EVENT_DOOR_ANIMATION event. A closing door that
+ * meets the party (once it has begun to close) springs fully open and
+ * hits every champion; one that comes down on a material creature (as low
+ * as its height for a door sliding down, at its first step for a split
+ * door) hits the whole group and goes back up a step with a thud. Either
+ * way it tries again 2 ticks later, and again, until the way is clear.
  */
-export function stepDoors(dungeon: Dungeon, party: Party): void {
+export function stepDoors(dungeon: Dungeon, ctx: DoorContext): void {
+  const { party } = ctx
   for (const map of dungeon.maps) {
     for (const [key, door] of map.doors) {
-      if (!stepDoor(door, map.index === party.mapIndex && key === squareKey(party.x, party.y))) continue
+      if (door.destroyed) continue
+      if (door.waitTicks) {
+        door.waitTicks--
+        continue
+      }
+      if (door.closed === door.target) continue
       const [x, y] = key.split(',').map(Number)
-      requestPlaySound(Sound.DoorRattle, map.index, x, y, SoundMode.PlayIfPrioritized)
+      const state = dmDoorState(door.closed)
+      if (door.target === 1) {
+        if (map.index === party.mapIndex && x === party.x && y === party.y && state !== DOOR_STATE_OPEN) {
+          if (party.champions.length) {
+            door.closed = doorClosedForState(DOOR_STATE_OPEN)
+            if (ctx.damageParty()) requestPlaySound(Sound.PartyDamaged, map.index, x, y, SoundMode.PlayIfPrioritized)
+          }
+          door.waitTicks = DOOR_RETRY_WAIT_TICKS
+          continue
+        }
+        const group = ctx.groupAt(x, y, map.index)
+        if (group && !hasAttribute(creatureInfo(group.type), CreatureAttribute.NonMaterial)) {
+          const reach = door.mechanism === 'vertical' ? creatureHeight(creatureInfo(group.type)) : 1
+          if (state >= reach) {
+            ctx.doorHit(group)
+            door.closed = doorClosedForState(Math.max(DOOR_STATE_OPEN, state - 1))
+            requestPlaySound(Sound.WoodenThud, map.index, x, y, SoundMode.PlayIfPrioritized)
+            door.waitTicks = DOOR_RETRY_WAIT_TICKS
+            continue
+          }
+        }
+      }
+      if (stepDoor(door)) requestPlaySound(Sound.DoorRattle, map.index, x, y, SoundMode.PlayIfPrioritized)
     }
   }
 }
+
+/** C0_DOOR_STATE_OPEN. */
+const DOOR_STATE_OPEN = 0
+/** F0241 reschedules a door that hit something 2 ticks later: it skips one tick. */
+const DOOR_RETRY_WAIT_TICKS = 1
 
 /**
  * Port of F0244_TIMELINE_ProcessEvent10_Square_Door: SET opens a door, CLEAR

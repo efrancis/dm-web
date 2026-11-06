@@ -56,7 +56,7 @@ export interface SaveContext {
 
 interface SavedMap {
   readonly attributes: number[][]
-  readonly doors: [string, Pick<Door, 'closed' | 'target'>][]
+  readonly doors: [string, Pick<Door, 'closed' | 'target' | 'waitTicks'>][]
   readonly sensors: Map<string, Sensor[]>
   readonly floorItems: ({ x: number; y: number } & FloorItem)[]
 }
@@ -84,7 +84,7 @@ export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
     objects: ctx.objects.snapshot(),
     maps: dungeon.maps.map((map) => ({
       attributes: map.attributes,
-      doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target }]),
+      doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target, waitTicks: door.waitTicks ?? 0 }]),
       sensors: map.sensors as Map<string, Sensor[]>,
       floorItems: [...map.floorItems.all()],
     })),
@@ -133,11 +133,12 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   state.maps.forEach((saved, index) => {
     const map = dungeon.maps[index]
     saved.attributes.forEach((column, x) => (map.attributes[x] = column))
-    for (const [key, { closed, target }] of saved.doors) {
+    for (const [key, { closed, target, waitTicks }] of saved.doors) {
       const door = map.doors.get(key)
       if (!door) throw new Error(`Map ${index} has no door at ${key}`)
       door.closed = closed
       door.target = target
+      door.waitTicks = waitTicks ?? 0
     }
     const sensors = map.sensors as Map<string, Sensor[]>
     sensors.clear()

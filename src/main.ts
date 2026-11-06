@@ -7,7 +7,7 @@ import { BEHAVIOR_NAMES, Creatures } from './creatures/groups.ts'
 import { Command, executeCommand, isStepDisabled } from './dungeon/commands.ts'
 import { doorStatus } from './dungeon/doors.ts'
 import { loadDungeon } from './dungeon/DungeonLoader.ts'
-import { Element, MOCK_DUNGEON, MOCK_FLOOR_ITEMS, MOCK_PARTY_START, SquareMask, getLocationAfterLevelChange, getSensors, getSquareAttributes, getSquareType, registerDoorEvents, stepDoors } from './dungeon/mockMap.ts'
+import { Element, MOCK_DUNGEON, MOCK_FLOOR_ITEMS, MOCK_PARTY_START, SquareMask, getLocationAfterLevelChange, getSensors, getSquareAttributes, getSquareType, registerDoorEvents, stepDoors, type DoorContext } from './dungeon/mockMap.ts'
 import { Mover } from './dungeon/move.ts'
 import { DIRECTION_NAMES, Direction, NO_CHAMPION, relativeSquare } from './dungeon/party.ts'
 import { Projectiles } from './dungeon/projectiles.ts'
@@ -22,7 +22,7 @@ import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
-import { type DeathContext, applyPendingDamage, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
+import { AttackType, type DeathContext, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
 import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
@@ -115,7 +115,7 @@ const partyMap = () => dungeon.maps[party.mapIndex]
  */
 const engine = new TickEngine({
   afterEvents: () => {
-    stepDoors(dungeon, party)
+    stepDoors(dungeon, doorContext)
     playPendingSounds()
     applyPendingDamage(death)
   },
@@ -150,6 +150,18 @@ const experience: ExperienceContext = {
   messages,
 }
 const creatures = new Creatures(engine, dungeon, party, projectiles, paletteIndex, experience, objects)
+/**
+ * F0241: what closing doors hit. Champions take 5 (a Self attack, F0324);
+ * BUG0_78's missing parentheses make every door wound the head only.
+ */
+const DOOR_ATTACK = 5
+const WOUND_HEAD = 1 << Slot.Head
+const doorContext: DoorContext = {
+  party,
+  groupAt: (x, y, mapIndex) => creatures.groupAt(x, y, mapIndex),
+  doorHit: (group) => creatures.doorHit(group),
+  damageParty: () => damageAllChampions(party, DOOR_ATTACK, WOUND_HEAD, AttackType.Self),
+}
 const sensors = new Sensors({ dungeon, party, engine, experience, objects, groupOn: creatures.groupOn, addCandidateChampion: (portrait) => addCandidateChampionToParty(revive, portrait) })
 const mover = new Mover({ dungeon, party, engine, sensors, creatures, projectiles })
 creatures.mover = mover

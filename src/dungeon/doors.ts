@@ -31,6 +31,11 @@ export interface Door {
   closed: number
   /** Where the door is heading: 0 opens it, 1 closes it. */
   target: 0 | 1
+  /**
+   * Ticks the door waits before moving again: after it hit the party or a
+   * creature, F0241 tries again 2 ticks later instead of 1. Absent = 0.
+   */
+  waitTicks?: number
 }
 
 /** Door states between open and closed (M036_DOOR_STATE C0..C4). */
@@ -55,22 +60,21 @@ export function isDoorPassable(door: Door): boolean {
 }
 
 /**
- * One game tick of a door's animation: F0241_TIMELINE_ProcessEvent1_DoorAnimation
- * DoorAnimation moves a door one state and reschedules itself one tick
- * later until it is fully open or closed, so a full open or close takes 4
- * ticks. A door closing on the party bounces back open (DM also damages
- * the champions, not modelled yet). Returns whether the door moved (it
- * rattles, C02_SOUND_DOOR_RATTLE).
+ * The ordinary step of F0241_TIMELINE_ProcessEvent1_DoorAnimation: the door
+ * moves one state toward its target, one step per tick, so a full open or
+ * close takes 4 ticks. Returns whether it moved (it rattles,
+ * C02_SOUND_DOOR_RATTLE). What a closing door does to the party or
+ * creatures under it is stepDoors' (mockMap.ts).
  */
-export function stepDoor(door: Door, partyInDoorway: boolean): boolean {
+export function stepDoor(door: Door): boolean {
   if (door.closed === door.target) return false
-  if (door.target === 1 && partyInDoorway) {
-    door.target = 0
-  }
   const step = 1 / STATES
   door.closed = door.target ? Math.min(1, door.closed + step) : Math.max(0, door.closed - step)
   return true
 }
+
+/** A door state (0-4) as `closed`. */
+export const doorClosedForState = (state: number) => state / STATES
 
 /** DM's discrete door state (0-4) for a continuous `closed` value. */
 export function dmDoorState(closed: number): number {
