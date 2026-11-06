@@ -224,10 +224,11 @@ export class InventoryView {
     // F0347 / F0352: what the panel shows.
     const held = this.party.leaderHandObject
     if (this.rename && this.isRenaming) this.drawRenamePanel(this.rename)
-    // F0346_INVENTORY_DrawPanel_ResurrectReincarnate.
-    else if (this.party.candidateIndex !== NO_CHAMPION) v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
+    // F0352 draws over any panel, the candidate's too; F0353 brings the panel back on release.
     else if (this.pressingEye && held) this.drawObjectPanel(held)
     else if (this.pressingEye) this.drawSkillsAndStatistics(champion)
+    // F0346_INVENTORY_DrawPanel_ResurrectReincarnate.
+    else if (this.party.candidateIndex !== NO_CHAMPION) v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
     else this.drawFoodWaterPanel(champion)
   }
 
