@@ -254,6 +254,7 @@ const resumeSavedGame = () => {
 }
 const saveMenu = new SaveMenu({ ...saveContext, dialog, quit: () => location.reload(), resumeSavedGame })
 inventory.saveGame = () => void saveMenu.open()
+inventory.releaseThing = (thingType) => objects.releaseThing(thingType)
 /** DEFS.H texts for loading (F0435, F0462). */
 const LoadText = { GameLoaded: 78, CantFindSavedGame: 80, NotTheSameGame: 85, GameDamaged: 86, Loading: 88, Ok: 105, Cancel: 106 } as const
 const IMPORT = 'IMPORT'

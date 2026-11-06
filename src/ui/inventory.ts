@@ -10,6 +10,8 @@ import { ChampionRename, PanelCommand, RENAME_CHARACTERS, RenameKey, type Revive
 import { type Area, type Surface, areaToBox } from '../render/surface.ts'
 import { MouseButton, type PointerInput } from './input.ts'
 import { rest } from '../party/rest.ts'
+import { putToMouth } from '../party/eating.ts'
+import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { INVENTORY_FIRST_SLOT_BOX, drawIconInZone, drawSlot, slotBoxBorder, slotBoxZone, Graphic as SlotGraphic } from './slots.ts'
 
 /** Zones, relative to the viewport (PANEL.C, CHAMDRAW.C). */
@@ -74,6 +76,11 @@ const Text = { Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, 
 /** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
 const SKILL_LEVEL_NAMES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
 const BASE_SKILL_NAMES = [0, 1, 3, 2]
+/** C205_ICON_MOUTH_OPEN (the next icon is the closed mouth). */
+const ICON_MOUTH_OPEN = 205
+/** F0349: 4 frames of the chewing mouth, F0022_MAIN_Delay(8) each. */
+const CHEW_FRAMES = 4
+const CHEW_FRAME_MS = 8 * 20
 /** C202 / C203_ICON_EYE_NOT_LOOKING / _LOOKING. */
 const ICON_EYE_NOT_LOOKING = 202
 const ICON_EYE_LOOKING = 203
@@ -111,6 +118,10 @@ export class InventoryView {
   private readonly data: A36MData
   /** G0331_B_PressingEye. */
   private pressingEye = false
+  /** G0333_B_PressingMouth: the food and water show in place of the panel while the mouth is pressed. */
+  private pressingMouth = false
+  /** When the mouth started chewing (F0349 animates it after eating), or null. */
+  private chewingSince: number | null = null
   /** F0281 under way: the reincarnated champion's new name being typed. */
   private rename: ChampionRename | null = null
 
@@ -168,14 +179,40 @@ export class InventoryView {
     // C071_COMMAND_CLICK_ON_EYE (F0352): looks while the button is held.
     input.addRegion({ box: box(Zone.Eye), buttons: MouseButton.Left, enabled: isOpen, onPress: () => (this.pressingEye = true) })
     // F0353_INVENTORY_DrawStopPressingEye: having seen their skills, the champion's new levels are no longer highlighted.
+    // C070_COMMAND_CLICK_ON_MOUTH (F0349).
+    input.addRegion({ box: box(Zone.Mouth), buttons: MouseButton.Left, enabled: isOpen, onPress: () => this.clickOnMouth() })
     input.onRelease(() => {
       if (this.pressingEye && this.isOpen && !party.leaderHandObject) party.champions[party.inventoryIndex].skillRecentlyUpgraded.fill(false)
       this.pressingEye = false
+      // F0350_INVENTORY_DrawStopPressingMouth.
+      this.pressingMouth = false
     })
   }
 
   /** The disk icon: opens the save menu (set by the game). */
   saveGame: () => void = () => {}
+
+  /** The eaten objects' records become unused (ObjectPool.releaseThing), set by the game. */
+  releaseThing: (thingType: ThingType) => void = () => {}
+
+  /**
+   * Port of F0349_INVENTORY_ProcessCommand70_ClickOnMouth. With an empty
+   * hand the mouth shows the food and water while pressed, when the panel
+   * holds something else (a candidate's Resurrect / Reincarnate panel).
+   * With food in hand the champion eats it (the mouth chews), with water
+   * they drink; both swallow.
+   */
+  private clickOnMouth(): void {
+    const { party } = this
+    if (!party.leaderHandObject) {
+      if (party.candidateIndex !== NO_CHAMPION && !this.isRenaming) this.pressingMouth = true
+      return
+    }
+    const result = putToMouth(party, party.inventoryIndex, this.releaseThing)
+    if (result === 'nothing') return
+    if (result === 'ate') this.chewingSince = performance.now()
+    requestPlaySound(Sound.Swallow, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
+  }
 
   /** Whether a reincarnated champion's name is being typed (F0281): the game stands still. */
   get isRenaming(): boolean {
@@ -228,6 +265,8 @@ export class InventoryView {
     else if (this.pressingEye && held) this.drawObjectPanel(held)
     else if (this.pressingEye) this.drawSkillsAndStatistics(champion)
     // F0346_INVENTORY_DrawPanel_ResurrectReincarnate.
+    // F0349 / F0350: the pressed mouth shows the food and water in place of the candidate's panel.
+    else if (this.pressingMouth) this.drawFoodWaterPanel(champion)
     else if (this.party.candidateIndex !== NO_CHAMPION) v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
     else this.drawFoodWaterPanel(champion)
   }
@@ -270,6 +309,12 @@ export class InventoryView {
     frame(champion.food < 0 || champion.water < 0, Zone.Mouth)
     frame(champion.statistics.slice(Statistic.Strength, Statistic.AntiFire + 1).some((s) => s.current < s.maximum), Zone.Eye)
     drawIconInZone(v, data, Zone.Eye, this.pressingEye ? ICON_EYE_LOOKING : ICON_EYE_NOT_LOOKING)
+    // F0349: the mouth chews, open and closed in turn for 4 times 8 vertical blanks.
+    if (this.chewingSince !== null) {
+      const frame = Math.floor((performance.now() - this.chewingSince) / CHEW_FRAME_MS)
+      if (frame >= CHEW_FRAMES) this.chewingSince = null
+      else drawIconInZone(v, data, Zone.Mouth, ICON_MOUTH_OPEN + (frame & 1 ? 0 : 1))
+    }
   }
 
   /** F0292 MASK0x0200_LOAD: "LOAD 12.3/ 45 KG", yellow above 5/8 of the maximum load, red when overloaded. */

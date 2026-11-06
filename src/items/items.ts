@@ -106,6 +106,9 @@ export function iconIndex(item: Item): number {
 /** G0352_apc_ObjectNames. */
 export const itemName = (item: Item) => OBJECT_NAMES[iconIndex(item)]
 
+/** C01_JUNK_WATERSKIN. */
+const JUNK_WATERSKIN = 1
+
 /** C05_JUNK_BONES: the bones a dead champion leaves (F0319); JUNK.ChargeCount is the champion's index. */
 export const JUNK_CHAMPION_BONES = 5
 /** C147_ICON_JUNK_CHAMPION_BONES. */
@@ -138,7 +141,8 @@ export function itemWeight(item: Item | null): number {
     case ThingType.Armour:
       return ARMOUR_INFO[item.type].weight
     case ThingType.Junk:
-      return JUNK_WEIGHTS[item.type]
+      // Water weighs 0.2 kg per charge.
+      return JUNK_WEIGHTS[item.type] + (item.type === JUNK_WATERSKIN ? (item.chargeCount ?? 0) << 1 : 0)
   }
 }
 
