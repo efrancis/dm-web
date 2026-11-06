@@ -1,13 +1,17 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import type { Party } from '../dungeon/party.ts'
 import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
-import { type Champion, Statistic, getSkillLevel } from '../party/champion.ts'
+import { type Champion, Slot, Statistic, getSkillLevel } from '../party/champion.ts'
+import { iconIndex, itemWeight } from '../items/items.ts'
 import { disableAction } from '../party/championActions.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
 import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER, TEXTS } from '../data/tables.ts'
 import type { MessageArea } from '../ui/messageArea.ts'
 import { createLightEvent, lightAmount } from './light.ts'
 import { FIRST_SYMBOL_CHARACTER, SYMBOL_STEP_COUNT, SymbolStep, runeOf } from './runes.ts'
+
+/** C195_ICON_POTION_EMPTY_FLASK. */
+const ICON_EMPTY_FLASK = 195
 
 /** DEFS.H C1_SPELL_KIND_POTION .. C3_SPELL_KIND_OTHER. */
 export const SpellKind = { Potion: 1, Projectile: 2, Other: 3 } as const
@@ -178,9 +182,8 @@ function printSpellFailureMessage(messages: MessageArea, champion: Champion, fai
  * Each missing skill level is a wisdom roll that can fail with "needs more
  * practice" (which still teaches a little). A successful spell teaches its
  * skill and disables the caster's action hand for the spell's duration
- * (F0330). Not modelled yet: potions
- * (there are no flasks, so they
- * always fail for lack of one) and the effects of party shield, fire shield,
+ * (F0330). A potion spell fills an empty flask in hand. Not modelled yet:
+ * the effects of party shield, fire shield,
  * invisibility, thieves' eye, footprints and Zokathra (cast, but do nothing).
  */
 export function castChampionSpell(ctx: MagicContext, championIndex: number): SpellCastResult {
@@ -213,9 +216,19 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
   }
 
   switch (spell.kind) {
-    case SpellKind.Potion:
-      printSpellFailureMessage(messages, champion, SpellFailure.NeedsFlaskInHand, 0)
-      return SpellCastResult.FailureNeedsFlask
+    case SpellKind.Potion: {
+      // F0411_MENUS_GetEmptyFlaskInHand: the action hand's, else the ready hand's.
+      const flask = [champion.slots[Slot.ActionHand], champion.slots[Slot.ReadyHand]].find((item) => item && iconIndex(item) === ICON_EMPTY_FLASK)
+      if (!flask) {
+        printSpellFailureMessage(messages, champion, SpellFailure.NeedsFlaskInHand, 0)
+        return SpellCastResult.FailureNeedsFlask
+      }
+      const emptyWeight = itemWeight(flask)
+      flask.type = spell.type
+      flask.power = random(16) + powerOrdinal * 40
+      champion.load += itemWeight(flask) - emptyWeight
+      break
+    }
     case SpellKind.Projectile:
       champion.direction = party.direction
       if (spell.type === 4 /* C4_SPELL_TYPE_PROJECTILE_OPEN_DOOR */) skillLevel <<= 1

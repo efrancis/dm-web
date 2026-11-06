@@ -126,6 +126,8 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   engine.gameTime = state.gameTime
   engine.timeline.restore(state.timeline)
   Object.assign(party, state.party)
+  // Saves from before Ya potions have no shield.
+  for (const champion of party.champions) champion.shieldDefense ??= 0
   // F0462 starts with the dungeon view: no inventory open, nobody on trial.
   party.inventoryIndex = NO_CHAMPION
   party.candidateIndex = NO_CHAMPION

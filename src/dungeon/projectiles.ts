@@ -50,6 +50,9 @@ export interface Projectile {
   readonly stepEnergy: number
 }
 
+/** F0217: the potions that explode when thrown, by POTION.Type: Ven (3) and Ful bomb (19). */
+const POTION_EXPLOSIONS: Partial<Record<number, ExplosionType>> = { 3: ExplosionType.PoisonCloud, 19: ExplosionType.Fireball }
+
 /** C0xFF_SINGLE_CENTERED_CREATURE: an explosion in the middle of its square. */
 export const CENTERED_CELL = 255
 
@@ -138,6 +141,8 @@ export class Projectiles {
   readonly explosions: Explosion[] = []
   /** Set by the creature system. */
   targets: ProjectileTargets | null = null
+  /** A potion that exploded leaves the dungeon (ObjectPool.releaseThing); set by the game. */
+  releaseThing: (thingType: ThingType) => void = () => {}
   /** Set once the mover exists: projectiles crossing squares go through it (teleporters). */
   mover: Mover | null = null
 
@@ -256,6 +261,13 @@ export class Projectiles {
    */
   private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean): void {
     this.remove(p)
+    // A thrown Ven potion or Ful bomb explodes with its power (a poison cloud, a fireball); the flask is gone.
+    const potionExplosion = p.item?.thingType === ThingType.Potion ? POTION_EXPLOSIONS[p.item.type] : undefined
+    if (potionExplosion !== undefined) {
+      this.releaseThing(ThingType.Potion)
+      this.explode(p.mapIndex, x, y, cell, potionExplosion, p.item!.power ?? 0, damagesSquare)
+      return
+    }
     if (p.item || p.type === ExplosionType.Slime) {
       // No explosion: a thud, metallic for weapons.
       const sound = p.item?.thingType === ThingType.Weapon ? Sound.MetallicThud : Sound.WoodenThud
@@ -266,15 +278,20 @@ export class Projectiles {
     let attack = p.kineticEnergy
     if (p.type === ExplosionType.PoisonBolt && !(attack >>= 2)) return
     if (p.type === ExplosionType.LightningBolt && !(attack >>= 1)) return
-    const explosionCell = p.type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
-    const explosion: Explosion = { mapIndex: p.mapIndex, x, y, cell: explosionCell, type: p.type!, attack }
+    this.explode(p.mapIndex, x, y, cell, p.type!, attack, damagesSquare)
+  }
+
+  /** F0213_EXPLOSION_Create where a projectile hit: poison clouds centre; fireball and lightning explosions burn the target square's creatures. */
+  private explode(mapIndex: number, x: number, y: number, cell: number, type: ExplosionType, attack: number, damagesSquare: boolean): void {
+    const explosionCell = type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
+    const explosion: Explosion = { mapIndex, x, y, cell: explosionCell, type, attack }
     this.explosions.push(explosion)
     this.engine.schedule(1, EventType.Explosion, { explosion })
     playExplosionSound(explosion)
-    if (damagesSquare && (p.type === ExplosionType.Fireball || p.type === ExplosionType.LightningBolt)) {
+    if (damagesSquare && (type === ExplosionType.Fireball || type === ExplosionType.LightningBolt)) {
       let areaAttack = (attack >> 1) + 1
       areaAttack += random(areaAttack) + 1
-      if (p.type === ExplosionType.Fireball || (areaAttack >>= 1)) this.targets?.explosionDamage(p.mapIndex, x, y, areaAttack)
+      if (type === ExplosionType.Fireball || (areaAttack >>= 1)) this.targets?.explosionDamage(mapIndex, x, y, areaAttack)
     }
   }
 

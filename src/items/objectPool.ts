@@ -15,7 +15,7 @@ import { ThingType } from './items.ts'
  */
 
 /** G0236_auc_Graphic559_AdditionalThingCounts for the object types dm-web has. */
-const ADDITIONAL_THING_COUNTS: Record<ThingType, number> = { [ThingType.Weapon]: 100, [ThingType.Armour]: 120, [ThingType.Junk]: 140 }
+const ADDITIONAL_THING_COUNTS: Record<ThingType, number> = { [ThingType.Weapon]: 100, [ThingType.Armour]: 120, [ThingType.Potion]: 5, [ThingType.Junk]: 140 }
 /** F0434: no thing type has more than 1024 records (768 for explosions). */
 const MAXIMUM_THING_COUNT = 1024
 /** F0166: 3 JUNK records are always kept for the bones of dead champions. */
@@ -25,7 +25,7 @@ const THING_NONE = 0xffff
 /** F0165: on the party's map, squares closer than this on both axes are never searched (so no object visibly disappears). */
 const PARTY_SAFE_DISTANCE = 5
 
-const OBJECT_THING_TYPES: readonly ThingType[] = [ThingType.Weapon, ThingType.Armour, ThingType.Junk]
+const OBJECT_THING_TYPES: readonly ThingType[] = [ThingType.Weapon, ThingType.Armour, ThingType.Potion, ThingType.Junk]
 
 export interface ObjectPoolSnapshot {
   readonly unused: Readonly<Record<ThingType, number>>
@@ -36,7 +36,7 @@ export class ObjectPool {
   /** Unused records per thing type. */
   private readonly unused: Record<ThingType, number>
   /** G0294_auc_LastDiscardedThingMapIndex: where F0165 starts looking next time. */
-  private readonly lastDiscardedThingMapIndex: Record<ThingType, number> = { [ThingType.Weapon]: 0, [ThingType.Armour]: 0, [ThingType.Junk]: 0 }
+  private readonly lastDiscardedThingMapIndex: Record<ThingType, number> = { [ThingType.Weapon]: 0, [ThingType.Armour]: 0, [ThingType.Potion]: 0, [ThingType.Junk]: 0 }
 
   private constructor(unused: Record<ThingType, number>) {
     this.unused = unused
@@ -47,6 +47,7 @@ export class ObjectPool {
     const next: Record<ThingType, readonly number[]> = {
       [ThingType.Weapon]: dat.things.next[ThingType.Weapon],
       [ThingType.Armour]: dat.things.next[ThingType.Armour],
+      [ThingType.Potion]: dat.things.next[ThingType.Potion],
       [ThingType.Junk]: dat.things.next[ThingType.Junk],
     }
     const unused = {} as Record<ThingType, number>
@@ -60,7 +61,7 @@ export class ObjectPool {
 
   /** For the hand-made test levels: never runs out. */
   static unlimited(): ObjectPool {
-    return new ObjectPool({ [ThingType.Weapon]: Infinity, [ThingType.Armour]: Infinity, [ThingType.Junk]: Infinity })
+    return new ObjectPool({ [ThingType.Weapon]: Infinity, [ThingType.Armour]: Infinity, [ThingType.Potion]: Infinity, [ThingType.Junk]: Infinity })
   }
 
   /**

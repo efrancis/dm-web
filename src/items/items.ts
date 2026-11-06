@@ -1,18 +1,19 @@
 import { ARMOUR_INFO, CHARGE_COUNT_TO_TORCH_TYPE, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../data/tables.ts'
 
 /**
- * Objects (DUNGEON.C / OBJECT.C): weapons, armour and junk so far. An item
- * is identified like a DM THING by its thing type and its type within it
- * (WEAPON.Type, ARMOUR.Type, JUNK.Type).
+ * Objects (DUNGEON.C / OBJECT.C): weapons, armour, potions and junk so far.
+ * An item is identified like a DM THING by its thing type and its type
+ * within it (WEAPON.Type, ARMOUR.Type, POTION.Type, JUNK.Type).
  */
 
-/** DEFS.H C05_THING_TYPE_WEAPON, C06_THING_TYPE_ARMOUR, C10_THING_TYPE_JUNK. */
-export const ThingType = { Weapon: 5, Armour: 6, Junk: 10 } as const
+/** DEFS.H C05_THING_TYPE_WEAPON, C06_THING_TYPE_ARMOUR, C08_THING_TYPE_POTION, C10_THING_TYPE_JUNK. */
+export const ThingType = { Weapon: 5, Armour: 6, Potion: 8, Junk: 10 } as const
 export type ThingType = (typeof ThingType)[keyof typeof ThingType]
 
 export interface Item {
   readonly thingType: ThingType
-  readonly type: number
+  /** Changes only for potions: drunk, or filled by a spell or at a fountain. */
+  type: number
   /**
    * WEAPON.ChargeCount (0-15) / JUNK.ChargeCount (0-3). Absent = 0. A
    * torch's light power, which burns down (F0338); 1 while an Illumulet or
@@ -21,6 +22,8 @@ export interface Item {
   chargeCount?: number
   /** WEAPON.Lit: only for torches, set while held in a hand (F0300 / F0301). */
   lit?: boolean
+  /** POTION.Power (0-255): how strong a potion is, 40 per power rune (F0412). Absent = 0. */
+  power?: number
   /**
    * DoNotDiscard: F0165 never recycles the object. Set on every object of
    * the dungeon file, cleared when a torch burns out (F0338); objects made
@@ -32,7 +35,8 @@ export interface Item {
 /** DEFS.H weapon types used so far. */
 export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23 } as const
 
-/** C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
+/** C002 / C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
+const FIRST_POTION_INFO_INDEX = 2
 const FIRST_WEAPON_INFO_INDEX = 23
 const FIRST_ARMOUR_INFO_INDEX = 69
 const FIRST_JUNK_INFO_INDEX = 127
@@ -46,6 +50,8 @@ export function objectInfoIndex(item: Item): number {
       return FIRST_WEAPON_INFO_INDEX + item.type
     case ThingType.Armour:
       return FIRST_ARMOUR_INFO_INDEX + item.type
+    case ThingType.Potion:
+      return FIRST_POTION_INFO_INDEX + item.type
     case ThingType.Junk:
       return FIRST_JUNK_INFO_INDEX + item.type
   }
@@ -55,7 +61,8 @@ export function objectInfoIndex(item: Item): number {
 export function itemFromObjectInfoIndex(index: number): Item {
   if (index >= FIRST_JUNK_INFO_INDEX) return { thingType: ThingType.Junk, type: index - FIRST_JUNK_INFO_INDEX }
   if (index >= FIRST_ARMOUR_INFO_INDEX) return { thingType: ThingType.Armour, type: index - FIRST_ARMOUR_INFO_INDEX }
-  return { thingType: ThingType.Weapon, type: index - FIRST_WEAPON_INFO_INDEX }
+  if (index >= FIRST_WEAPON_INFO_INDEX) return { thingType: ThingType.Weapon, type: index - FIRST_WEAPON_INFO_INDEX }
+  return { thingType: ThingType.Potion, type: index - FIRST_POTION_INFO_INDEX }
 }
 
 export const objectInfo = (item: Item) => OBJECT_INFO[objectInfoIndex(item)]
@@ -106,6 +113,23 @@ export function iconIndex(item: Item): number {
 /** G0352_apc_ObjectNames. */
 export const itemName = (item: Item) => OBJECT_NAMES[iconIndex(item)]
 
+/** DEFS.H potion types (POTION.Type) with effects in 3.6. */
+export const PotionType = {
+  Ven: 3,
+  Ros: 6,
+  Ku: 7,
+  Dane: 8,
+  Neta: 9,
+  Antivenin: 10,
+  Mon: 11,
+  Ya: 12,
+  Ee: 13,
+  Vi: 14,
+  WaterFlask: 15,
+  FulBomb: 19,
+  EmptyFlask: 20,
+} as const
+
 /** C01_JUNK_WATERSKIN. */
 const JUNK_WATERSKIN = 1
 
@@ -140,6 +164,9 @@ export function itemWeight(item: Item | null): number {
       return WEAPON_INFO[item.type].weight
     case ThingType.Armour:
       return ARMOUR_INFO[item.type].weight
+    case ThingType.Potion:
+      // A potion weighs 0.3 kg, an empty flask 0.1 kg.
+      return item.type === PotionType.EmptyFlask ? 1 : 3
     case ThingType.Junk:
       // Water weighs 0.2 kg per charge.
       return JUNK_WEIGHTS[item.type] + (item.type === JUNK_WATERSKIN ? (item.chargeCount ?? 0) << 1 : 0)

@@ -49,6 +49,8 @@ export const EventType = {
   MoveProjectile: 49,
   /** C60_EVENT_MOVE_GROUP_SILENT / C61_EVENT_MOVE_GROUP_AUDIBLE: a group waiting to arrive on a square tries again (F0265, F0252). */
   MoveGroup: 60,
+  /** C72_EVENT_CHAMPION_SHIELD: a Ya potion's shield wearing off. */
+  ChampionShield: 72,
   /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
   Light: 70,
 } as const
@@ -115,6 +117,8 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly audible: boolean
   }
   [EventType.Light]: { readonly lightPower: number }
+  /** EVENT.A.A.Priority and EVENT.B.Defense. */
+  [EventType.ChampionShield]: { readonly championIndex: number; readonly defense: number }
 }
 
 export interface TimelineEvent<T extends EventType = EventType> {

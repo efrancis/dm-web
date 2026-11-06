@@ -10,7 +10,7 @@ import { type Item, isChampionBones } from '../items/items.ts'
  * dm-web convenience; 3.6 can only rearrange the formation, F0070). The
  * champions change places in the party, so everything that refers to a
  * champion by index follows them: leader, spellcaster, open inventory,
- * action cooldowns and Vi altar rebirths in the timeline, and the bones
+ * action cooldowns, Ya potion shields and Vi altar rebirths in the timeline, and the bones
  * of dead champions (JUNK.ChargeCount). The box colours stay with the
  * boxes, as they do in the game.
  */
@@ -47,6 +47,12 @@ export function swapChampions(ctx: ReorderContext, a: number, b: number): void {
       const moved = engine.timeline.add({ ...old, priority: index, payload: { ...old.payload, championIndex: index } })
       const champion = party.champions[index]
       if (champion.enableActionEvent === old) champion.enableActionEvent = moved
+    } else if (event.eventType === EventType.ChampionShield) {
+      const old = event as TimelineEvent<typeof EventType.ChampionShield>
+      const index = swap(old.payload.championIndex)
+      if (index === old.payload.championIndex) continue
+      engine.timeline.delete(old)
+      engine.timeline.add({ ...old, priority: index, payload: { ...old.payload, championIndex: index } })
     } else if (event.eventType === EventType.ViAltarRebirth) {
       const old = event as TimelineEvent<typeof EventType.ViAltarRebirth>
       const index = swap(old.payload.championIndex)

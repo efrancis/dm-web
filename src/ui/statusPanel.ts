@@ -27,7 +27,7 @@ const Zone = {
 } as const
 
 /** C008_GRAPHIC_STATUS_BOX_DEAD_CHAMPION, C026_GRAPHIC_CHAMPION_PORTRAITS (8 per row), C028_GRAPHIC_CHAMPION_ICONS. */
-const Graphic = { StatusBoxDeadChampion: 8, ChampionPortraits: 26, ChampionIcons: 28 } as const
+const Graphic = { StatusBoxDeadChampion: 8, ChampionPortraits: 26, ChampionIcons: 28, BorderPartyShield: 37 } as const
 /** G2078 / G2079, G2080 / G2081. */
 const PORTRAIT_WIDTH = 32
 const PORTRAIT_HEIGHT = 29
@@ -35,6 +35,7 @@ const CHAMPION_ICON_WIDTH = 19
 const CHAMPION_ICON_HEIGHT = 14
 
 const COLOR_BLACK = 0
+const COLOR_FLESH = 10
 const COLOR_DARK_GRAY = 1
 const COLOR_GOLD = 9
 const COLOR_DARKEST_GRAY = 12
@@ -230,6 +231,8 @@ export class StatusPanel {
       return
     }
     screen.fillZone(Zone.StatusBox + index, COLOR_DARKEST_GRAY)
+    // F0292: a shielded champion's box has the shield border (party shields, fire and spell shields aren't modelled yet).
+    if (champion.shieldDefense) screen.blit(data.bitmap(Graphic.BorderPartyShield), screen.zone(Zone.StatusBox + index)!, 0, 0, COLOR_FLESH)
     if (index === party.inventoryIndex) {
       // F0354_INVENTORY_DrawStatusBoxPortrait.
       const p = champion.portraitIndex

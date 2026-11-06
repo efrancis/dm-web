@@ -142,7 +142,7 @@ export function getWoundDefense(champion: Champion, woundIndex: number): number 
   woundIndex &= ~USE_SHARP_DEFENSE
   let defense = random((champion.statistics[Statistic.Vitality].current >> 3) + 1)
   if (sharp) defense >>= 1
-  defense += champion.actionDefense
+  defense += champion.actionDefense + champion.shieldDefense
   if (champion.wounds & (1 << woundIndex)) defense -= 8 + random(4)
   if (isPartyResting()) defense >>= 1
   return Math.min(Math.max(defense >> 1, 0), 100)

@@ -7,7 +7,7 @@ import { type Dungeon, Element, getDoor, getSquareType } from '../dungeon/mockMa
 import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { Effect, type Sensors } from '../dungeon/sensors.ts'
-import { isChampionBones } from '../items/items.ts'
+import { ICON_WATER, PotionType, iconIndex, isChampionBones, itemWeight } from '../items/items.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type ThrowContext, throwLeaderHandObject } from '../items/throwing.ts'
 import type { ZoneLayout } from '../data/zoneLayout.ts'
@@ -18,6 +18,9 @@ import { MouseButton, type PointerInput } from './input.ts'
 const VI_ALTAR_ORNAMENT = 2
 /** C04_VIEW_CELL_ALCOVE. */
 const VIEW_CELL_ALCOVE = 4
+/** A full waterskin's charges; C195_ICON_POTION_EMPTY_FLASK. */
+const FULL_WATERSKIN = 3
+const ICON_EMPTY_FLASK = 195
 /** What drinking at a fountain sets CHAMPION.Water to. */
 const FULL_WATER = 2048
 /** C007_ZONE_VIEWPORT. */
@@ -151,6 +154,7 @@ export class ViewportClicks {
       if (this.onFrontOrnament(x, y)) {
         const ornament = ctx.frontOrnament()
         if (ornament !== null && ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.drop(VIEW_CELL_ALCOVE)
+        if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) this.fillAtFountain()
         return this.touchFrontWall(ahead.x, ahead.y)
       }
       return null
@@ -213,6 +217,23 @@ export class ViewportClicks {
     }
     ctx.engine.stopWaitingForInput()
     return 'dropped'
+  }
+
+  /**
+   * F0377 at a fountain with an object in hand: a waterskin fills up (3
+   * charges), an empty flask becomes a water flask; the leader carries the
+   * extra weight.
+   */
+  private fillAtFountain(): void {
+    const { party } = this
+    const held = party.leaderHandObject
+    if (!held) return
+    const icon = iconIndex(held)
+    const weight = itemWeight(held)
+    if (icon === ICON_WATER || icon === ICON_WATER + 1) held.chargeCount = FULL_WATERSKIN
+    else if (icon === ICON_EMPTY_FLASK) held.type = PotionType.WaterFlask
+    else return
+    party.champions[party.leaderIndex].load += itemWeight(held) - weight
   }
 
   /** F0372_COMMAND_ProcessType80_ClickInDungeonView_TouchFrontWallSensor: the sensors on the wall side facing the party. */

@@ -57,6 +57,8 @@ export interface Champion {
   skillRecentlyUpgraded: boolean[]
   /** CHAMPION.ActionDefense: defense added by the action being recovered from (e.g. Parry). */
   actionDefense: number
+  /** CHAMPION.ShieldDefense: defense from Ya potions, until their C72 events take it back (F0349). */
+  shieldDefense: number
   /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C0xFF_ACTION_NONE). */
   actionIndex: number
   /**
@@ -264,6 +266,7 @@ export function championFromMirrorText(text: string, placement: MirrorPlacement)
     temporaryExperience: new Array<number>(20).fill(0),
     skillRecentlyUpgraded: [false, false, false, false],
     actionDefense: 0,
+    shieldDefense: 0,
     actionIndex: 255,
     actionDisabled: false,
     enableActionEvent: null,

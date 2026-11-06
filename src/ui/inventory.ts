@@ -1,4 +1,5 @@
 import type { A36MData } from '../data/a36m.ts'
+import type { TickEngine } from '../core/tickEngine.ts'
 import { TEXTS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
@@ -76,6 +77,9 @@ const Text = { Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, 
 /** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
 const SKILL_LEVEL_NAMES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
 const BASE_SKILL_NAMES = [0, 1, 3, 2]
+/** C163_ICON_POTION_WATER_FLASK; '_', the character before the power runes in the font. */
+const ICON_WATER_FLASK = 163
+const FIRST_POWER_SYMBOL_CHARACTER = 95
 /** C205_ICON_MOUTH_OPEN (the next icon is the closed mouth). */
 const ICON_MOUTH_OPEN = 205
 /** F0349: 4 frames of the chewing mouth, F0022_MAIN_Delay(8) each. */
@@ -114,6 +118,7 @@ const pad3 = (value: number) => String(value).padStart(3, ' ')
  */
 export class InventoryView {
   private readonly party: Party
+  private readonly engine: TickEngine
   private readonly viewport: Surface
   private readonly data: A36MData
   /** G0331_B_PressingEye. */
@@ -128,6 +133,7 @@ export class InventoryView {
   /** `viewport`: the viewport bitmap the sheet is drawn in. */
   constructor(input: PointerInput, screen: Surface, viewport: Surface, data: A36MData, party: Party, revive: ReviveContext) {
     this.party = party
+    this.engine = revive.engine
     this.viewport = viewport
     this.data = data
     const isOpen = () => party.inventoryIndex !== NO_CHAMPION
@@ -208,7 +214,7 @@ export class InventoryView {
       if (party.candidateIndex !== NO_CHAMPION && !this.isRenaming) this.pressingMouth = true
       return
     }
-    const result = putToMouth(party, party.inventoryIndex, this.releaseThing)
+    const result = putToMouth(this.engine, party, party.inventoryIndex, this.releaseThing)
     if (result === 'nothing') return
     if (result === 'ate') this.chewingSince = performance.now()
     requestPlaySound(Sound.Swallow, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
@@ -373,7 +379,7 @@ export class InventoryView {
   }
 
   /**
-   * Port of F0342_INVENTORY_DrawPanel_Object for weapons, armour and junk:
+   * Port of F0342_INVENTORY_DrawPanel_Object for weapons, armour, potions and junk:
    * the icon in its circle, the name, then whether it is consumable and
    * what it weighs, in lines of up to 18 characters (F0335), and the eye
    * (F0339). Cursed, poisoned and broken objects don't exist yet.
@@ -382,7 +388,13 @@ export class InventoryView {
     const { viewport: v, data } = this
     v.blitZone(data.bitmap(Graphic.PanelEmpty), Zone.Panel, COLOR_RED)
     v.blitZone(data.bitmap(Graphic.ObjectDescriptionCircle), Zone.ObjectDescriptionCircle, COLOR_DARKEST_GRAY)
-    v.printZone(Zone.ObjectName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, panelObjectName(item, this.party.champions.map((c) => c.name)))
+    let name = panelObjectName(item, this.party.champions.map((c) => c.name))
+    // A priest sees a potion's power rune ('_' precedes the runes in the font); BUG0_49: an empty flask's too.
+    const viewer = this.party.champions[this.party.inventoryIndex]
+    if (item.thingType === ThingType.Potion && iconIndex(item) !== ICON_WATER_FLASK && viewer && getSkillLevel(viewer, Skill.Priest) > 1) {
+      name = `${String.fromCharCode(FIRST_POWER_SYMBOL_CHARACTER + Math.trunc((item.power ?? 0) / 40))} ${name}`
+    }
+    v.printZone(Zone.ObjectName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, name)
     drawIconInZone(v, data, Zone.ObjectDescriptionIcon, iconIndex(item))
     const { x } = topLeft(v, Zone.ObjectDescription)
     let y = OBJECT_ATTRIBUTES_Y
@@ -392,8 +404,8 @@ export class InventoryView {
         y += LINE_HEIGHT
       }
     }
-    // MASK0x0001_DESCRIPTION_CONSUMABLE: food has bit 0 of its allowed slots set (F0336).
-    if (item.thingType === ThingType.Junk && objectInfo(item).allowedSlots & 0x0001) describe(`(${TEXTS[Text.Consumable]})`)
+    // MASK0x0001_DESCRIPTION_CONSUMABLE: food and drinkable potions have bit 0 of their allowed slots set (F0336).
+    if ((item.thingType === ThingType.Junk || item.thingType === ThingType.Potion) && objectInfo(item).allowedSlots & 0x0001) describe(`(${TEXTS[Text.Consumable]})`)
     const weight = itemWeight(item)
     const kilos = Math.trunc(weight / 10)
     describe(TEXTS[Text.Weighs] + kilos + TEXTS[Text.DecimalSeparator] + (weight - kilos * 10) + TEXTS[Text.KilogramWithPeriod])

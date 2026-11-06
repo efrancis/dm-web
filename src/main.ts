@@ -20,6 +20,7 @@ import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
+import { registerPotionEvents } from './party/eating.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
@@ -142,6 +143,7 @@ const soundOutput = new WebAudioOutput(a36m.dat)
 setSoundOutput(soundOutput)
 for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => soundOutput.resume())
 registerChampionActionEvents(engine, party)
+registerPotionEvents(engine, party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
 const experience: ExperienceContext = {
@@ -255,6 +257,7 @@ const resumeSavedGame = () => {
 const saveMenu = new SaveMenu({ ...saveContext, dialog, quit: () => location.reload(), resumeSavedGame })
 inventory.saveGame = () => void saveMenu.open()
 inventory.releaseThing = (thingType) => objects.releaseThing(thingType)
+projectiles.releaseThing = (thingType) => objects.releaseThing(thingType)
 /** DEFS.H texts for loading (F0435, F0462). */
 const LoadText = { GameLoaded: 78, CantFindSavedGame: 80, NotTheSameGame: 85, GameDamaged: 86, Loading: 88, Ok: 105, Cancel: 106 } as const
 const IMPORT = 'IMPORT'

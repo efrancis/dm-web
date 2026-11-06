@@ -192,6 +192,7 @@ export interface DatScroll {
 export interface DatPotion {
   readonly power: number
   readonly type: number
+  readonly doNotDiscard: boolean
 }
 
 export interface DatContainer {
@@ -454,7 +455,7 @@ function decodeThings(records: number[][][]): DatThings {
     })),
     armours: records[DatThingType.Armour].map(([, w]) => ({ type: bits(w, 0, 7), doNotDiscard: flag(w, 7), cursed: flag(w, 8), chargeCount: bits(w, 9, 4), broken: flag(w, 13) })),
     scrolls: records[DatThingType.Scroll].map(([, w]) => ({ textThingIndex: bits(w, 0, 10), closed: bits(w, 10, 6) })),
-    potions: records[DatThingType.Potion].map(([, w]) => ({ power: bits(w, 0, 8), type: bits(w, 8, 7) })),
+    potions: records[DatThingType.Potion].map(([, w]) => ({ power: bits(w, 0, 8), type: bits(w, 8, 7), doNotDiscard: flag(w, 15) })),
     containers: records[DatThingType.Container].map(([, slot, w]) => ({ slot, type: bits(w, 1, 2) })),
     junks: records[DatThingType.Junk].map(([, w]) => ({ type: bits(w, 0, 7), doNotDiscard: flag(w, 7), cursed: flag(w, 8), chargeCount: bits(w, 14, 2) })),
     next: records.map((list) => list.map((r) => r[0])),
@@ -629,6 +630,10 @@ function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
       const { type, chargeCount, doNotDiscard } = dat.things.junks[thing.index]
       return { thingType: ThingType.Junk, type, chargeCount, doNotDiscard }
     }
+    case DatThingType.Potion: {
+      const { type, power, doNotDiscard } = dat.things.potions[thing.index]
+      return { thingType: ThingType.Potion, type, power, doNotDiscard }
+    }
     default:
       return null
   }
@@ -720,7 +725,7 @@ const ELEMENT_FAKEWALL = 6
  * Convert maps 0 .. mapCount - 1 into the game's Dungeon (map indices must
  * stay those of the file, so only a leading run of maps can be loaded).
  * Fake walls become walls or corridor, teleporters to maps that
- * aren't loaded are closed, and scrolls, potions and containers are left
+ * aren't loaded are closed, and scrolls and containers are left
  * out; each is reported in `notes`.
  */
 export function buildDungeon(dat: DungeonDat, mapCount = dat.maps.length): LoadedDungeon {
@@ -879,7 +884,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const where = `map ${m.index}`
   if (left.fakeWalls) note(`${where}: ${left.fakeWalls} fake walls as wall or corridor${left.imaginaryWalls ? `, ${left.imaginaryWalls} of them walk-through` : ''}`)
   if (left.teleporters) note(`${where}: ${left.teleporters} teleporters to maps that aren't loaded closed`)
-  if (left.objects) note(`${where}: ${left.objects} scrolls, potions and containers left out`)
+  if (left.objects) note(`${where}: ${left.objects} scrolls and containers left out`)
   if (left.possessions) note(`${where}: ${left.possessions} objects carried by creatures left out`)
 
   return {
