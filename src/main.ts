@@ -21,6 +21,7 @@ import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creat
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { toggleInventory } from './party/partyActions.ts'
+import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { AttackType, type DeathContext, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
@@ -203,6 +204,8 @@ const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, 
 const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience })
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
+// Dragging a status box onto another swaps the two champions (not in 3.6).
+statusPanel.swapChampions = (a, b) => swapChampions({ party, dungeon, engine, projectiles, championsSwapped: (x, y) => actionArea.championsSwapped(x, y) }, a, b)
 /** F0319: a dead champion's objects and bones fall onto the party's square. */
 const death: DeathContext = { party, dungeon, mover, objects, actingChampion: () => actionArea.actingChampion, clearActingChampion: () => actionArea.clearActingChampion() }
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION
@@ -560,6 +563,7 @@ startLoop((dtMs) => {
   }
   movementArrows.draw(now)
   messages.draw()
+  statusPanel.drawDraggedBox()
   // F0034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).
   if (party.leaderHandObject && !inventory.examiningHeldObject) {
     screen.printZone(ZONE_LEADER_HAND_OBJECT_NAME, COLOR_CYAN, COLOR_BLACK, leaderHandObjectName(party.leaderHandObject, party.champions.map((c) => c.name)).padEnd(OBJECT_NAME_LENGTH))

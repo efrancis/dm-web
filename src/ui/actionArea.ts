@@ -225,6 +225,12 @@ export class ActionArea {
     this.actionList = []
   }
 
+  /** Two champions' status boxes were swapped (party/reorder.ts): no action menu stays open, and the damage shown follows its champion. */
+  championsSwapped(a: number, b: number): void {
+    this.clearActingChampion()
+    if (this.damage) this.damage.championIndex = this.damage.championIndex === a ? b : this.damage.championIndex === b ? a : this.damage.championIndex
+  }
+
   private flash(zone: number): void {
     this.highlight = { zone, until: performance.now() + CLICK_HIGHLIGHT_MS }
   }

@@ -3,9 +3,9 @@ import type { A36MData } from '../data/a36m.ts'
 import { CHAMPION_COLORS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { type Champion, Slot } from '../party/champion.ts'
-import { clickInStatusBox, toggleInventory } from '../party/partyActions.ts'
+import { clickInStatusBox, setLeader, toggleInventory } from '../party/partyActions.ts'
 import { NO_TRANSPARENCY, type Surface, areaToBox } from '../render/surface.ts'
-import { MouseButton, type PointerInput } from './input.ts'
+import { MouseButton, type PointerInput, type ScreenPoint } from './input.ts'
 import { drawSlot } from './slots.ts'
 
 /** Zones, + champion index (CHAMDRAW.C). */
@@ -41,6 +41,8 @@ const COLOR_DARKEST_GRAY = 12
 const COLOR_LIGHTEST_GRAY = 13
 
 const MAX_CHAMPIONS = 4
+/** Pixels the pointer must move with the button held before a press on a status box becomes a drag. */
+const DRAG_THRESHOLD = 3
 /** G2051_ai_Zone_ChampionIconRegion: x, y, width, height. */
 const CHAMPION_ICON_REGION = [274, 0, 46, 29] as const
 
@@ -64,6 +66,15 @@ export class StatusPanel {
    * NO_CHAMPION.
    */
   private carriedIconIndex: number = NO_CHAMPION
+  /**
+   * A status box being dragged (not in 3.6): from which champion, where the
+   * press was, who led before it, and whether the pointer has moved enough
+   * to make it a drag rather than a click.
+   */
+  private drag: { from: number; start: ScreenPoint; previousLeader: number; moved: boolean } | null = null
+  private readonly input: PointerInput
+  /** Swap two champions' boxes (party/reorder.ts), set by the game. */
+  swapChampions: (a: number, b: number) => void = () => {}
 
   /**
    * `onHand`: a left click on a champion's ready or action hand
@@ -74,6 +85,8 @@ export class StatusPanel {
     this.party = party
     this.screen = screen
     this.data = data
+    this.input = input
+    input.onRelease(() => this.drop())
     const box = (zone: number) => areaToBox(screen.zone(zone)!)
     // G0455 (hands, names) and G0447 (the rest), the primary inputs: register them first.
     const noCandidate = () => party.candidateIndex === NO_CHAMPION
@@ -95,7 +108,17 @@ export class StatusPanel {
       // With a candidate (G0299) status boxes and inventory toggles are ignored.
       input.addRegion({ box: box(Zone.BarGraphs + i), buttons: MouseButton.Left, enabled: () => i < party.champions.length && noCandidate(), onPress: () => toggleInventory(party, i) })
       const nameBox = box(Zone.Name + i)
-      input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Left, enabled: noCandidate, onPress: (p) => clickInStatusBox(party, i, boxContains(nameBox, p.x, p.y)) })
+      input.addRegion({
+        box: box(Zone.StatusBox + i),
+        buttons: MouseButton.Left,
+        enabled: noCandidate,
+        onPress: (p) => {
+          const onName = boxContains(nameBox, p.x, p.y)
+          // Where a press only makes the champion leader, it may also begin dragging the box.
+          if (i < party.champions.length && (onName || i === party.inventoryIndex)) this.drag = { from: i, start: p, previousLeader: party.leaderIndex, moved: false }
+          clickInStatusBox(party, i, onName)
+        },
+      })
       input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Right, enabled: () => i < party.champions.length && noCandidate(), onPress: () => toggleInventory(party, i) })
     }
   }
@@ -156,6 +179,44 @@ export class StatusPanel {
 
   draw(): void {
     this.party.champions.forEach((champion, i) => this.drawStatusBox(champion, i))
+  }
+
+  /** The status box under a screen point, if it has a champion. */
+  private boxAt(p: ScreenPoint | null): number {
+    if (!p) return NO_CHAMPION
+    for (let i = 0; i < this.party.champions.length; i++) {
+      const z = this.screen.zone(Zone.StatusBox + i)
+      if (z && boxContains(areaToBox(z), p.x, p.y)) return i
+    }
+    return NO_CHAMPION
+  }
+
+  /** A dragged box follows the pointer, its place left empty, once the pointer has moved a few pixels. Draw it over everything else. */
+  drawDraggedBox(): void {
+    const drag = this.drag
+    const p = this.input.position
+    if (!drag || !p) return
+    if (!drag.moved && Math.abs(p.x - drag.start.x) + Math.abs(p.y - drag.start.y) < DRAG_THRESHOLD) return
+    drag.moved = true
+    const { screen } = this
+    const zone = screen.zone(Zone.StatusBox + drag.from)
+    if (!zone) return
+    const pixels = new Uint8Array(zone.width * zone.height)
+    for (let y = 0; y < zone.height; y++) pixels.set(screen.pixels.subarray((zone.y + y) * screen.width + zone.x, (zone.y + y) * screen.width + zone.x + zone.width), y * zone.width)
+    screen.fill(zone, COLOR_BLACK)
+    const x = Math.max(0, Math.min(screen.width - zone.width, zone.x + p.x - drag.start.x))
+    const y = Math.max(0, Math.min(screen.height - zone.height, zone.y + p.y - drag.start.y))
+    screen.blit({ width: zone.width, height: zone.height, pixels }, { x, y, width: zone.width, height: zone.height })
+  }
+
+  /** Releasing a dragged box over another one swaps the two champions; the press doesn't change the leader then. */
+  private drop(): void {
+    const drag = this.drag
+    this.drag = null
+    if (!drag?.moved) return
+    setLeader(this.party, drag.previousLeader)
+    const target = this.boxAt(this.input.position)
+    if (target !== NO_CHAMPION && target !== drag.from) this.swapChampions(drag.from, target)
   }
 
   private drawStatusBox(champion: Champion, index: number): void {
