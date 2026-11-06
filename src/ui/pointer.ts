@@ -12,8 +12,13 @@ type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 const PointerType = { Arrow: 0, Hand: 1, Object: 2 } as const
 type PointerType = (typeof PointerType)[keyof typeof PointerType]
 
-/** G3115: each pointer's hot spot; an object's is the middle of its 18 x 18 bitmap (icon and shadow). */
+/** G3115: each pointer's hot spot; an object's is the middle of its 18 x 18 bitmap (icon and shadow); a champion icon's (10, 7) of 21 x 16. */
 const OBJECT_HOTSPOT = 8
+const CHAMPION_ICON_HOTSPOT = { x: 10, y: 7 } as const
+/** C028_GRAPHIC_CHAMPION_ICONS: one 19 x 14 arrow per view-relative facing. */
+const GRAPHIC_CHAMPION_ICONS = 28
+const CHAMPION_ICON_WIDTH = 19
+const CHAMPION_ICON_HEIGHT = 14
 /** G2185 / G2186: the shadow's offset. */
 const SHADOW_OFFSET = 2
 /** Sprite colour 0 is transparent; the pointer bitmaps use colour 12 (black in G3197) for black. */
@@ -57,6 +62,40 @@ function objectPointerBitmap(icon: IndexedBitmap): IndexedBitmap {
   return { width: size, height: size, pixels }
 }
 
+/**
+ * F0070 / F1037_Mouse2 with transparent colour 0: the champion's icon
+ * (F0622: their colour, the arrow of their facing) over its shadow 2
+ * pixels down and right (G3100), colours 0 and 12 swapped (G3101).
+ */
+function championIconPointerBitmap(arrows: IndexedBitmap, color: number, facing: number): IndexedBitmap {
+  const w = CHAMPION_ICON_WIDTH
+  const h = CHAMPION_ICON_HEIGHT
+  const icon = new Uint8Array(w * h).fill(color)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = arrows.pixels[y * arrows.width + facing * w + x]
+      if (c !== COLOR_DARKEST_GRAY) icon[y * w + x] = c
+    }
+  }
+  const width = w + SHADOW_OFFSET
+  const height = h + SHADOW_OFFSET
+  const pixels = new Uint8Array(width * height).fill(COLOR_DARKEST_GRAY)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = icon[y * w + x]
+      if (c !== 0 && c !== COLOR_DARKEST_GRAY) pixels[(y + SHADOW_OFFSET) * width + x + SHADOW_OFFSET] = 0
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = icon[y * w + x]
+      if (c !== 0) pixels[y * width + x] = c
+    }
+  }
+  for (let i = 0; i < pixels.length; i++) pixels[i] = pixels[i] === 0 ? COLOR_DARKEST_GRAY : pixels[i] === COLOR_DARKEST_GRAY ? 0 : pixels[i]
+  return { width, height, pixels }
+}
+
 function toCanvas(bitmap: IndexedBitmap): OffscreenCanvas {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   const ctx = canvas.getContext('2d')!
@@ -80,13 +119,28 @@ export class SoftwarePointer {
   private readonly arrow = toCanvas(decodeSprite(ARROW_POINTER))
   private readonly hand = toCanvas(decodeSprite(HAND_POINTER))
   private readonly objects = new Map<number, OffscreenCanvas>()
+  private readonly championIcons = new Map<string, OffscreenCanvas>()
 
   constructor(data: A36MData) {
     this.data = data
   }
 
-  draw(ctx: Ctx2D, point: ScreenPoint | null, party: Party): void {
+  /**
+   * `carriedChampion`: a champion icon on the pointer (C3_POINTER_CHAMPION_ICON,
+   * F0070), in their colour and facing (view-relative); it replaces any other pointer.
+   */
+  draw(ctx: Ctx2D, point: ScreenPoint | null, party: Party, carriedChampion: { color: number; facing: number } | null = null): void {
     if (!point) return
+    if (carriedChampion) {
+      const key = `${carriedChampion.color},${carriedChampion.facing}`
+      let canvas = this.championIcons.get(key)
+      if (!canvas) {
+        canvas = toCanvas(championIconPointerBitmap(this.data.bitmap(GRAPHIC_CHAMPION_ICONS), carriedChampion.color, carriedChampion.facing))
+        this.championIcons.set(key, canvas)
+      }
+      ctx.drawImage(canvas, point.x - CHAMPION_ICON_HOTSPOT.x, point.y - CHAMPION_ICON_HOTSPOT.y)
+      return
+    }
     const held = party.leaderHandObject
     const type = pointerType(point, party, held !== null)
     if (type === PointerType.Object) ctx.drawImage(this.objectPointer(iconIndex(held!)), point.x - OBJECT_HOTSPOT, point.y - OBJECT_HOTSPOT)

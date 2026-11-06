@@ -578,7 +578,10 @@ startLoop((dtMs) => {
   if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)
   // F0444 hides the mouse pointer (M522).
-  if (!endgame.active) pointer.draw(ctx, input.position, party)
+  if (!endgame.active) {
+    statusPanel.updateCarriedChampion(input.position)
+    pointer.draw(ctx, input.position, party, statusPanel.carriedChampionIcon)
+  }
 
   display.present()
   updateHud()

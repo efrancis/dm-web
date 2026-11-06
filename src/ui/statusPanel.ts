@@ -41,6 +41,8 @@ const COLOR_DARKEST_GRAY = 12
 const COLOR_LIGHTEST_GRAY = 13
 
 const MAX_CHAMPIONS = 4
+/** G2051_ai_Zone_ChampionIconRegion: x, y, width, height. */
+const CHAMPION_ICON_REGION = [274, 0, 46, 29] as const
 
 /** M026_CHAMPION_ICON_INDEX: absolute cell or direction to view-relative 0-3. */
 const viewRelative = (value: number, partyDirection: number) => (value + 4 - partyDirection) & 3
@@ -56,6 +58,12 @@ export class StatusPanel {
   private readonly data: A36MData
   /** Whose action hand shows the acting hand frame (G0506_ui_ActingChampionOrdinal). */
   actingChampion: () => number = () => -1
+  /**
+   * G0599_ui_UseChampionIconOrdinalAsMousePointerBitmap - 1: the formation
+   * spot (0-3, view-relative) whose champion the mouse pointer carries, or
+   * NO_CHAMPION.
+   */
+  private carriedIconIndex: number = NO_CHAMPION
 
   /**
    * `onHand`: a left click on a champion's ready or action hand
@@ -69,6 +77,10 @@ export class StatusPanel {
     const box = (zone: number) => areaToBox(screen.zone(zone)!)
     // G0455 (hands, names) and G0447 (the rest), the primary inputs: register them first.
     const noCandidate = () => party.candidateIndex === NO_CHAMPION
+    // C125-C128_COMMAND_CLICK_ON_CHAMPION_ICON (G0447): pick up a champion's icon, then put it down.
+    for (let iconIndex = 0; iconIndex < 4; iconIndex++) {
+      input.addRegion({ box: box(Zone.ChampionIcon + iconIndex), buttons: MouseButton.Left, enabled: () => party.champions.length > 0, onPress: () => this.clickOnChampionIcon(iconIndex) })
+    }
     for (let i = 0; i < MAX_CHAMPIONS; i++) {
       for (const slot of [Slot.ReadyHand, Slot.ActionHand]) {
         input.addRegion({
@@ -86,6 +98,60 @@ export class StatusPanel {
       input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Left, enabled: noCandidate, onPress: (p) => clickInStatusBox(party, i, boxContains(nameBox, p.x, p.y)) })
       input.addRegion({ box: box(Zone.StatusBox + i), buttons: MouseButton.Right, enabled: () => i < party.champions.length && noCandidate(), onPress: () => toggleInventory(party, i) })
     }
+  }
+
+  /** The champion icon on the mouse pointer, if any: the champion's colour and view-relative facing. */
+  get carriedChampionIcon(): { color: number; facing: number } | null {
+    if (this.carriedIconIndex === NO_CHAMPION) return null
+    const champion = this.championInCell(this.carriedIconIndex)
+    if (!champion) return null
+    return { color: CHAMPION_COLORS[this.party.champions.indexOf(champion)], facing: viewRelative(champion.direction, this.party.direction) }
+  }
+
+  /** F0285_CHAMPION_GetIndexInCell for a view-relative formation spot: the living champion there. */
+  private championInCell(iconIndex: number): Champion | undefined {
+    const cell = (iconIndex + this.party.direction) & 3
+    return this.party.champions.find((c) => c.cell === cell && c.currentHealth)
+  }
+
+  /**
+   * Port of F0070_MOUSE_ProcessCommands125To128_ClickOnChampionIcon. With
+   * nothing carried, a living champion's icon goes onto the mouse pointer,
+   * leaving its spot empty. Then a click on any spot puts the champion
+   * there (facing the party's way); whoever stood there takes the spot
+   * the champion left.
+   */
+  clickOnChampionIcon(iconIndex: number): void {
+    const { party } = this
+    if (this.carriedIconIndex === NO_CHAMPION) {
+      if (this.championInCell(iconIndex)) this.carriedIconIndex = iconIndex
+      return
+    }
+    const from = this.carriedIconIndex
+    this.carriedIconIndex = NO_CHAMPION
+    const carried = this.championInCell(from)
+    if (!carried) return
+    carried.direction = party.direction
+    if (from === iconIndex) return
+    const other = this.championInCell(iconIndex)
+    if (other) other.cell = (from + party.direction) & 3
+    carried.cell = (iconIndex + party.direction) & 3
+  }
+
+  /**
+   * C33_MOUSE_EVENT_LEAVE_CHAMPION_ICON_REGION: once the pointer leaves the
+   * formation (G2051_ai_Zone_ChampionIconRegion), the carried champion goes
+   * back to its spot (F0703_ReleaseChampionIcon). So does one who died
+   * meanwhile (F0319).
+   */
+  updateCarriedChampion(pointer: { x: number; y: number } | null): void {
+    if (this.carriedIconIndex === NO_CHAMPION) return
+    if (!this.championInCell(this.carriedIconIndex)) {
+      this.carriedIconIndex = NO_CHAMPION
+      return
+    }
+    const [x, y, width, height] = CHAMPION_ICON_REGION
+    if (!pointer || pointer.x < x || pointer.x >= x + width || pointer.y < y || pointer.y >= y + height) this.clickOnChampionIcon(this.carriedIconIndex)
   }
 
   draw(): void {
@@ -142,7 +208,10 @@ export class StatusPanel {
 
   /** F0292 MASK0x0400_ICON (F0622, F0621): the champion's colour in the formation, with an arrow for where they face. */
   private drawChampionIcon(champion: Champion, index: number): void {
-    const zone = Zone.ChampionIcon + viewRelative(champion.cell, this.party.direction)
+    const iconIndex = viewRelative(champion.cell, this.party.direction)
+    // F0070 blacks out the spot of the icon on the mouse pointer.
+    if (iconIndex === this.carriedIconIndex) return
+    const zone = Zone.ChampionIcon + iconIndex
     const area = this.screen.zone(zone)
     if (!area) return
     this.screen.fill(area, COLOR_BLACK)
