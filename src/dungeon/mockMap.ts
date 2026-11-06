@@ -326,6 +326,16 @@ function buildMap(spec: LevelSpec, index: number): DungeonMap {
 
 export const MOCK_DUNGEON: Dungeon = { maps: LEVELS.map(buildMap) }
 
+/**
+ * F0797_STARTEND_DrawEntranceMicroDungeon: the 5 x 5 squares the entrance
+ * doors open onto, walls but for a corridor down column 2 and an opening
+ * at (1, 2). The view is from (2, 0) looking south.
+ */
+export function buildEntranceMicroDungeon(): DungeonMap {
+  return buildMap({ layout: ['##.##', '##.##', '#..##', '##.##', '##.##'], level: 0, creatureTypes: [], difficulty: 0 }, 0)
+}
+export const ENTRANCE_VIEW = { x: 2, y: 0, direction: Direction.South } as const
+
 /** Where the party starts in MOCK_DUNGEON: the west end of the top corridor, looking east down its full length. */
 export const MOCK_PARTY_START = { mapIndex: 0, x: 1, y: 1, direction: Direction.East } as const
 

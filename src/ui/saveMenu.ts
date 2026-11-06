@@ -1,5 +1,6 @@
 import { TEXTS } from '../data/tables.ts'
-import { type SaveContext, type SavedGame, checkSavedGame, saveGame } from '../save/saveGame.ts'
+import { type SaveContext, saveGame } from '../save/saveGame.ts'
+import { downloadSavedGame, importSavedGame } from '../save/files.ts'
 import { writeSavedGame } from '../save/storage.ts'
 import type { Dialog } from './dialog.ts'
 
@@ -30,8 +31,6 @@ const UNSAVED_TICKS = 100
 const EXPORT_IMPORT = 'EXPORT/IMPORT'
 const EXPORT = 'EXPORT'
 const IMPORT = 'IMPORT'
-/** The extension of exported saved games. */
-const FILE_EXTENSION = '.dm'
 
 export interface SaveMenuContext extends SaveContext {
   readonly dialog: Dialog
@@ -119,22 +118,11 @@ export class SaveMenu {
         this.saved()
         return false
       }
-      const file = await pickFile()
-      if (!file) continue
-      let save: unknown = null
-      try {
-        save = JSON.parse(await file.text())
-      } catch {
-        save = null
-      }
-      const problem = checkSavedGame(save)
-      if (problem) {
-        await dialog.ask({ message1: TEXTS[problem === 'other game' ? Text.NotTheSameGame : Text.GameDamaged], choices: [TEXTS[Text.Ok]] })
-        continue
-      }
+      const save = await importSavedGame(dialog)
+      if (!save) continue
       if (!(await this.okToLeave())) continue
       try {
-        await writeSavedGame(save as SavedGame)
+        await writeSavedGame(save)
       } catch (error) {
         console.error(error)
         await dialog.ask({ message1: TEXTS[Text.UnableToSave], choices: [TEXTS[Text.Ok]] })
@@ -144,26 +132,4 @@ export class SaveMenu {
       return true
     }
   }
-}
-
-/** Write a saved game to a file in the browser's downloads. */
-function downloadSavedGame(save: SavedGame): void {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `dungeon-master-${save.savedAt.slice(0, 19).replace(/[T:]/g, '-')}${FILE_EXTENSION}`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-/** The browser's file picker; null if the player cancels. */
-function pickFile(): Promise<File | null> {
-  return new Promise((resolve) => {
-    const picker = document.createElement('input')
-    picker.type = 'file'
-    picker.accept = `${FILE_EXTENSION},application/json`
-    picker.addEventListener('change', () => resolve(picker.files?.[0] ?? null))
-    picker.addEventListener('cancel', () => resolve(null))
-    picker.click()
-  })
 }

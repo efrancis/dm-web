@@ -2,6 +2,7 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { A36MData } from '../data/a36m.ts'
 import type { Party } from '../dungeon/party.ts'
 import { type Surface, amigaRgb } from '../render/surface.ts'
+import { FADE_STEPS, fadeStep } from '../render/fade.ts'
 import { VERTICAL_BLANK_HZ } from '../core/tickEngine.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../core/constants.ts'
 
@@ -21,8 +22,6 @@ const ZONE_SCREEN_CENTERED_DIALOG = 5
 /** F0022_MAIN_Delay counts in vertical blanks. */
 const SCREAM_DELAY_VERTICAL_BLANKS = 240
 const THE_END_DELAY_VERTICAL_BLANKS = 300
-/** F1127_TransitionFromPaletteToPalette: 15 steps, one per vertical blank. */
-const FADE_STEPS = 15
 const VERTICAL_BLANK_MS = 1000 / VERTICAL_BLANK_HZ
 /** M501_RGB_DARK_BLUE, M509_RGB_WHITE. */
 const RGB_DARK_BLUE = 0x004
@@ -35,19 +34,6 @@ const PALETTE_DARK_BLUE = amigaRgb(new Array<number>(16).fill(RGB_DARK_BLUE))
 const PALETTE_THE_END = amigaRgb([...new Array<number>(15).fill(RGB_DARK_BLUE), RGB_WHITE])
 /** G0019_aui_Graphic562_Palette_Credits. */
 const PALETTE_CREDITS = amigaRgb([0x006, 0x0aa, 0xff6, 0x840, 0xff8, 0x000, 0x080, 0xa00, 0xc84, 0xffa, 0xf84, 0xfc0, 0xfa0, 0x000, 0x620, 0xffc])
-
-/** One F1127 step toward `to`, 4 bits per component as the Amiga's palette has. */
-function fadeStep(from: Uint32Array, to: Uint32Array, step: number): Uint32Array {
-  return from.map((rgb, i) => {
-    let out = 0
-    for (const shift of [16, 8, 0]) {
-      const a = ((rgb >> shift) & 0xff) / 17
-      const b = ((to[i] >> shift) & 0xff) / 17
-      out |= Math.round(a + ((b - a) * step) / FADE_STEPS) * 17 << shift
-    }
-    return out
-  })
-}
 
 type Phase =
   | { readonly kind: 'scream' }

@@ -184,6 +184,9 @@ function compareVolumes(a: SoundVolume, b: SoundVolume): number {
   return Math.sign(loudness(a) - loudness(b))
 }
 
+/** F0709_StartSound at a given volume, outside the game (G3077_s_EntranceSoundVolume at the entrance). */
+export const startSoundAtVolume = (sound: number, volume: SoundVolume) => startSound(sound, volume)
+
 /** Port of F0709_StartSound's voice choice: a free voice, else the one started with the quieter sound (voice 0 when equal). */
 function startSound(sound: number, volume: SoundVolume): void {
   if (!output) return

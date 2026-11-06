@@ -50,6 +50,8 @@ import { type SaveContext, checkSavedGame, loadGame } from './save/saveGame.ts'
 import { readSavedGame } from './save/storage.ts'
 import { Dialog } from './ui/dialog.ts'
 import { SaveMenu } from './ui/saveMenu.ts'
+import { Entrance } from './ui/entrance.ts'
+import { importSavedGame } from './save/files.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
@@ -234,14 +236,67 @@ const resumeSavedGame = () => {
 }
 const saveMenu = new SaveMenu({ ...saveContext, dialog, quit: () => location.reload(), resumeSavedGame })
 inventory.saveGame = () => void saveMenu.open()
+/** DEFS.H texts for loading (F0435, F0462). */
+const LoadText = { GameLoaded: 78, CantFindSavedGame: 80, GameDamaged: 86, Loading: 88, Ok: 105, Cancel: 106 } as const
+const IMPORT = 'IMPORT'
+/** Whether the game has begun (F0462_START_StartGame_CPSEF); until then the entrance or a dialog has the screen. */
+let gameStarted = false
+/** While F0462's GAME LOADED dialog waits, the interface isn't drawn yet. */
+let showingGameLoaded = false
+
+/**
+ * Port of F0435_STARTEND_LoadGame for the browser's save slot (the save
+ * disk is always in the drive). Without a saved game the player may
+ * import one from a file instead. Returns whether a game was loaded.
+ */
+async function loadSavedGame(): Promise<boolean> {
+  let save = await readSavedGame().catch(() => undefined)
+  while (!save) {
+    const choice = await dialog.ask({ message1: TEXTS[LoadText.CantFindSavedGame], choices: [IMPORT, TEXTS[LoadText.Cancel]] }, 'screen')
+    if (choice === 2) return false
+    save = (await importSavedGame(dialog, 'screen')) ?? undefined
+  }
+  if (checkSavedGame(save)) {
+    await dialog.ask({ message1: TEXTS[LoadText.GameDamaged], choices: [TEXTS[LoadText.Ok]] }, 'screen')
+    return false
+  }
+  dialog.show({ message2: TEXTS[LoadText.Loading], choices: [] }, 'screen')
+  loadGame(saveContext, save)
+  saveMenu.loadGameTime = saveMenu.lastSaveTime = engine.gameTime
+  saveMenu.restartGameAllowed = true
+  return true
+}
+
+/** Port of F0462_START_StartGame_CPSEF: after loading, GAME LOADED, READY TO PLAY. waits for OK on a black screen. */
+async function startGame(loaded: boolean): Promise<void> {
+  if (loaded) {
+    showingGameLoaded = true
+    await dialog.ask({ message2: TEXTS[LoadText.GameLoaded], choices: [TEXTS[LoadText.Ok]] })
+    showingGameLoaded = false
+  }
+  dialog.close()
+  gameStarted = true
+}
+
+/** RESUME on the entrance: back to the entrance if nothing was loaded. */
+async function resume(): Promise<void> {
+  if (await loadSavedGame()) await startGame(true)
+  else {
+    dialog.close()
+    entrance.show()
+  }
+}
+
+const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()))
+// The page starts at the entrance, as the game does; or straight in the saved game after a restart
+// or an import; ?mock and ?noentrance (automated checks) skip it.
 if (sessionStorage.getItem(RESUME_KEY)) {
   sessionStorage.removeItem(RESUME_KEY)
-  const save = await readSavedGame().catch(() => undefined)
-  if (save && !checkSavedGame(save)) {
-    loadGame(saveContext, save)
-    saveMenu.loadGameTime = saveMenu.lastSaveTime = engine.gameTime
-    saveMenu.restartGameAllowed = true
-  }
+  void resume()
+} else if (useMockDungeon || params.has('noentrance')) {
+  void startGame(false)
+} else {
+  entrance.show()
 }
 if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext } })
 
@@ -311,6 +366,13 @@ function renameKeyFor(e: KeyboardEvent): number | undefined {
 
 window.addEventListener('keydown', (e) => {
   if (endgame.active) return
+  if (entrance.isShown) {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      e.preventDefault()
+      if (!e.repeat) entrance.pressReturn()
+    }
+    return
+  }
   if (dialog.isOpen) {
     // F0424: with a single choice, Return picks it; nothing else is read.
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
@@ -380,12 +442,27 @@ window.addEventListener('keydown', (e) => {
 // and the endgame takes over.
 startLoop((dtMs) => {
   const now = performance.now()
-  // F0281's rename loop holds the game.
-  // F0281's rename loop and the dialogs (F0424) hold the game too.
-  if (!isPartyDead(party) && !inventory.isRenaming && !dialog.isOpen) engine.frame(dtMs)
+  const ctx = display.ctx
+  if (entrance.isShown) {
+    entrance.frame(dtMs)
+    entrance.draw(ctx)
+    pointer.draw(ctx, input.position, party)
+    display.present()
+    return
+  }
+  if (!gameStarted && !showingGameLoaded) {
+    // F0435's dialogs, centered on a black screen (dialog set 1).
+    screen.pixels.fill(COLOR_BLACK)
+    if (dialog.isOpen) screen.blit(dialog.bitmap, { ...dialog.origin(screen), width: dialog.bitmap.width, height: dialog.bitmap.height })
+    screen.present(ctx, interfacePalette)
+    pointer.draw(ctx, input.position, party)
+    display.present()
+    return
+  }
+  // F0281's rename loop and the dialogs (F0424) hold the game.
+  if (gameStarted && !isPartyDead(party) && !inventory.isRenaming && !dialog.isOpen) engine.frame(dtMs)
   if (isPartyDead(party)) endgame.start()
   endgame.frame(dtMs)
-  const ctx = display.ctx
   if (endgame.ownsScreen) {
     endgame.draw(ctx)
     display.present()
@@ -438,6 +515,11 @@ startLoop((dtMs) => {
     screen.printZone(ZONE_LEADER_HAND_OBJECT_NAME, COLOR_CYAN, COLOR_BLACK, leaderHandObjectName(party.leaderHandObject, party.champions.map((c) => c.name)).padEnd(OBJECT_NAME_LENGTH))
   }
 
+  if (showingGameLoaded) {
+    // F0462 draws the interface only after GAME LOADED's OK.
+    screen.pixels.fill(COLOR_BLACK)
+    screen.blit(viewportBitmap, viewportZone)
+  }
   // During the endgame's fade to black (F0436) both palettes fade.
   const topAndBottomPalette = endgame.gamePalette(interfacePalette)
   screen.present(ctx, topAndBottomPalette, 0, MIDDLE_ROWS.first)
