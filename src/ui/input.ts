@@ -54,7 +54,8 @@ export class PointerInput {
   private readonly regions: HitRegion[] = []
   /**
    * While it returns true, only regions added with `exclusive` respond, as
-   * when F0281 replaces every input list with the rename panel's.
+   * when F0281 replaces every input list with the rename panel's; the rest
+   * of the time those regions don't.
    */
   exclusiveMode: () => boolean = () => false
   private readonly releaseListeners: (() => void)[] = []
@@ -96,11 +97,14 @@ export class PointerInput {
     this.releaseListeners.push(listener)
   }
 
+  /** When this returns true no region gets clicks (F0444 removes every input list). */
+  blocked: () => boolean = () => false
+
   private dispatch(point: ScreenPoint, button: number): void {
-    if (!button) return
+    if (!button || this.blocked()) return
     const exclusive = this.exclusiveMode()
     const region = this.regions.find(
-      (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true) && (!exclusive || this.exclusiveRegions.has(r)),
+      (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true) && exclusive === this.exclusiveRegions.has(r),
     )
     region?.onPress(point, button)
   }
