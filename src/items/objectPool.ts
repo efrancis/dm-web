@@ -27,6 +27,11 @@ const PARTY_SAFE_DISTANCE = 5
 
 const OBJECT_THING_TYPES: readonly ThingType[] = [ThingType.Weapon, ThingType.Armour, ThingType.Junk]
 
+export interface ObjectPoolSnapshot {
+  readonly unused: Readonly<Record<ThingType, number>>
+  readonly lastDiscardedThingMapIndex: Readonly<Record<ThingType, number>>
+}
+
 export class ObjectPool {
   /** Unused records per thing type. */
   private readonly unused: Record<ThingType, number>
@@ -72,6 +77,16 @@ export class ObjectPool {
       return true
     }
     return this.discardThing(thingType, dungeon, party)
+  }
+
+  /** For saving: the unused record counts and where F0165 looks next. */
+  snapshot(): ObjectPoolSnapshot {
+    return { unused: { ...this.unused }, lastDiscardedThingMapIndex: { ...this.lastDiscardedThingMapIndex } }
+  }
+
+  restore(snapshot: ObjectPoolSnapshot): void {
+    Object.assign(this.unused, snapshot.unused)
+    Object.assign(this.lastDiscardedThingMapIndex, snapshot.lastDiscardedThingMapIndex)
   }
 
   /** An object leaves the dungeon for good and its record is unused again (Next = C0xFFFF_THING_NONE). */

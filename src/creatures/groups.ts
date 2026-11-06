@@ -315,6 +315,16 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     return this.place({ type, mapIndex, x, y, direction, behavior: Behavior.Wander, centered: count === 1, creatures })
   }
 
+  /** For loading: replace every group (their events come with the timeline). */
+  restore(groups: readonly Group[]): void {
+    this.allGroups.length = 0
+    this.bySquare.clear()
+    for (const group of groups) {
+      this.allGroups.push(group)
+      if (group.x >= 0) this.bySquare.set(groupKey(group.mapIndex, group.x, group.y), group)
+    }
+  }
+
   /**
    * Place a group as the dungeon file stores it (GROUP: health and cell of
    * each creature, one direction for all), then activate it like spawn().

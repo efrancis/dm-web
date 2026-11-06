@@ -1,0 +1,146 @@
+import type { TickEngine } from '../core/tickEngine.ts'
+import type { TimelineSnapshot } from '../core/timeline.ts'
+import type { Creatures, Group } from '../creatures/groups.ts'
+import type { Door } from '../dungeon/doors.ts'
+import type { Dungeon } from '../dungeon/mockMap.ts'
+import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
+import type { Explosion, Projectile, Projectiles } from '../dungeon/projectiles.ts'
+import type { Sensor } from '../dungeon/sensors.ts'
+import type { FloorItem } from '../items/items.ts'
+import type { ObjectPool, ObjectPoolSnapshot } from '../items/objectPool.ts'
+import { resetRest } from '../party/rest.ts'
+import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
+
+/**
+ * Saved games (LOADSAVE.C F0433 / F0435), in dm-web's own format. As in
+ * 3.6 a save holds everything that can change in the whole dungeon, not
+ * only where the party has been: the party and champions with everything
+ * they carry, the clock and every pending timeline event, every map's
+ * square states (doors, pits, teleporters, fake walls), sensors, objects
+ * and creature groups, the projectiles and explosions in flight, and the
+ * object records in use. What never changes (walls, ornaments, texts,
+ * teleporter targets...) comes from DUNGEON.DAT again when loading.
+ *
+ * A save is loaded into a freshly started game, as F0435 loads one before
+ * F0462 starts it.
+ */
+
+/** Bump when the saved state changes shape; older saves are refused. */
+export const SAVE_FORMAT_VERSION = 1
+const FORMAT = 'dm-web saved game'
+/** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
+const DUNGEON = 'A36M'
+
+export interface SavedGame {
+  readonly format: typeof FORMAT
+  readonly version: number
+  readonly dungeon: typeof DUNGEON
+  /** When it was saved (ISO 8601), and some details to show about it. */
+  readonly savedAt: string
+  readonly gameTime: number
+  readonly champions: readonly string[]
+  readonly state: EncodedGraph
+}
+
+/** The game's live state, which saving reads and loading overwrites. */
+export interface SaveContext {
+  readonly dungeon: Dungeon
+  readonly party: Party
+  readonly engine: TickEngine
+  readonly creatures: Creatures
+  readonly projectiles: Projectiles
+  readonly objects: ObjectPool
+}
+
+interface SavedMap {
+  readonly attributes: number[][]
+  readonly doors: [string, Pick<Door, 'closed' | 'target'>][]
+  readonly sensors: Map<string, Sensor[]>
+  readonly floorItems: ({ x: number; y: number } & FloorItem)[]
+}
+
+interface SavedState {
+  readonly gameTime: number
+  readonly timeline: TimelineSnapshot
+  readonly party: Party
+  readonly groups: Group[]
+  readonly projectiles: Projectile[]
+  readonly explosions: Explosion[]
+  readonly objects: ObjectPoolSnapshot
+  readonly maps: SavedMap[]
+}
+
+export function saveGame(ctx: SaveContext): SavedGame {
+  const { dungeon, party, engine } = ctx
+  const state: SavedState = {
+    gameTime: engine.gameTime,
+    timeline: engine.timeline.snapshot(),
+    party,
+    groups: ctx.creatures.allGroups,
+    projectiles: ctx.projectiles.projectiles,
+    explosions: ctx.projectiles.explosions,
+    objects: ctx.objects.snapshot(),
+    maps: dungeon.maps.map((map) => ({
+      attributes: map.attributes,
+      doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target }]),
+      sensors: map.sensors as Map<string, Sensor[]>,
+      floorItems: [...map.floorItems.all()],
+    })),
+  }
+  return {
+    format: FORMAT,
+    version: SAVE_FORMAT_VERSION,
+    dungeon: DUNGEON,
+    savedAt: new Date().toISOString(),
+    gameTime: engine.gameTime,
+    champions: party.champions.map((c) => c.name),
+    state: encodeGraph(state),
+  }
+}
+
+/** Why a saved game can't be loaded, or null if it can. */
+export function checkSavedGame(file: unknown): string | null {
+  const save = file as Partial<SavedGame> | null
+  if (!save || typeof save !== 'object' || save.format !== FORMAT) return 'NOT A DM-WEB SAVED GAME'
+  if (save.dungeon !== DUNGEON) return 'SAVED GAME OF ANOTHER DUNGEON'
+  if (save.version !== SAVE_FORMAT_VERSION) return 'SAVED GAME OF ANOTHER DM-WEB VERSION'
+  if (!save.state || !Array.isArray(save.state.table)) return 'DAMAGED SAVED GAME'
+  return null
+}
+
+/**
+ * Load a saved game into a game that was just started (nothing has
+ * happened in it yet). Call checkSavedGame first.
+ */
+export function loadGame(ctx: SaveContext, save: SavedGame): void {
+  const state = decodeGraph(save.state) as SavedState
+  const { dungeon, party, engine } = ctx
+  if (state.maps.length !== dungeon.maps.length) throw new Error('The saved game has a different number of maps')
+  engine.discardQueuedCommands()
+  engine.gameTime = state.gameTime
+  engine.timeline.restore(state.timeline)
+  Object.assign(party, state.party)
+  // F0462 starts with the dungeon view: no inventory open, nobody on trial.
+  party.inventoryIndex = NO_CHAMPION
+  party.candidateIndex = NO_CHAMPION
+  resetRest()
+  state.maps.forEach((saved, index) => {
+    const map = dungeon.maps[index]
+    saved.attributes.forEach((column, x) => (map.attributes[x] = column))
+    for (const [key, { closed, target }] of saved.doors) {
+      const door = map.doors.get(key)
+      if (!door) throw new Error(`Map ${index} has no door at ${key}`)
+      door.closed = closed
+      door.target = target
+    }
+    const sensors = map.sensors as Map<string, Sensor[]>
+    sensors.clear()
+    for (const [key, list] of saved.sensors) sensors.set(key, list)
+    map.floorItems.clear()
+    for (const { x, y, cell, item } of saved.floorItems) map.floorItems.add(x, y, cell, item)
+  })
+  ctx.creatures.restore(state.groups)
+  ctx.projectiles.projectiles.splice(0, Infinity, ...state.projectiles)
+  ctx.projectiles.explosions.splice(0, Infinity, ...state.explosions)
+  ctx.objects.restore(state.objects)
+}

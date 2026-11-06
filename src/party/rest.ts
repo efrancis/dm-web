@@ -42,6 +42,12 @@ export function rest(party: Party): void {
   engine.discardQueuedCommands()
 }
 
+/** For loading: the party is awake (3.6 can't save while resting). */
+export function resetRest(): void {
+  resting = false
+  if (engine) engine.maximumVerticalBlanksPerTick = MAXIMUM_VERTICAL_BLANKS_PER_TICK
+}
+
 /** Port of F0314_CHAMPION_WakeUp: back to normal input and tick length, ending the current tick. */
 export function wakeUp(): void {
   if (!resting) return

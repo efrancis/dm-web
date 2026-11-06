@@ -46,6 +46,7 @@ import { SpellArea } from './ui/spellArea.ts'
 import { StatusPanel } from './ui/statusPanel.ts'
 import { ViewportClicks } from './ui/viewportClicks.ts'
 import { Endgame } from './ui/endgame.ts'
+import type { SaveContext } from './save/saveGame.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
@@ -218,7 +219,9 @@ let layoutOverlay: LayoutOverlay | null = null
 void LayoutOverlay.load().then((overlay) => (layoutOverlay = overlay))
 
 // Development builds expose the game state for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput } })
+/** What saving reads and loading overwrites (src/save). */
+const saveContext: SaveContext = { dungeon, party, engine, creatures, projectiles, objects }
+if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext } })
 
 /**
  * Single entry point for movement commands, shared by keyboard and mouse.

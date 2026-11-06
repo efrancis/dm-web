@@ -144,6 +144,13 @@ function isBefore(a: TimelineEvent, b: TimelineEvent): boolean {
   return slots.get(a)! < slots.get(b)!
 }
 
+export interface TimelineSnapshot {
+  /** Earliest first. */
+  readonly events: readonly { readonly event: TimelineEvent; readonly slot: number }[]
+  readonly freeSlots: readonly number[]
+  readonly nextUnusedSlot: number
+}
+
 export class Timeline {
   private events: TimelineEvent[] = []
   /**
@@ -181,6 +188,24 @@ export class Timeline {
   deleteWhere(predicate: (event: TimelineEvent) => boolean): void {
     const doomed = this.events.filter(predicate).sort((a, b) => slots.get(a)! - slots.get(b)!)
     for (const event of doomed) this.delete(event)
+  }
+
+  /** For saving: the pending events with their slots, and the slot bookkeeping (G0370, G0372, G0373). */
+  snapshot(): TimelineSnapshot {
+    return {
+      events: this.events.map((event) => ({ event, slot: slots.get(event)! })),
+      freeSlots: [...this.freeSlots],
+      nextUnusedSlot: this.nextUnusedSlot,
+    }
+  }
+
+  /** For loading: replace every pending event (handlers stay). */
+  restore(snapshot: TimelineSnapshot): void {
+    for (const { event, slot } of snapshot.events) slots.set(event, slot)
+    this.events = snapshot.events.map(({ event }) => event)
+    this.freeSlots.length = 0
+    this.freeSlots.push(...snapshot.freeSlots)
+    this.nextUnusedSlot = snapshot.nextUnusedSlot
   }
 
   /** The pending events, earliest first. */

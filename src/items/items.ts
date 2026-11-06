@@ -164,6 +164,11 @@ export class FloorItems {
     this.bySquare.set(key, list)
   }
 
+  /** Empty every square (before loading a saved game). */
+  clear(): void {
+    this.bySquare.clear()
+  }
+
   /** Take a given object off a square. */
   remove(x: number, y: number, item: Item): void {
     const list = this.bySquare.get(`${x},${y}`)
