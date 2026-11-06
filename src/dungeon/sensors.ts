@@ -394,12 +394,20 @@ export class Sensors {
    * the party (facing a set direction, if any; arriving only), C004 an
    * object of its type, C007 a creature, C008 the party carrying an object
    * of its type. A reverted sensor swaps arriving and leaving; a HOLD
-   * sensor sets its target on arrival and clears it on departure. (Objects
-   * in wall alcoves, the wall half of F0276, don't exist yet.)
+   * sensor sets its target on arrival and clears it on departure.
+   *
+   * On a wall square (an object put in or taken from an alcove, `cell` being
+   * the wall side), only that side's sensors react: C001 to the first object
+   * arriving or the last leaving, C002 to the first of its type `data`,
+   * C003 to an object of another type when the others there are all of
+   * type `data`.
    */
-  processThingAdditionOrRemoval(mapIndex: number, x: number, y: number, thing: SquareThing, partySquare: boolean, add: boolean): void {
+  processThingAdditionOrRemoval(mapIndex: number, x: number, y: number, thing: SquareThing, partySquare: boolean, add: boolean, cell = CELL_ANY): void {
     const map = this.ctx.dungeon.maps[mapIndex]
-    if (getSquareType(map, x, y) === Element.Wall) return
+    if (getSquareType(map, x, y) === Element.Wall) {
+      if (thing.kind === 'object' && cell !== CELL_ANY) this.processWallObjectAdditionOrRemoval(map, x, y, thing.item, cell, add)
+      return
+    }
     const { party } = this.ctx
     const thingType = thing.kind === 'object' ? objectType(thing.item) : -1
     const objects = map.floorItems.at(x, y)
@@ -443,6 +451,37 @@ export class Sensors {
       if (effect === Effect.Hold) effect = trigger ? Effect.Set : Effect.Clear
       else if (!trigger) continue
       if (sensor.audible) requestPlaySound(Sound.Switch, mapIndex, x, y, SoundMode.PlayIfPrioritized)
+      this.triggerEffect(map, sensor, effect, x, y, CELL_ANY)
+    }
+    this.processRotation()
+  }
+  /** The wall half of F0276: an object arrives in or leaves the alcove on side `cell` of a wall square. */
+  private processWallObjectAdditionOrRemoval(map: DungeonMap, x: number, y: number, item: Item, cell: number, add: boolean): void {
+    const thingType = objectType(item)
+    const objects = map.floorItems.at(x, y).filter((o) => o.cell === cell)
+    const containsObject = objects.length > 0
+    const containsSameType = objects.some((o) => objectType(o.item) === thingType)
+    const containsDifferentType = objects.some((o) => objectType(o.item) !== thingType)
+    for (const sensor of getSensors(map, x, y)) {
+      if (sensor.type === SensorType.Disabled || sensor.cell !== cell) continue
+      switch (sensor.type) {
+        case SensorType.WallOrnamentClick:
+          if (containsObject) continue
+          break
+        case SensorType.WallOrnamentClickWithAnyObject:
+          if (containsSameType || sensor.data !== thingType) continue
+          break
+        case SensorType.WallOrnamentClickWithSpecificObject:
+          if (containsDifferentType || sensor.data === thingType) continue
+          break
+        default:
+          continue
+      }
+      const trigger = add !== sensor.revertEffect
+      let effect: Effect = sensor.effect
+      if (effect === Effect.Hold) effect = trigger ? Effect.Set : Effect.Clear
+      else if (!trigger) continue
+      if (sensor.audible) requestPlaySound(Sound.Switch, map.index, x, y, SoundMode.PlayIfPrioritized)
       this.triggerEffect(map, sensor, effect, x, y, CELL_ANY)
     }
     this.processRotation()

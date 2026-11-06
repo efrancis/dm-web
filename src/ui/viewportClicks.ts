@@ -7,12 +7,17 @@ import { type Dungeon, Element, getDoor, getSquareType } from '../dungeon/mockMa
 import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { Effect, type Sensors } from '../dungeon/sensors.ts'
+import { isChampionBones } from '../items/items.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type ThrowContext, throwLeaderHandObject } from '../items/throwing.ts'
 import type { ZoneLayout } from '../data/zoneLayout.ts'
 import { ALCOVE_ORNAMENT_INDICES, FOUNTAIN_ORNAMENT_INDICES } from '../data/tables.ts'
 import { MouseButton, type PointerInput } from './input.ts'
 
+/** Wall ornament #2 is the Vi altar (F0096: G0266_i_CurrentMapViAltarWallOrnamentIndex). */
+const VI_ALTAR_ORNAMENT = 2
+/** C04_VIEW_CELL_ALCOVE. */
+const VIEW_CELL_ALCOVE = 4
 /** What drinking at a fountain sets CHAMPION.Water to. */
 const FULL_WATER = 2048
 /** C007_ZONE_VIEWPORT. */
@@ -33,7 +38,7 @@ export interface ViewportClickContext extends ThrowContext {
   readonly sensors: Sensors
   /** The 3.6 layout: the viewport and its click zones. */
   readonly layout: ZoneLayout
-  /** G0291 for view cells 0-3, as recorded by the last draw (viewport-local). */
+  /** G2210 for view cells 0-3 and the alcove ahead (4), as recorded by the last draw (viewport-local). */
   readonly objectGrabBoxes: readonly (Box | null)[]
   /** G0291's C05_VIEW_CELL_DOOR_BUTTON_OR_WALL_ORNAMENT for the wall ahead, as recorded by the last draw: its ornament's box, if it has one. */
   readonly frontOrnamentBox: () => Box | null
@@ -52,15 +57,16 @@ export interface ViewportClickContext extends ThrowContext {
  *   - presses the button of a door seen face-on (F0377: the door toggles
  *     next tick);
  *   - grabs the top object of a pile they click on (F0373; not from under
- *     a creature);
+ *     a creature), or from the alcove ahead;
  *   - touches the wall ahead by clicking its ornament (F0372): its sensors
  *     react (F0275), e.g. a lever or button works a door; at a fountain the
  *     leader drinks their fill.
  *
  * With an object in hand, the leader throws it by clicking the middle rows
  * of the view (F0375, left or right half), or drops it on the pile area
- * clicked (F0374): at their feet, or just ahead unless a wall is there. Or
- * they click the wall's ornament with it (a key in a keyhole).
+ * clicked (F0374): at their feet, or just ahead unless a wall is there, or
+ * into the alcove ahead by clicking it. Or they click the wall's ornament
+ * with it (a key in a keyhole).
  * Nothing happens without a leader.
  */
 export class ViewportClicks {
@@ -122,7 +128,7 @@ export class ViewportClicks {
     }
 
     if (!holding) {
-      for (let viewCell = 0; viewCell < 4; viewCell++) {
+      for (let viewCell = 0; viewCell <= VIEW_CELL_ALCOVE; viewCell++) {
         const box = ctx.objectGrabBoxes[viewCell]
         if (box && boxContains(box, x, y)) return this.grab(viewCell)
       }
@@ -142,7 +148,11 @@ export class ViewportClicks {
       for (let viewCell = 0; viewCell < 2; viewCell++) {
         if (this.inPile(viewCell, x, y)) return this.drop(viewCell)
       }
-      if (this.onFrontOrnament(x, y)) return this.touchFrontWall(ahead.x, ahead.y)
+      if (this.onFrontOrnament(x, y)) {
+        const ornament = ctx.frontOrnament()
+        if (ornament !== null && ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.drop(VIEW_CELL_ALCOVE)
+        return this.touchFrontWall(ahead.x, ahead.y)
+      }
       return null
     }
     if (this.throwIfInThrowArea(x, y, doorFront)) return 'thrown'
@@ -169,11 +179,11 @@ export class ViewportClicks {
     return true
   }
 
-  /** The square and absolute cell of a view cell (0-1: party's square, 2-3: the square ahead). */
+  /** The square and absolute cell of a view cell (0-1: party's square, 2-3: the square ahead, 4: the side of the wall ahead facing the party, as view cell 2). */
   private cellAt(viewCell: number): { x: number; y: number; cell: number } {
     const { party } = this
     const square = viewCell >= 2 ? relativeSquare(party.direction, 1, 0, party.x, party.y) : { x: party.x, y: party.y }
-    return { ...square, cell: normalizeDirection(party.direction + viewCell) }
+    return { ...square, cell: normalizeDirection(party.direction + (viewCell === VIEW_CELL_ALCOVE ? 2 : viewCell)) }
   }
 
   /** Port of F0373_COMMAND_ProcessType80_ClickInDungeonView_GrabLeaderHandObject. */
@@ -186,13 +196,22 @@ export class ViewportClicks {
     return item ? 'grabbed' : null
   }
 
-  /** Port of F0374_COMMAND_ProcessType80_ClickInDungeonView_DropLeaderHandObject (no alcoves yet). */
+  /**
+   * Port of F0374_COMMAND_ProcessType80_ClickInDungeonView_DropLeaderHandObject.
+   * A champion's bones dropped into a Vi altar start their rebirth next tick
+   * (C13_EVENT_VI_ALTAR_REBIRTH, step 2).
+   */
   private drop(viewCell: number): ViewportClickResult {
+    const { party, ctx } = this
     const { x, y, cell } = this.cellAt(viewCell)
-    const item = removeObjectFromLeaderHand(this.party)
+    const item = removeObjectFromLeaderHand(party)
     if (!item) return null
-    this.ctx.mover.placeObject(item, this.party.mapIndex, x, y, cell)
-    this.ctx.engine.stopWaitingForInput()
+    ctx.mover.placeObject(item, party.mapIndex, x, y, cell)
+    if (viewCell === VIEW_CELL_ALCOVE && ctx.frontOrnament() === VI_ALTAR_ORNAMENT && isChampionBones(item)) {
+      const championIndex = item.chargeCount ?? 0
+      ctx.engine.schedule(1, EventType.ViAltarRebirth, { mapIndex: party.mapIndex, x, y, cell, championIndex, step: 2 }, championIndex)
+    }
+    ctx.engine.stopWaitingForInput()
     return 'dropped'
   }
 

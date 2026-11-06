@@ -15,16 +15,16 @@ import { SensorType, Sensors } from './dungeon/sensors.ts'
 import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
 import { getSpellFromSymbols } from './magic/spells.ts'
-import { itemName } from './items/items.ts'
+import { itemName, leaderHandObjectName } from './items/items.ts'
 import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
-import { TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
+import { type DeathContext, TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
-import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty } from './party/revive.ts'
+import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
 import { WebAudioOutput } from './audio/webAudio.ts'
 import { ObjectPool } from './items/objectPool.ts'
@@ -44,6 +44,7 @@ import { SoftwarePointer } from './ui/pointer.ts'
 import { SpellArea } from './ui/spellArea.ts'
 import { StatusPanel } from './ui/statusPanel.ts'
 import { ViewportClicks } from './ui/viewportClicks.ts'
+import { Endgame } from './ui/endgame.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
 const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
@@ -99,14 +100,15 @@ const partyMap = () => dungeon.maps[party.mapIndex]
  * upkeep runs: doors move a state, champions turn toward whatever hit them
  * (F0390), the movement cooldown counts down, and every 64 ticks the
  * champions eat, drink, rest and regenerate (F0331). The game stops when
- * the party dies.
+ * the party dies, and the endgame begins (F0444).
  */
 const engine = new TickEngine({
   afterEvents: () => {
     stepDoors(dungeon, party)
     playPendingSounds()
-    applyPendingDamage(party)
+    applyPendingDamage(death)
   },
+  stopped: () => isPartyDead(party),
   afterTimeAdvance: (gameTime) => {
     if (!(gameTime & TORCH_BURN_INTERVAL_MASK)) decreaseTorchesLightPower(party)
     turnChampionsTowardAttackers(party, actionArea.actingChampion)
@@ -138,6 +140,7 @@ const sensors = new Sensors({ dungeon, party, engine, experience, objects, group
 const mover = new Mover({ dungeon, party, engine, sensors, creatures, projectiles })
 creatures.mover = mover
 projectiles.mover = mover
+registerViAltarRebirthEvent({ party, dungeon, engine, projectiles, objects })
 if (useMockDungeon) {
   // Test creatures: two Mummies down the west corridor, a Trolin and a
   // Screamer in the hall, a Skeleton in the south-east room; a Mummy downstairs.
@@ -154,6 +157,9 @@ if (useMockDungeon) {
 }
 
 const input = new PointerInput(display)
+// F0666_endgame quits the game; here a new one starts.
+const endgame = new Endgame(a36m, party, () => location.reload())
+input.blocked = () => endgame.active
 const pointer = new SoftwarePointer(a36m)
 // Registration order = DM's input priority: primary (status boxes) first,
 // then the secondary lists (movement arrows, or the inventory when open).
@@ -162,6 +168,8 @@ const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, 
 const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience })
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
+/** F0319: a dead champion's objects and bones fall onto the party's square. */
+const death: DeathContext = { party, dungeon, mover, objects, actingChampion: () => actionArea.actingChampion, clearActingChampion: () => actionArea.clearActingChampion() }
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION
 const movementArrows = new MovementArrows(input, screen, a36m, runCommand, movementEnabled)
 /** The Hall of Champions' mirrors (REVIVE.C). */
@@ -263,6 +271,7 @@ function renameKeyFor(e: KeyboardEvent): number | undefined {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (endgame.active) return
   if (inventory.isRenaming) {
     // F0281 reads only its own keys.
     const key = renameKeyFor(e)
@@ -312,12 +321,20 @@ window.addEventListener('keydown', (e) => {
 })
 
 // The render loop runs every display frame; the game clock only ticks when
-// DM's would. When the whole party is dead the clock stops (G0303_B_PartyDead).
+// DM's would. When the whole party is dead the clock stops (G0303_B_PartyDead)
+// and the endgame takes over.
 startLoop((dtMs) => {
   const now = performance.now()
   // F0281's rename loop holds the game.
   if (!isPartyDead(party) && !inventory.isRenaming) engine.frame(dtMs)
+  if (isPartyDead(party)) endgame.start()
+  endgame.frame(dtMs)
   const ctx = display.ctx
+  if (endgame.ownsScreen) {
+    endgame.draw(ctx)
+    display.present()
+    return
+  }
   const map = partyMap()
   const onMap = <T extends { mapIndex: number }>(things: readonly T[]) => things.filter((t) => t.mapIndex === map.index)
   screen.pixels.fill(0)
@@ -356,15 +373,18 @@ startLoop((dtMs) => {
   messages.draw()
   // F0034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).
   if (party.leaderHandObject && !inventory.examiningHeldObject) {
-    screen.printZone(ZONE_LEADER_HAND_OBJECT_NAME, COLOR_CYAN, COLOR_BLACK, itemName(party.leaderHandObject).padEnd(OBJECT_NAME_LENGTH))
+    screen.printZone(ZONE_LEADER_HAND_OBJECT_NAME, COLOR_CYAN, COLOR_BLACK, leaderHandObjectName(party.leaderHandObject, party.champions.map((c) => c.name)).padEnd(OBJECT_NAME_LENGTH))
   }
 
-  screen.present(ctx, interfacePalette, 0, MIDDLE_ROWS.first)
-  screen.present(ctx, inventory.isOpen ? interfacePalette : viewport.palette(paletteIndex()), MIDDLE_ROWS.first, MIDDLE_ROWS.last)
-  screen.present(ctx, interfacePalette, MIDDLE_ROWS.last)
+  // During the endgame's fade to black (F0436) both palettes fade.
+  const topAndBottomPalette = endgame.gamePalette(interfacePalette)
+  screen.present(ctx, topAndBottomPalette, 0, MIDDLE_ROWS.first)
+  screen.present(ctx, endgame.gamePalette(inventory.isOpen ? interfacePalette : viewport.palette(paletteIndex())), MIDDLE_ROWS.first, MIDDLE_ROWS.last)
+  screen.present(ctx, topAndBottomPalette, MIDDLE_ROWS.last)
   if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)
-  pointer.draw(ctx, input.position, party)
+  // F0444 hides the mouse pointer (M522).
+  if (!endgame.active) pointer.draw(ctx, input.position, party)
 
   display.present()
   updateHud()

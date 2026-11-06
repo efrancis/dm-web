@@ -36,6 +36,8 @@ export interface QueuedCommand {
 export interface TickHooks {
   /** After the timeline's events, before the time advances (F0320 pending damage, ...). */
   readonly afterEvents?: () => void
+  /** Checked after afterEvents: when true the loop ends there, without the time advancing (G0303_B_PartyDead). */
+  readonly stopped?: () => boolean
   /** After G0313_ul_GameTime++ (time effects, cooldown counters, ...). */
   readonly afterTimeAdvance?: (gameTime: number) => void
 }
@@ -119,6 +121,7 @@ export class TickEngine {
   private runTick(): void {
     this.timeline.process(this.gameTime)
     this.hooks.afterEvents?.()
+    if (this.hooks.stopped?.()) return
     this.gameTime++
     this.hooks.afterTimeAdvance?.(this.gameTime)
   }

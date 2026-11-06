@@ -23,6 +23,9 @@ export const ExplosionType = {
   PoisonCloud: 7,
   /** C040_EXPLOSION_SMOKE: left where a creature dies. Never carried by a projectile. */
   Smoke: 40,
+  /** C100 / C101_EXPLOSION_REBIRTH_STEP1 / 2: the flash over a Vi altar bringing a champion back (F0255). Step 1 becomes step 2 after 5 ticks. */
+  RebirthStep1: 100,
+  RebirthStep2: 101,
 } as const
 export type ExplosionType = (typeof ExplosionType)[keyof typeof ExplosionType]
 
@@ -57,7 +60,8 @@ export interface Explosion {
   readonly y: number
   /** 0-3, or CENTERED_CELL. */
   readonly cell: number
-  readonly type: ExplosionType
+  /** Changes only from RebirthStep1 to RebirthStep2. */
+  type: ExplosionType
   attack: number
 }
 
@@ -278,15 +282,22 @@ export class Projectiles {
   createExplosion(type: ExplosionType, attack: number, mapIndex: number, x: number, y: number, cell: number): void {
     const explosion: Explosion = { mapIndex, x, y, cell, type, attack }
     this.explosions.push(explosion)
-    this.engine.schedule(1, EventType.Explosion, { explosion })
+    this.engine.schedule(type === ExplosionType.RebirthStep1 ? 5 : 1, EventType.Explosion, { explosion })
     playExplosionSound(explosion)
   }
 
   /**
    * F0220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
-   * a poison cloud thins out by 3 a tick, smoke by 40.
+   * a poison cloud thins out by 3 a tick, smoke by 40; rebirth step 1
+   * turns into step 2 with a bang, for one more tick.
    */
   private processExplosion(explosion: Explosion): void {
+    if (explosion.type === ExplosionType.RebirthStep1) {
+      explosion.type = ExplosionType.RebirthStep2
+      requestPlaySound(Sound.StrongExplosion, explosion.mapIndex, explosion.x, explosion.y, SoundMode.PlayIfPrioritized)
+      this.engine.schedule(1, EventType.Explosion, { explosion })
+      return
+    }
     const thinning =
       explosion.type === ExplosionType.PoisonCloud ? (explosion.attack >= 6 ? 3 : 0) : explosion.type === ExplosionType.Smoke ? (explosion.attack > 55 ? 40 : 0) : 0
     if (thinning) {

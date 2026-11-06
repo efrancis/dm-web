@@ -1,7 +1,7 @@
 import type { A36MData } from '../data/a36m.ts'
 import { TEXTS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
-import { type Item, ThingType, iconIndex, itemName, itemWeight, objectInfo } from '../items/items.ts'
+import { type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
 import { clickOnSlot } from '../items/leaderHand.ts'
 import { type Champion, SLOT_COUNT, Skill, Statistic, getSkillLevel } from '../party/champion.ts'
 import { getMaximumLoad } from '../party/championStats.ts'
@@ -327,7 +327,7 @@ export class InventoryView {
     const { viewport: v, data } = this
     v.blitZone(data.bitmap(Graphic.PanelEmpty), Zone.Panel, COLOR_RED)
     v.blitZone(data.bitmap(Graphic.ObjectDescriptionCircle), Zone.ObjectDescriptionCircle, COLOR_DARKEST_GRAY)
-    v.printZone(Zone.ObjectName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, itemName(item))
+    v.printZone(Zone.ObjectName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, panelObjectName(item, this.party.champions.map((c) => c.name)))
     drawIconInZone(v, data, Zone.ObjectDescriptionIcon, iconIndex(item))
     const { x } = topLeft(v, Zone.ObjectDescription)
     let y = OBJECT_ATTRIBUTES_Y

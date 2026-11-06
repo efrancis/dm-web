@@ -377,14 +377,14 @@ export class Mover {
   /** F0276 for an arriving object, then F0163: link it to its square. */
   private linkObject(item: Item, end: ChainResult): void {
     const thing: SquareThing = { kind: 'object', item }
-    this.ctx.sensors.processThingAdditionOrRemoval(end.mapIndex, end.x, end.y, thing, this.isPartySquare(end.mapIndex, end.x, end.y), true)
+    this.ctx.sensors.processThingAdditionOrRemoval(end.mapIndex, end.x, end.y, thing, this.isPartySquare(end.mapIndex, end.x, end.y), true, end.cell)
     this.ctx.dungeon.maps[end.mapIndex].floorItems.add(end.x, end.y, end.cell, item)
   }
 
   /** F0267 for an object taken from a square (the top of a cell's pile, F0373): floor sensors notice it leaving. */
   removeObject(mapIndex: number, x: number, y: number, cell: number): Item | null {
     const item = this.ctx.dungeon.maps[mapIndex].floorItems.removeTop(x, y, cell)
-    if (item) this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'object', item }, this.isPartySquare(mapIndex, x, y), false)
+    if (item) this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'object', item }, this.isPartySquare(mapIndex, x, y), false, cell)
     return item
   }
 

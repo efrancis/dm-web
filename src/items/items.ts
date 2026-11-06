@@ -106,6 +106,27 @@ export function iconIndex(item: Item): number {
 /** G0352_apc_ObjectNames. */
 export const itemName = (item: Item) => OBJECT_NAMES[iconIndex(item)]
 
+/** C05_JUNK_BONES: the bones a dead champion leaves (F0319); JUNK.ChargeCount is the champion's index. */
+export const JUNK_CHAMPION_BONES = 5
+/** C147_ICON_JUNK_CHAMPION_BONES. */
+export const ICON_CHAMPION_BONES = 147
+
+export const isChampionBones = (item: Item | null): item is Item => item !== null && iconIndex(item) === ICON_CHAMPION_BONES
+
+/**
+ * The name F0034_OBJECT_DrawLeaderHandObjectName shows for an object in
+ * hand: a champion's bones are named after them. BUG7_00: the English
+ * name has no space between the champion's name and BONES.
+ */
+export function leaderHandObjectName(item: Item, championNames: readonly string[]): string {
+  return isChampionBones(item) ? `${championNames[item.chargeCount ?? 0]}${itemName(item)}` : itemName(item)
+}
+
+/** The name F0342_INVENTORY_DrawPanel_Object writes in the object description panel (here with the space). */
+export function panelObjectName(item: Item, championNames: readonly string[]): string {
+  return isChampionBones(item) ? `${championNames[item.chargeCount ?? 0]} ${itemName(item)}` : itemName(item)
+}
+
 export const weaponInfo = (item: Item) => (item.thingType === ThingType.Weapon ? WEAPON_INFO[item.type] : undefined)
 
 /** Port of F0140_DUNGEON_GetObjectWeight, in tenths of a kilo. */

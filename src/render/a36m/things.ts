@@ -5,7 +5,7 @@
  * at most one creature (or a pair of half-square creatures), then the
  * projectiles. Explosions come last, over everything on the square.
  *
- * Not yet: Rebirth explosions (Lord Chaos at the end of the game).
+ * In an alcove only the objects show, and a Vi altar's rebirth explosions.
  */
 
 import type { IndexedBitmap as Bitmap } from '../../data/graphicsDat.ts'
@@ -61,6 +61,14 @@ const ALCOVE_ZONE_SET = [-1, -1, -1, 6, -1, -1, 3, 4, 5, -1, -1, 0, 1, 2, -1, -1
 const CREATURE_ZONE_SET = [-1, 11, 12, 8, 9, 10, 5, 6, 7, -1, -1, 0, 1, 2, 3, 4, -1, -1, -1]
 const EXPLOSION_ZONE_SET = [14, 15, 16, 11, 12, 13, 8, 9, 10, -1, -1, 3, 4, 5, 6, 7, 0, 1, 2]
 
+/** C3000 / C3007: rebirth explosion steps 1 and 2, by alcove zone set. */
+const ZONE_REBIRTH_STEP1 = 3000
+const ZONE_REBIRTH_STEP2 = 3007
+/** G2037_auc_RebirthStep1ExplosionScale / G2036_auc_RebirthStep2ExplosionScale, by alcove zone set. */
+const REBIRTH_STEP1_SCALES = [15, 15, 15, 20, 20, 20, 32]
+const REBIRTH_STEP2_SCALES = [12, 12, 12, 16, 16, 16, 24]
+/** F0142's projectile aspect index for a Lightning Bolt, whose image rebirth step 1 shows. */
+const LIGHTNING_BOLT_PROJECTILE_ASPECT = 3
 /** C2500 / C2548 / C3200 / C2900 / C3014 / C3031 zones. */
 const ZONE_OBJECT = 2500
 const ZONE_ALCOVE_OBJECT = 2548
@@ -208,8 +216,8 @@ export function drawSquareThings(painter: ThingPainter, things: SquareThings, di
     } else {
       box = painter.blit(bitmap, zone, COLOR_FLESH, 0, 0)
     }
-    // G2210: the top object of a pile the party can reach (D0C front cells, D1C back cells).
-    if (box && shiftSet === 0 && lane === 0 && viewCell < 4) {
+    // G2210: the top object of a pile the party can reach (D0C front cells, D1C back cells, the alcove ahead: view cell 4).
+    if (box && shiftSet === 0 && lane === 0) {
       const previous = grabBoxes[viewCell]
       grabBoxes[viewCell] = previous ? unionBox(previous, box) : minimumGrabBox(box)
     }
@@ -256,7 +264,30 @@ export function drawSquareThings(painter: ThingPainter, things: SquareThings, di
       drawProjectile(painter, p, PROJECTILE_ASPECTS[aspect.projectile], things, direction, lane, depth, viewCell, zone)
     }
   }
-  if (!alcove) drawExplosions(painter, things, direction, viewSquare, depth, doorPass)
+  if (alcove) drawRebirthExplosions(painter, things, direction, zoneSet)
+  else drawExplosions(painter, things, direction, viewSquare, depth, doorPass)
+}
+
+/**
+ * F0115's explosion loop for the rebirth explosions, which only show in a
+ * visible alcove's cell: step 1 as a Lightning Bolt's image, step 2 as a
+ * fire explosion.
+ */
+function drawRebirthExplosions(painter: ThingPainter, things: SquareThings, direction: Direction, alcoveSet: number): void {
+  if (alcoveSet < 0) return
+  const alcoveCell = (direction + 2) & 3
+  for (const e of things.explosions) {
+    if (e.cell !== alcoveCell) continue
+    // M004_RANDOM(4) in the original; stable per explosion here so it doesn't flicker every frame.
+    const flip = ((e.x * 7 + e.y * 13 + e.cell * 5) >>> 0) & 3
+    if (e.type === ExplosionType.RebirthStep1) {
+      const graphic = FIRST_PROJECTILE_GRAPHIC + PROJECTILE_ASPECTS[LIGHTNING_BOLT_PROJECTILE_ASPECT].first + 1
+      painter.blit(painter.scaled(graphic, flip, REBIRTH_STEP1_SCALES[alcoveSet], null), ZONE_REBIRTH_STEP1 + alcoveSet, COLOR_FLESH, 0, 0)
+    } else if (e.type === ExplosionType.RebirthStep2) {
+      const bounded = Math.min(32, Math.max(4, REBIRTH_STEP2_SCALES[alcoveSet] & -2))
+      painter.blit(painter.scaled(FIRST_EXPLOSION_GRAPHIC + ExplosionAspect.Fire, flip, bounded, null), ZONE_REBIRTH_STEP2 + alcoveSet, COLOR_FLESH, 0, 0)
+    }
+  }
 }
 
 /** F0115's creature part for one view cell. Returns whether no more creatures are to be drawn on this square. */
@@ -423,7 +454,8 @@ function drawExplosions(painter: ThingPainter, things: SquareThings, direction: 
       if (depth < 4) fluxcage = true
       continue
     }
-    if (set < 0) continue
+    // Rebirth explosions are on wall squares, drawn with the alcove's objects.
+    if (set < 0 || e.type >= ExplosionType.RebirthStep1) continue
     let aspectIndex: number
     switch (e.type) {
       case ExplosionType.Fireball:

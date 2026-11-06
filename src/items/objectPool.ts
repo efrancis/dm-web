@@ -62,15 +62,21 @@ export class ObjectPool {
    * Port of F0166_DUNGEON_GetUnusedThing for objects: take a record for a
    * new object of `thingType`. With none left, F0165 frees one by removing
    * an object from the floor somewhere. Returns false when that fails too:
-   * the object isn't created.
+   * the object isn't created. `championBones` (MASK0x8000_CHAMPION_BONES):
+   * a dead champion's bones may take the junk records kept for them.
    */
-  getUnusedThing(thingType: ThingType, dungeon: Dungeon, party: Party): boolean {
-    const reserved = thingType === ThingType.Junk ? RESERVED_FOR_BONES : 0
+  getUnusedThing(thingType: ThingType, dungeon: Dungeon, party: Party, championBones = false): boolean {
+    const reserved = thingType === ThingType.Junk && !championBones ? RESERVED_FOR_BONES : 0
     if (this.unused[thingType] > reserved) {
       this.unused[thingType]--
       return true
     }
     return this.discardThing(thingType, dungeon, party)
+  }
+
+  /** An object leaves the dungeon for good and its record is unused again (Next = C0xFFFF_THING_NONE). */
+  releaseThing(thingType: ThingType): void {
+    this.unused[thingType]++
   }
 
   /**

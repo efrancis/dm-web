@@ -21,6 +21,8 @@ export const EventType = {
   Door: 10,
   /** C11_EVENT_ENABLE_CHAMPION_ACTION: the end of an action cooldown. */
   EnableChampionAction: 11,
+  /** C13_EVENT_VI_ALTAR_REBIRTH: a champion's bones in a Vi altar bring them back to life, in 3 steps. */
+  ViAltarRebirth: 13,
   /** C20_EVENT_PLAY_SOUND: a sound requested to play some ticks later (F0064 with a mode above 1). */
   PlaySound: 20,
   /** C25_EVENT_EXPLOSION. */
@@ -88,6 +90,17 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly championIndex: number
     /** EVENT.B.SlotOrdinal - 1: a slot to refill from the quiver once the action is enabled (after Throw). */
     refillSlot?: number
+  }
+  [EventType.ViAltarRebirth]: {
+    readonly mapIndex: number
+    /** The altar's square and the cell of it the bones lie in. */
+    readonly x: number
+    readonly y: number
+    readonly cell: number
+    /** EVENT.A.A.Priority: the champion whose bones they are. */
+    readonly championIndex: number
+    /** EVENT.C.A.Effect: 2, 1, then 0. */
+    readonly step: number
   }
   [EventType.PlaySound]: { readonly sound: number; readonly mapIndex: number; readonly x: number; readonly y: number }
   [EventType.Explosion]: { readonly explosion: Explosion }

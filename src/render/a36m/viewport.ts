@@ -514,7 +514,7 @@ export class ViewportA36M {
   /** The current map's colours, for the creatures drawn by things.ts. */
   private mapColors: MapColors = mapColors([])
 
-  constructor(data: A36MData, objectGrabBoxes: (Box | null)[] = [null, null, null, null]) {
+  constructor(data: A36MData, objectGrabBoxes: (Box | null)[] = [null, null, null, null, null]) {
     this.data = data
     this.objectGrabBoxes = objectGrabBoxes
   }

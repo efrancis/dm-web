@@ -1,11 +1,14 @@
 import type { TickEngine } from '../core/tickEngine.ts'
+import { EventType } from '../core/timeline.ts'
 import { random } from '../core/random.ts'
 import { CHAMPION_COLORS, SLOT_MASKS, TEXTS } from '../data/tables.ts'
 import type { ChampionMirror } from '../dungeon/DungeonLoader.ts'
 import { type Dungeon, getSensors } from '../dungeon/mockMap.ts'
 import { NO_CHAMPION, type Party, normalizeDirection } from '../dungeon/party.ts'
 import { SensorType } from '../dungeon/sensors.ts'
-import { type Item, ThingType, itemWeight, objectInfo } from '../items/items.ts'
+import { ExplosionType, type Projectiles } from '../dungeon/projectiles.ts'
+import { type Item, ThingType, isChampionBones, itemWeight, objectInfo } from '../items/items.ts'
+import type { ObjectPool } from '../items/objectPool.ts'
 import { type Champion, SLOT_COUNT, Slot, championFromMirrorText, equip } from './champion.ts'
 import { setLeader, toggleInventory } from './partyActions.ts'
 
@@ -250,3 +253,71 @@ export class ChampionRename {
   }
 }
 
+
+/** What a Vi altar's rebirth needs (F0255). */
+export interface ViAltarContext {
+  readonly party: Party
+  readonly dungeon: Dungeon
+  readonly engine: TickEngine
+  readonly projectiles: Projectiles
+  /** The bones' junk record is freed (CHANGE8_03). */
+  readonly objects: ObjectPool
+}
+
+/**
+ * Port of F0255_TIMELINE_ProcessEvent13_ViAltarRebirth. Rebirth takes 3
+ * steps, a C13 event each: step 2 makes the rebirth explosion in the
+ * altar's cell; 5 ticks later step 1 takes the champion's bones out of the
+ * altar (no sensor notices: F0164 only unlinks them), or stops there if
+ * they are gone; the next tick, step 0 brings the champion back (F0283).
+ */
+export function registerViAltarRebirthEvent(ctx: ViAltarContext): void {
+  const { engine, dungeon } = ctx
+  engine.timeline.on(EventType.ViAltarRebirth, (event) => {
+    const { mapIndex, x, y, cell, championIndex, step } = event.payload
+    const next = (ticks: number) =>
+      engine.timeline.add({ ...event, tickToExecute: event.tickToExecute + ticks, payload: { ...event.payload, step: step - 1 } })
+    switch (step) {
+      case 2:
+        ctx.projectiles.createExplosion(ExplosionType.RebirthStep1, 0, mapIndex, x, y, cell)
+        next(5)
+        break
+      case 1: {
+        const floorItems = dungeon.maps[mapIndex].floorItems
+        const bones = floorItems.at(x, y).find((f) => f.cell === cell && isChampionBones(f.item) && (f.item.chargeCount ?? 0) === championIndex)
+        if (!bones) break
+        floorItems.remove(x, y, bones.item)
+        // BUG0_25 fixed by CHANGE8_03: the bones' record becomes unused.
+        ctx.objects.releaseThing(ThingType.Junk)
+        next(1)
+        break
+      }
+      case 0:
+        viAltarRebirth(ctx.party, championIndex)
+    }
+  })
+}
+
+/**
+ * Port of F0283_CHAMPION_ViAltarRebirth. The champion comes back empty
+ * handed (everything was dropped when they died), in their cell or, if a
+ * living champion took it meanwhile, the first free one from the north
+ * west. Their maximum health drops by a 64th plus 1 (not below 25) and
+ * they start with half of it; stamina and mana stay as they were.
+ */
+export function viAltarRebirth(party: Party, index: number): void {
+  const champion = party.champions[index]
+  // F0285_CHAMPION_GetIndexInCell: only living champions occupy a cell.
+  const occupied = (cell: number) => party.champions.some((c) => c.cell === cell && c.currentHealth)
+  if (occupied(champion.cell)) {
+    let cell = 0
+    while (occupied(cell)) cell++
+    champion.cell = cell
+  }
+  champion.load = 0
+  champion.slots.fill(null)
+  const maximumHealth = champion.maximumHealth
+  champion.maximumHealth = Math.max(25, maximumHealth - (maximumHealth >> 6) - 1)
+  champion.currentHealth = champion.maximumHealth >> 1
+  champion.direction = party.direction
+}

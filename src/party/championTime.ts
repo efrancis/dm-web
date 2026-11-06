@@ -1,6 +1,10 @@
 import { random, scaledProduct } from '../core/random.ts'
+import type { Dungeon } from '../dungeon/mockMap.ts'
+import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, isCandidate } from '../dungeon/party.ts'
-import { type Champion, Skill, Statistic, getSkillLevel } from './champion.ts'
+import { type Item, JUNK_CHAMPION_BONES, ThingType, itemWeight } from '../items/items.ts'
+import type { ObjectPool } from '../items/objectPool.ts'
+import { type Champion, Skill, Slot, Statistic, equip, getSkillLevel } from './champion.ts'
 import { USE_SHARP_DEFENSE, getWoundDefense, statisticAdjustedAttack } from './championStats.ts'
 import { setLeader } from './partyActions.ts'
 
@@ -109,9 +113,20 @@ export function decrementStamina(champion: Champion, decrement: number): void {
   }
 }
 
+/** What a champion's death changes besides the party: their objects and bones go on the floor (F0318, F0319). */
+export interface DeathContext {
+  readonly party: Party
+  readonly dungeon: Dungeon
+  readonly mover: Mover
+  readonly objects: ObjectPool
+  /** G0506_ui_ActingChampionOrdinal - 1, and F0388_MENUS_ClearActingChampion. */
+  readonly actingChampion: () => number
+  readonly clearActingChampion: () => void
+}
+
 /** Port of F0320_CHAMPION_ApplyAndDrawPendingDamageAndWounds. */
-export function applyPendingDamage(party: Party): void {
-  party.champions.forEach((champion, index) => {
+export function applyPendingDamage(ctx: DeathContext): void {
+  ctx.party.champions.forEach((champion, index) => {
     const damage = champion.pendingDamage
     if (!damage) return
     champion.pendingDamage = 0
@@ -119,23 +134,62 @@ export function applyPendingDamage(party: Party): void {
     champion.wounds |= champion.pendingWounds
     champion.pendingWounds = 0
     const health = champion.currentHealth - damage
-    if (health <= 0) killChampion(party, index)
+    if (health <= 0) killChampion(ctx, index)
     else champion.currentHealth = health
   })
 }
 
+/** G0057_ai_Graphic562_SlotDropOrder: the order F0318 drops a dead champion's objects in. */
+const SLOT_DROP_ORDER: readonly number[] = [
+  Slot.Feet, Slot.Legs, Slot.QuiverLine2_2, Slot.QuiverLine1_2, Slot.QuiverLine2_1, Slot.QuiverLine1_1, Slot.Pouch2, Slot.Pouch1, Slot.Torso,
+  Slot.BackpackLine1_1, Slot.BackpackLine2_2, Slot.BackpackLine2_3, Slot.BackpackLine2_4, Slot.BackpackLine2_5, Slot.BackpackLine2_6,
+  Slot.BackpackLine2_7, Slot.BackpackLine2_8, Slot.BackpackLine2_9, Slot.BackpackLine1_2, Slot.BackpackLine1_3, Slot.BackpackLine1_4,
+  Slot.BackpackLine1_5, Slot.BackpackLine1_6, Slot.BackpackLine1_7, Slot.BackpackLine1_8, Slot.BackpackLine1_9, Slot.Neck, Slot.Head,
+  Slot.ReadyHand, Slot.ActionHand,
+]
+
 /**
- * Port of F0319_CHAMPION_Kill, minus objects and bones: the champion drops
- * their runes, and leadership and spellcasting pass to the first living
- * champion. Returns true when the whole party is dead (G0303_B_PartyDead).
+ * Port of F0318_CHAMPION_DropAllObjects: everything the champion carries
+ * falls onto their cell of the party's square, through F0267 (floor
+ * sensors notice, a lit torch goes out, an Illumulet stops shining).
  */
-export function killChampion(party: Party, index: number): boolean {
+function dropAllObjects(ctx: DeathContext, index: number): void {
+  const { party } = ctx
   const champion = party.champions[index]
+  for (const slot of SLOT_DROP_ORDER) {
+    const item = champion.slots[slot]
+    if (!item) continue
+    party.magicalLightAmount += equip(champion, slot, null, itemWeight)
+    ctx.mover.placeObject(item, party.mapIndex, party.x, party.y, champion.cell)
+  }
+}
+
+/**
+ * Port of F0319_CHAMPION_Kill. The champion drops everything they carry,
+ * then their bones (JUNK C05_JUNK_BONES, never discarded, ChargeCount =
+ * the champion's index) appear in their cell, if a junk record is left
+ * (F0166 keeps 3 for bones). They lose their runes, face the party's
+ * direction and their status box shows them dead. Leadership and
+ * spellcasting pass to the first living champion. Returns true when the
+ * whole party is dead (G0303_B_PartyDead); BUG0_43: a candidate on trial
+ * in a mirror counts as alive. Poison doesn't exist yet.
+ */
+export function killChampion(ctx: DeathContext, index: number): boolean {
+  const { party } = ctx
+  const champion = party.champions[index]
+  if (index === ctx.actingChampion()) ctx.clearActingChampion()
   champion.currentHealth = 0
-  champion.symbols = []
-  champion.symbolStep = 0
-  champion.direction = party.direction
+  // F0355 with C04_CHAMPION_CLOSE_INVENTORY.
   if (party.inventoryIndex === index) party.inventoryIndex = NO_CHAMPION
+  dropAllObjects(ctx, index)
+  if (ctx.objects.getUnusedThing(ThingType.Junk, ctx.dungeon, party, true)) {
+    const bones: Item = { thingType: ThingType.Junk, type: JUNK_CHAMPION_BONES, doNotDiscard: true, chargeCount: index }
+    ctx.mover.placeObject(bones, party.mapIndex, party.x, party.y, champion.cell)
+  }
+  champion.symbolStep = 0
+  champion.symbols = []
+  champion.direction = party.direction
+  champion.maximumDamageReceived = 0
   const alive = party.champions.findIndex((c) => c.currentHealth)
   if (alive === -1) return true
   if (index === party.leaderIndex) setLeader(party, alive)

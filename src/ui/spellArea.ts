@@ -100,8 +100,10 @@ export class SpellArea {
     const { party } = this.ctx
     screen.fillZone(Zone.SetMagicCaster, COLOR_BLACK)
     const first = Zone.MagicCasterTab + party.magicCasterIndex * 5
+    // When the last champion dies F0319 doesn't redraw the spell area: their tab (the caster's) stays.
+    const partyDead = party.champions.every((c) => !c.currentHealth)
     party.champions.forEach((champion, i) => {
-      if (champion.currentHealth) screen.xor(screen.zone(first + i), HIGHLIGHT_XOR_MASK)
+      if (champion.currentHealth || (partyDead && i === party.magicCasterIndex)) screen.xor(screen.zone(first + i), HIGHLIGHT_XOR_MASK)
     })
     screen.printZone(first + 4, COLOR_BLACK, COLOR_CYAN, party.champions[party.magicCasterIndex].name)
   }
