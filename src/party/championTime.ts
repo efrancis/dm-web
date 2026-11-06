@@ -6,16 +6,19 @@ import { type Item, JUNK_CHAMPION_BONES, ThingType, itemWeight } from '../items/
 import type { ObjectPool } from '../items/objectPool.ts'
 import { type Champion, Skill, Slot, Statistic, equip, getSkillLevel } from './champion.ts'
 import { USE_SHARP_DEFENSE, getWoundDefense, statisticAdjustedAttack } from './championStats.ts'
+import { isPartyResting, wakeUp } from './rest.ts'
 import { setLeader } from './partyActions.ts'
 
 /**
  * Time-based champion upkeep: stamina, food, water, regeneration and the
  * damage pipeline (CHAMPION.C).
- * The party is never asleep yet, so the sleeping variants are left out.
  */
 
-/** F0331 runs on game ticks that are multiples of this (15 while sleeping). */
-export const TIME_EFFECTS_INTERVAL_TICKS = 64
+/**
+ * F0002_MAIN_GameLoop_CPSDF calls F0331 on game ticks that are multiples
+ * of 64, or of 16 while the party rests (CHANGE3_00_IMPROVEMENT).
+ */
+export const isTimeEffectsTick = (gameTime: number) => !(gameTime & (isPartyResting() ? 15 : 63))
 
 /** DEFS.H attack types (C0_ATTACK_NORMAL ..). */
 export const AttackType = {
@@ -34,8 +37,8 @@ export const AttackType = {
  * land as they are. Other attacks are reduced by the average defense of the
  * body parts they may wound (`allowedWounds`, bit n = slot n), and strong
  * blows may wound one or more of those parts. Damage and wounds are applied
- * at the end of the tick (applyPendingDamage). Party, spell and fire shields
- * don't exist yet.
+ * at the end of the tick (applyPendingDamage). Any damage but a Normal
+ * attack's wakes the party. Party, spell and fire shields don't exist yet.
  */
 export function addPendingDamage(champion: Champion, attack: number, allowedWounds = 0, attackType: number = AttackType.Normal): number {
   if (attack <= 0 || !champion.currentHealth) return 0
@@ -76,6 +79,7 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
         champion.pendingWounds |= (1 << random(8)) & allowedWounds
       } while (attack > (threshold <<= 1) && threshold)
     }
+    wakeUp()
   }
   champion.pendingDamage += attack
   return attack
@@ -214,8 +218,8 @@ export function turnChampionsTowardAttackers(party: Party, actingChampionIndex: 
 export const isPartyDead = (party: Party) => party.champions.length > 0 && party.champions.every((c) => !c.currentHealth)
 
 /**
- * Port of F0331_CHAMPION_ApplyTimeEffects_CPSF, run every 64 ticks. For each
- * living champion:
+ * Port of F0331_CHAMPION_ApplyTimeEffects_CPSF, run every 64 ticks (16
+ * while resting). For each living champion:
  *
  *   - mana regenerates (costing stamina) when a pseudo-random criterion
  *     derived from the game time is under wisdom + wizard + priest levels;
@@ -227,6 +231,10 @@ export const isPartyDead = (party: Party) => party.champions.length > 0 && party
  *     same time criterion against vitality;
  *   - every 256 ticks, statistics drift one point back towards their maximum;
  *   - champions turned by an attack face the party's direction again.
+ *
+ * While the party rests (CHANGE3_00_IMPROVEMENT) mana, stamina and health
+ * come back twice as fast per pass, statistics drift every 64 ticks and
+ * champions stay turned toward their attackers.
  *
  * Recent practice (temporary experience) fades by one point per skill.
  * Not modelled: scents, the Ekkhard Cross.
@@ -246,24 +254,29 @@ export function applyTimeEffects(party: Party, gameTime: number): void {
       champion.currentStamina >= champion.maximumStamina >> 2 &&
       timeCriteria < champion.statistics[Statistic.Vitality].current + 12
     ) {
-      const healthGain = (champion.maximumHealth >> 7) + 1
+      let healthGain = (champion.maximumHealth >> 7) + 1
+      if (isPartyResting()) healthGain <<= 1
       champion.currentHealth += Math.min(healthGain, champion.maximumHealth - champion.currentHealth)
     }
-    if (!(gameTime & 255)) {
+    if (!(gameTime & (isPartyResting() ? 63 : 255))) {
       for (const statistic of champion.statistics) {
         if (statistic.current < statistic.maximum) statistic.current++
         else if (statistic.current > statistic.maximum) statistic.current -= Math.trunc(statistic.current / statistic.maximum)
       }
     }
     // Champions turned toward an attacker face forward again once the fighting stops.
-    if (champion.direction !== party.direction && party.lastCreatureAttackTime < gameTime - 60) {
+    if (!isPartyResting() && champion.direction !== party.direction && party.lastCreatureAttackTime < gameTime - 60) {
       champion.direction = party.direction
       champion.maximumDamageReceived = 0
     }
   }
 }
 
-/** The mana part of F0331: each regeneration costs stamina, less for skilled casters. */
+/**
+ * The mana part of F0331 (CHANGE3_00_IMPROVEMENT): a 40th of the maximum
+ * plus 1, twice the 40th while resting, each point costing stamina (less
+ * for skilled casters).
+ */
 function regenerateMana(champion: Champion, criteria: number): void {
   if (champion.currentMana >= champion.maximumMana) {
     if (champion.currentMana > champion.maximumMana) champion.currentMana--
@@ -272,9 +285,9 @@ function regenerateMana(champion: Champion, criteria: number): void {
   const magicLevels = getSkillLevel(champion, Skill.Wizard) + getSkillLevel(champion, Skill.Priest)
   if (criteria >= champion.statistics[Statistic.Wisdom].current + magicLevels) return
   const staminaPerMana = Math.max(7, 16 - magicLevels)
-  decrementStamina(champion, staminaPerMana)
-  champion.currentMana = Math.min(champion.currentMana + (champion.maximumMana >> 6) + 1, champion.maximumMana)
-  const manaGain = Math.trunc(champion.maximumMana / 40) + 1
+  let manaGain = Math.trunc(champion.maximumMana / 40)
+  if (isPartyResting()) manaGain <<= 1
+  manaGain++
   decrementStamina(champion, manaGain * staminaPerMana)
   champion.currentMana += Math.min(manaGain, champion.maximumMana - champion.currentMana)
 }
@@ -291,6 +304,7 @@ function useFoodAndWater(champion: Champion, ticksSinceMovement: number): void {
   while (champion.currentStamina < (magnitude >>= 1)) cycleCount += 2
   let staminaLoss = 0
   let staminaAmount = Math.min(Math.max((champion.maximumStamina >> 8) - 1, 1), 6)
+  if (isPartyResting()) staminaAmount <<= 1
   if (ticksSinceMovement > 80) {
     staminaAmount++
     if (ticksSinceMovement > 250) staminaAmount++

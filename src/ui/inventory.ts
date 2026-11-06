@@ -9,6 +9,7 @@ import { toggleInventory } from '../party/partyActions.ts'
 import { ChampionRename, PanelCommand, RENAME_CHARACTERS, RenameKey, type ReviveContext, clickInResurrectReincarnatePanel } from '../party/revive.ts'
 import { type Area, type Surface, areaToBox } from '../render/surface.ts'
 import { MouseButton, type PointerInput } from './input.ts'
+import { rest } from '../party/rest.ts'
 import { INVENTORY_FIRST_SLOT_BOX, drawIconInZone, drawSlot, slotBoxBorder, slotBoxZone, Graphic as SlotGraphic } from './slots.ts'
 
 /** Zones, relative to the viewport (PANEL.C, CHAMDRAW.C). */
@@ -139,17 +140,20 @@ export class InventoryView {
       input.addRegion({ box: box(zone), buttons: MouseButton.Left, enabled: candidatePanel, onPress: () => (this.rename = clickInResurrectReincarnatePanel(revive, command)) })
     }
     // G2045_as_MouseInput_PanelChampionRename: the only input while renaming; the right button types a space.
-    input.exclusiveMode = () => this.isRenaming
+    const renaming = () => this.isRenaming
+    input.addExclusiveMode(renaming)
     const renameKeys: [number, number][] = [
       [Zone.RenameBackspace, RenameKey.Backspace],
       [Zone.RenameOk, RenameKey.Ok],
       [Zone.RenameTitleKey, RenameKey.Title],
       ...[...RENAME_CHARACTERS].map((_, i): [number, number] => [Zone.RenameFirstCharacter + i, RenameKey.FirstCharacter + i]),
     ]
-    for (const [zone, command] of renameKeys) input.addRegion({ box: box(zone), buttons: MouseButton.Left, onPress: () => this.pressRenameKey(command) }, true)
-    input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, onPress: () => this.pressRenameKey(RenameKey.FirstCharacter + RENAME_CHARACTERS.indexOf(' ')) }, true)
+    for (const [zone, command] of renameKeys) input.addRegion({ box: box(zone), buttons: MouseButton.Left, enabled: renaming, onPress: () => this.pressRenameKey(command) }, true)
+    input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: renaming, onPress: () => this.pressRenameKey(RenameKey.FirstCharacter + RENAME_CHARACTERS.indexOf(' ')) }, true)
     input.addRegion({ box: areaToBox(screen.zone(2)!), buttons: MouseButton.Right, enabled: canClose, onPress: close })
     input.addRegion({ box: box(Zone.CloseInventoryIcon), buttons: MouseButton.Left, enabled: canClose, onPress: close })
+    // C145_COMMAND_REST: not with a candidate (CHANGE2_15_FIX), whose panel hides the icon.
+    input.addRegion({ box: box(Zone.RestIcon), buttons: MouseButton.Left, enabled: canClose, onPress: () => rest(party) })
     // C028-C057_COMMAND_CLICK_ON_SLOT_BOX for the 30 inventory slots.
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       input.addRegion({

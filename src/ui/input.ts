@@ -53,11 +53,12 @@ export class PointerInput {
   private readonly display: Display
   private readonly regions: HitRegion[] = []
   /**
-   * While it returns true, only regions added with `exclusive` respond, as
-   * when F0281 replaces every input list with the rename panel's; the rest
-   * of the time those regions don't.
+   * While one of these returns true, only regions added with `exclusive`
+   * respond, as when F0281 replaces every input list with the rename
+   * panel's, or resting with G0450's; the rest of the time those regions
+   * don't. Exclusive regions check which mode they belong to with `enabled`.
    */
-  exclusiveMode: () => boolean = () => false
+  private readonly exclusiveModes: (() => boolean)[] = []
   private readonly releaseListeners: (() => void)[] = []
   private readonly exclusiveRegions = new Set<HitRegion>()
 
@@ -92,6 +93,10 @@ export class PointerInput {
     }
   }
 
+  addExclusiveMode(active: () => boolean): void {
+    this.exclusiveModes.push(active)
+  }
+
   /** Call `listener` whenever a mouse button is released (G0588_i_MouseButtonsStatus going up). */
   onRelease(listener: () => void): void {
     this.releaseListeners.push(listener)
@@ -102,7 +107,7 @@ export class PointerInput {
 
   private dispatch(point: ScreenPoint, button: number): void {
     if (!button || this.blocked()) return
-    const exclusive = this.exclusiveMode()
+    const exclusive = this.exclusiveModes.some((active) => active())
     const region = this.regions.find(
       (r) => r.buttons & button && boxContains(r.box, point.x, point.y) && (r.enabled?.() ?? true) && exclusive === this.exclusiveRegions.has(r),
     )

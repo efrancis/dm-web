@@ -1,6 +1,7 @@
 import type { EventType, TimelineEvent } from '../core/timeline.ts'
 import type { Direction } from '../dungeon/party.ts'
 import { LIGHT_POWER_TO_LIGHT_AMOUNT } from '../data/tables.ts'
+import { isPartyResting } from './rest.ts'
 import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, isTorch, objectType } from '../items/items.ts'
 
 /**
@@ -102,9 +103,11 @@ export const Skill = { Fighter: 0, Ninja: 1, Priest: 2, Wizard: 3 } as const
  * Port of F0303_CHAMPION_GetSkillLevel, without object modifiers (the
  * Firestaff, pendants, ...). Temporary experience counts unless
  * `ignoreTemporaryExperience`. A hidden skill (4-19) averages its experience
- * with its base class; level 1 below 500, +1 per doubling.
+ * with its base class; level 1 below 500, +1 per doubling. While the party
+ * rests every skill is level 1.
  */
 export function getSkillLevel(champion: Champion, skill: number, ignoreTemporaryExperience = false): number {
+  if (isPartyResting()) return 1
   const total = (s: number) => champion.skillExperience[s] + (ignoreTemporaryExperience ? 0 : champion.temporaryExperience[s])
   let experience = total(skill)
   if (skill > Skill.Wizard) {

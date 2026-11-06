@@ -1,6 +1,7 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { CREATURE_INFO, CREATURE_SOUNDS, DISTANCE_TO_SOUND_VOLUME, SOUNDS } from '../data/tables.ts'
+import { isPartyResting } from '../party/rest.ts'
 import { Direction, type Party } from '../dungeon/party.ts'
 
 /**
@@ -72,8 +73,9 @@ export function creatureAttackSound(creatureType: number): number {
   return ordinal ? CREATURE_SOUNDS[ordinal - 1][ATTACK_SOUND] : Sound.None
 }
 
-/** Port of F0514_MOVE_GetSound: a creature type's movement sound (silent while the party rests, which dm-web doesn't model yet). */
+/** Port of F0514_MOVE_GetSound: a creature type's movement sound (silent while the party rests). */
 export function creatureMovementSound(creatureType: number): number {
+  if (isPartyResting()) return Sound.None
   const ordinal = CREATURE_INFO[creatureType].attackSoundOrdinal
   return ordinal ? CREATURE_SOUNDS[ordinal - 1][MOVEMENT_SOUND] : Sound.None
 }

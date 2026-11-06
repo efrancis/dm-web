@@ -58,6 +58,11 @@ export interface TickHooks {
 export class TickEngine {
   /** G0313_ul_GameTime. */
   gameTime = 0
+  /**
+   * G0318_i_WaitForInputMaximumVerticalBlankCount: 12 normally, 0 while
+   * the party rests (a tick every vertical blank).
+   */
+  maximumVerticalBlanksPerTick = MAXIMUM_VERTICAL_BLANKS_PER_TICK
   readonly timeline = new Timeline()
 
   private readonly hooks: TickHooks
@@ -101,18 +106,24 @@ export class TickEngine {
     this.stopWaiting = true
   }
 
+  /** The length of an idle tick now, in ms. */
+  get tickMs(): number {
+    return ((this.maximumVerticalBlanksPerTick + 1) * 1000) / VERTICAL_BLANK_HZ
+  }
+
   /** How far through the current idle tick we are (0-1), for smoothing animations between ticks. */
   get tickProgress(): number {
-    return Math.min(1, this.waitedMs / TICK_MS)
+    return Math.min(1, this.waitedMs / this.tickMs)
   }
 
   /** Advance real time by one render frame. Runs at most one tick per frame, as DM's loop could. */
   frame(dtMs: number): void {
     this.waitedMs += dtMs
     this.processCommands()
-    if (!this.stopWaiting && this.waitedMs < TICK_MS) return
+    const tickMs = this.tickMs
+    if (!this.stopWaiting && this.waitedMs < tickMs) return
     // An early stop restarts the count; an elapsed wait keeps the remainder so the rate stays steady.
-    this.waitedMs = this.stopWaiting ? 0 : Math.min(this.waitedMs - TICK_MS, TICK_MS)
+    this.waitedMs = this.stopWaiting ? 0 : Math.min(this.waitedMs - tickMs, tickMs)
     this.stopWaiting = false
     this.runTick()
   }

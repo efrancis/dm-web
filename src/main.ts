@@ -1,7 +1,7 @@
 import './style.css'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from './core/constants.ts'
 import { startLoop } from './core/loop.ts'
-import { TICK_MS, TickEngine } from './core/tickEngine.ts'
+import { TickEngine } from './core/tickEngine.ts'
 import { CREATURE_NAMES, CreatureType } from './creatures/creatureInfo.ts'
 import { BEHAVIOR_NAMES, Creatures } from './creatures/groups.ts'
 import { Command, executeCommand, isStepDisabled } from './dungeon/commands.ts'
@@ -22,7 +22,7 @@ import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import type { ExperienceContext } from './party/experience.ts'
-import { type DeathContext, TIME_EFFECTS_INTERVAL_TICKS, applyPendingDamage, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
+import { type DeathContext, applyPendingDamage, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
 import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
@@ -33,10 +33,11 @@ import { A36MData } from './data/a36m.ts'
 import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH, ViewportA36M } from './render/a36m/viewport.ts'
 import { Display } from './render/Display.ts'
 import { amigaRgb } from './render/surface.ts'
-import { INTERFACE_PALETTE } from './data/tables.ts'
+import { INTERFACE_PALETTE, TEXTS } from './data/tables.ts'
 import { drawMinimap } from './render/minimap.ts'
 import { ActionArea } from './ui/actionArea.ts'
-import { PointerInput } from './ui/input.ts'
+import { MouseButton, PointerInput } from './ui/input.ts'
+import { initRest, isPartyResting, wakeUp } from './party/rest.ts'
 import { InventoryView } from './ui/inventory.ts'
 import { MessageArea } from './ui/messageArea.ts'
 import { MovementArrows } from './ui/movementArrows.ts'
@@ -74,6 +75,9 @@ const COLOR_BLACK = 0
 const ZONE_SPELL_AREA = 13
 const ZONE_ACTION_AREA = 11
 const COLOR_CYAN = 4
+/** C006_ZONE_VIEWPORT_CENTERED_TEXT, C19_WAKE_UP. */
+const ZONE_VIEWPORT_CENTERED_TEXT = 6
+const TEXT_WAKE_UP = 19
 for (const note of loaded.notes) console.info(`DUNGEON.DAT: ${note}`)
 const params = new URLSearchParams(location.search)
 const useMockDungeon = params.has('mock')
@@ -111,12 +115,15 @@ const engine = new TickEngine({
   stopped: () => isPartyDead(party),
   afterTimeAdvance: (gameTime) => {
     if (!(gameTime & TORCH_BURN_INTERVAL_MASK)) decreaseTorchesLightPower(party)
+    // F0390: no champion can be acting while the party rests.
+    if (isPartyResting()) actionArea.clearActingChampion()
     turnChampionsTowardAttackers(party, actionArea.actingChampion)
-    if (!(gameTime & (TIME_EFFECTS_INTERVAL_TICKS - 1))) applyTimeEffects(party, gameTime)
+    if (isTimeEffectsTick(gameTime)) applyTimeEffects(party, gameTime)
     if (party.disabledMovementTicks) party.disabledMovementTicks--
     if (party.projectileDisabledMovementTicks) party.projectileDisabledMovementTicks--
   },
 })
+initRest(engine)
 const projectiles = new Projectiles(dungeon, engine, party)
 const messages = new MessageArea(engine, screen, a36m)
 registerDoorEvents(engine, dungeon)
@@ -160,6 +167,13 @@ const input = new PointerInput(display)
 // F0666_endgame quits the game; here a new one starts.
 const endgame = new Endgame(a36m, party, () => location.reload())
 input.blocked = () => endgame.active
+// G0450_as_Graphic561_PrimaryMouseInput_PartyResting: the only input while resting (C146_COMMAND_WAKE_UP).
+input.addExclusiveMode(isPartyResting)
+const ZONE_SCREEN = 2
+for (const [zone, buttons] of [[ZONE_VIEWPORT, MouseButton.Left], [ZONE_SCREEN, MouseButton.Right]] as const) {
+  const z = screen.zone(zone)!
+  input.addRegion({ box: { x1: z.x, x2: z.x + z.width - 1, y1: z.y, y2: z.y + z.height - 1 }, buttons, enabled: isPartyResting, onPress: wakeUp }, true)
+}
 const pointer = new SoftwarePointer(a36m)
 // Registration order = DM's input priority: primary (status boxes) first,
 // then the secondary lists (movement arrows, or the inventory when open).
@@ -215,7 +229,7 @@ if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creature
  * step ends the current tick early; walking into a wall discards the queue.
  */
 function runCommand(command: Command): void {
-  if (!movementEnabled()) return
+  if (!movementEnabled() || isPartyResting()) return
   engine.enqueue({
     isBlocked: () => isStepDisabled(party, command),
     run: () => {
@@ -280,6 +294,14 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) inventory.pressRenameKey(key)
     return
   }
+  if (isPartyResting()) {
+    // G0460_as_Graphic561_PrimaryKeyboardInput_PartyResting: Return wakes the party (Esc would freeze the game, not modelled).
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      e.preventDefault()
+      if (!e.repeat) wakeUp()
+    }
+    return
+  }
   const command = commandFor(e)
   const inventoryKey = INVENTORY_KEYS.indexOf(e.code)
   if (command === undefined && inventoryKey === -1) return
@@ -341,7 +363,11 @@ startLoop((dtMs) => {
 
   // The viewport bitmap holds the inventory or the dungeon view (F0097 picks the middle rows' palette accordingly).
   if (inventory.isOpen) inventory.draw()
-  else {
+  else if (isPartyResting()) {
+    // F0379_COMMAND_DrawRestScreen.
+    viewportBitmap.pixels.fill(COLOR_BLACK)
+    viewportBitmap.printZone(ZONE_VIEWPORT_CENTERED_TEXT, COLOR_CYAN, COLOR_BLACK, TEXTS[TEXT_WAKE_UP])
+  } else {
     // F0112: an open pit in the square of the level above.
     const ceilingPitAt = (x: number, y: number) => {
       const above = getLocationAfterLevelChange(dungeon, map.index, -1, x, y)
@@ -364,8 +390,8 @@ startLoop((dtMs) => {
   statusPanel.draw()
   spellArea.draw(now)
   actionArea.draw(now)
-  // F0456_START_DrawDisabledMenus while a candidate is on trial (until F0282 ends).
-  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming) {
+  // F0456_START_DrawDisabledMenus while a candidate is on trial (until F0282 ends) or the party rests.
+  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming || isPartyResting()) {
     screen.shade(screen.zone(ZONE_SPELL_AREA), COLOR_BLACK)
     screen.shade(screen.zone(ZONE_ACTION_AREA), COLOR_BLACK)
   }
@@ -413,7 +439,7 @@ function updateHud(): void {
     `invent  ${party.champions[party.inventoryIndex]?.name ?? 'closed'}   hand ${party.leaderHandObject ? itemName(party.leaderHandObject) : '-'}`,
     `caster  ${caster ? `${caster.name} ${caster.currentMana}/${caster.maximumMana} mana, next: ${SYMBOL_STEP_NAMES[caster.symbolStep]}` : '-'}`,
     `runes   ${caster?.symbols.length ? `${runeSequenceName(caster.symbols)} = ${spell ? spell.name : 'meaningless'}` : '-'}`,
-    `clock   tick ${engine.gameTime} (${TICK_MS.toFixed(0)} ms idle)  ${engine.timeline.eventCount} events  queue ${engine.queuedCommandCount}  step cooldown ${party.disabledMovementTicks}  projectile lock ${party.projectileDisabledMovementTicks}`,
+    `clock   tick ${engine.gameTime} (${engine.tickMs.toFixed(0)} ms idle${isPartyResting() ? ', resting' : ''})  ${engine.timeline.eventCount} events  queue ${engine.queuedCommandCount}  step cooldown ${party.disabledMovementTicks}  projectile lock ${party.projectileDisabledMovementTicks}`,
     ...party.champions.map(
       (c) =>
         `  ${c.name.padEnd(7)} ${(c.slots[Slot.ActionHand] ? itemName(c.slots[Slot.ActionHand]!) : 'bare hands').padEnd(13)} lvl F${getSkillLevel(c, Skill.Fighter)} N${getSkillLevel(c, Skill.Ninja)} P${getSkillLevel(c, Skill.Priest)} W${getSkillLevel(c, Skill.Wizard)} hp ${c.currentHealth}/${c.maximumHealth} st ${Math.trunc(c.currentStamina / 10)}/${Math.trunc(c.maximumStamina / 10)} mp ${c.currentMana}/${c.maximumMana} food ${c.food} water ${c.water}${c.actionDisabled ? `  action off until ${c.enableActionEvent?.tickToExecute}` : ''}`,

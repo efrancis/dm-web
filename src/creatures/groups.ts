@@ -25,6 +25,7 @@ import { getDexterity, getStrength, isLucky } from '../party/championStats.ts'
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
 import { CREATURE_FIXED_POSSESSIONS, ORDERED_CELLS_TO_ATTACK, WOUND_MASKS } from '../data/tables.ts'
+import { wakeUp } from '../party/rest.ts'
 import {
   CreatureAttribute,
   CreatureGraphic,
@@ -756,12 +757,14 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * dexterity roll (3/4 of the time at best) or by luck; otherwise the
    * creature's attack, randomised and reduced by the champion's parry
    * skill, lands with its attack type and may wound the part of the body
-   * the creature favours. Being attacked teaches parrying. Poison is not
-   * modelled yet.
+   * the creature favours. Being attacked teaches parrying and wakes the
+   * party. Poison is not modelled yet.
    */
   private championDamage(group: Group, championIndex: number): number {
     const champion = this.party.champions[championIndex]
     if (!champion?.currentHealth) return 0
+    // F0230 then tests G0300_B_PartyIsResting to always hit, but the party is awake by then.
+    wakeUp()
     const doubledMapDifficulty = this.map.difficulty << 1
     const info = creatureInfo(group.type)
     addSkillExperience(this.experience, championIndex, SKILL_PARRY, creatureExperience(info.properties))

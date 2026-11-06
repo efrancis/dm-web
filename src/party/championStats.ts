@@ -1,5 +1,6 @@
 import { random, scaledProduct } from '../core/random.ts'
 import { itemWeight, weaponInfo } from '../items/items.ts'
+import { isPartyResting } from './rest.ts'
 import { type Champion, Slot, Statistic, getSkillLevel } from './champion.ts'
 
 /**
@@ -74,11 +75,12 @@ export function isLucky(champion: Champion, percentage: number): boolean {
   return lucky
 }
 
-/** Port of F0311_CHAMPION_GetDexterity: dexterity reduced by load (to no less than 2), randomised, 1-100. */
+/** Port of F0311_CHAMPION_GetDexterity: dexterity reduced by load (to no less than 2) and halved while resting, randomised, 1-100. */
 export function getDexterity(champion: Champion): number {
   let dexterity = random(8) + champion.statistics[Statistic.Dexterity].current
   dexterity -= Math.trunc(((dexterity >> 1) * champion.load) / getMaximumLoad(champion))
   dexterity = Math.max(2, dexterity)
+  if (isPartyResting()) dexterity >>= 1
   return Math.min(Math.max(dexterity >> 1, 1 + random(8)), 100 - random(8))
 }
 
@@ -142,6 +144,7 @@ export function getWoundDefense(champion: Champion, woundIndex: number): number 
   if (sharp) defense >>= 1
   defense += champion.actionDefense
   if (champion.wounds & (1 << woundIndex)) defense -= 8 + random(4)
+  if (isPartyResting()) defense >>= 1
   return Math.min(Math.max(defense >> 1, 0), 100)
 }
 
