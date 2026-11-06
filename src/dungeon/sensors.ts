@@ -54,6 +54,14 @@ export const SensorType = {
   WallOrnamentClickWithSpecificObjectRemovedRotateSensors: 11,
   /** C012: an empty hand gets a new object of type `data`, and the cell's sensors rotate. */
   WallObjectGeneratorRotateSensors: 12,
+  /**
+   * C013: holds one object of type `data` on its side of the wall (a torch
+   * holder): an empty hand takes it, an object of that type is put back if
+   * none is there; both rotate the cell's sensors (and so the ornament).
+   */
+  WallSingleObjectStorageRotateSensors: 13,
+  /** C016: an object of type `data` in hand is swapped with the first object on the square. */
+  WallObjectExchanger: 16,
   /** C017: as C004, and the sensor is removed (unless it is the cell's only one). */
   WallOrnamentClickWithSpecificObjectRemovedRemoveSensor: 17,
   /** C127_SENSOR_WALL_CHAMPION_PORTRAIT: a Hall of Champions mirror; data is the portrait index. */
@@ -286,13 +294,19 @@ export class Sensors {
    *   - C004 the same, and the object is used up (keyholes); C011 also
    *     rotates the cell's sensors and C017 removes itself, both only as
    *     the last sensor of the cell;
-   *   - C012 hands a new object of its type to an empty hand and rotates.
+   *   - C012 hands a new object of its type to an empty hand and rotates;
+   *   - C013 gives the object of its type stored on that side to an empty
+   *     hand, or stores one held when there is none, and rotates (torch
+   *     holders); with HOLD it sets its target when the object is stored and
+   *     clears it when it is taken;
+   *   - C016 swaps an object of its type in hand with the square's first
+   *     object (only as the last sensor of the cell).
    *
    * A HOLD sensor sets its target when it would trigger and clears it when
    * it wouldn't. Returns whether any sensor triggered (the click ends the
    * tick). A champion mirror (C127) offers its champion (F0280); it is the
-   * only sensor that works without a leader. Alcove storage (C013) and
-   * exchangers (C016) need objects in walls, which don't exist yet.
+   * only sensor that works without a leader. Objects stored in the wall
+   * come and go without floor-sensor processing (F0163 / F0164).
    */
   isTriggeredByClickOnWall(mapIndex: number, x: number, y: number, cell: number): boolean {
     const { party } = this.ctx
@@ -355,6 +369,33 @@ export class Sensors {
           doNotTrigger = !emptyHanded
           if (!doNotTrigger) this.triggerLocalEffect(Effect.Toggle, mapIndex, x, y, cell)
           break
+        case SensorType.WallSingleObjectStorageRotateSensors: {
+          // F0273_SENSOR_GetObjectOfTypeInCell.
+          const stored = map.floorItems.at(x, y).find((f) => f.cell === cell && objectType(f.item) === sensor.data)
+          if (emptyHanded) {
+            if (!stored) continue
+            map.floorItems.remove(x, y, stored.item)
+            putObjectInLeaderHand(party, stored.item)
+          } else {
+            if (!holdsDataObject || stored) continue
+            map.floorItems.add(x, y, cell, removeObjectFromLeaderHand(party)!)
+          }
+          this.triggerLocalEffect(Effect.Toggle, mapIndex, x, y, cell)
+          // G0415_ui_LeaderEmptyHanded as it is now: HOLD clears when the object was taken.
+          doNotTrigger = effect === Effect.Hold && party.leaderHandObject !== null
+          break
+        }
+        case SensorType.WallObjectExchanger: {
+          if (toProcess[cell]) continue
+          // F0162_DUNGEON_GetSquareFirstObject.
+          const first = map.floorItems.at(x, y)[0]
+          if (!holdsDataObject || !first) continue
+          map.floorItems.remove(x, y, first.item)
+          map.floorItems.add(x, y, cell, removeObjectFromLeaderHand(party)!)
+          putObjectInLeaderHand(party, first.item)
+          doNotTrigger = false
+          break
+        }
         default:
           continue
       }
