@@ -1093,6 +1093,27 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
+   * ProjectileTargets, F0220's Harm Non-Material case: non-material
+   * creatures on the square take the attack, give or take an eighth
+   * (F0191). A Materializer on the party's map can only be hurt while it
+   * attacks, and then takes a bit more.
+   */
+  harmNonMaterial(mapIndex: number, x: number, y: number, attack: number): void {
+    const group = this.groupAt(x, y, mapIndex)
+    if (!group || !hasAttribute(creatureInfo(group.type), CreatureAttribute.NonMaterial)) return
+    if (group.type === CreatureType.Materializer && mapIndex === this.party.mapIndex) {
+      let additional = attack >> 3
+      attack -= additional
+      additional = (additional << 1) + 1
+      for (let index = group.creatures.length - 1; index >= 0; index--) {
+        if (group.creatures[index]?.aspect.attacking) this.damageCreature(group, index, attack + random(additional) + random(4))
+      }
+    } else {
+      this.damageAllCreatures(group, attack)
+    }
+  }
+
+  /**
    * ProjectileTargets, F0220's creature part for a poison cloud: the
    * creatures on its square take the poison (F0192, F0191); if some
    * survive a strong enough dose, they flee the danger (C29).

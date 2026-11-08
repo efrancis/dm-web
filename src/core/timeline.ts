@@ -9,6 +9,8 @@ import type { Effect } from '../dungeon/sensors.ts'
 
 /** Event types, numbered as DEFS.H C01_EVENT_DOOR_ANIMATION ... (only those used so far). */
 export const EventType = {
+  /** C02_EVENT_DOOR_DESTRUCTION: a bashed door breaks (F0232 with ticks, F0243). */
+  DoorDestruction: 2,
   /** C05_EVENT_CORRIDOR: a sensor's effect on a corridor square (group generators and texts, which don't exist yet). */
   Corridor: 5,
   /** C06_EVENT_WALL: a sensor's effect on a wall square (countdowns, and/or gates). */
@@ -123,6 +125,7 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly audible: boolean
   }
   [EventType.Light]: { readonly lightPower: number }
+  [EventType.DoorDestruction]: { readonly mapIndex: number; readonly x: number; readonly y: number }
   /** EVENT.B.Location, on the map EVENT.Map_Time names. */
   [EventType.EnableGroupGenerator]: { readonly mapIndex: number; readonly x: number; readonly y: number }
   /** EVENT.A.A.Priority and EVENT.B.Defense. */

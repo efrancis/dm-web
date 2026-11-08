@@ -1,7 +1,7 @@
 import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
-import { type DungeonMap, Element, getDoor, getSquareType } from '../dungeon/mockMap.ts'
+import { type DungeonMap, Element, getDoor, getSquareType, isDoorDestroyedByAttack } from '../dungeon/mockMap.ts'
 import { type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import type { Projectiles } from '../dungeon/projectiles.ts'
 import { random } from '../core/random.ts'
@@ -19,6 +19,7 @@ import {
   ACTION_STAMINA,
 } from '../data/tables.ts'
 import { type Champion, Slot, equip, getSkillLevel } from './champion.ts'
+import { getStrength } from './championStats.ts'
 import { decrementStamina } from './championTime.ts'
 import { type ExperienceContext, addSkillExperience } from './experience.ts'
 
@@ -179,8 +180,8 @@ export interface ActionResult {
  *   - Melee actions attack the creature in front of the champion (F0402,
  *     F0231); a back-row champion behind another one can't reach. With
  *     nothing to hit, cooldown and experience are halved. Swing, Chop,
- *     Kick, Bash, Hack and Berzerk at a closed door with no creature bash
- *     it instead, for 6 ticks (doors can't be broken yet).
+ *     Kick, Bash, Hack and Berzerk at a closed door bash it instead, for 6
+ *     ticks: the champion's strength may break it 2 ticks later (F0232).
  *   - War Cry would frighten creatures (F0401, not modelled yet).
  *   - Throw turns the champion to face ahead and throws the action hand's
  *     object (F0328) from the party's side the champion stands on. Once the
@@ -219,7 +220,7 @@ export function performAction(
   if (bashesClosedDoor) {
     requestPlaySound(Sound.CombatAttack, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
     disabledTicks = 6
-    // F0232_GROUP_IsDoorDestroyedByAttack is not modelled yet.
+    isDoorDestroyedByAttack(engine, map, target.x, target.y, getStrength(champion, Slot.ActionHand), false, 2)
     requestPlaySound(Sound.WoodenThud, party.mapIndex, party.x, party.y, SoundMode.PlayOneTickLater)
   } else if (MELEE_ACTIONS.includes(action)) {
     // F0402 starts with the swing's sound, hit or miss.

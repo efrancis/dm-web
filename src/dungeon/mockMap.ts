@@ -2,6 +2,7 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { FloorItems, ThingType } from '../items/items.ts'
+import { DOOR_INFO } from '../data/tables.ts'
 import { type Door, type DoorAxis, dmDoorState, doorClosedForState, isDoorPassable, setDoor, stepDoor } from './doors.ts'
 import type { Group } from '../creatures/groups.ts'
 import { CreatureAttribute, creatureHeight, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
@@ -223,9 +224,9 @@ const LEVELS: readonly LevelSpec[] = [
     level: 0,
     doors: {
       // Wooden double door with its own push button; closed.
-      [squareKey(3, 1)]: { mechanism: 'split', doorSet: MOCK_DOOR_SET.wood, seeThrough: false, ornament: null, animated: false, destroyed: false, button: true, closed: 1, target: 1 },
+      [squareKey(3, 1)]: { mechanism: 'split', doorSet: MOCK_DOOR_SET.wood, seeThrough: false, ornament: null, animated: false, destroyed: false, meleeDestructible: true, magicDestructible: true, button: true, closed: 1, target: 1 },
       // Portcullis worked by the lever opposite (2, 1) and the creature plate; closed.
-      [squareKey(5, 1)]: { mechanism: 'vertical', doorSet: MOCK_DOOR_SET.portcullis, seeThrough: true, ornament: null, animated: false, destroyed: false, button: false, closed: 1, target: 1 },
+      [squareKey(5, 1)]: { mechanism: 'vertical', doorSet: MOCK_DOOR_SET.portcullis, seeThrough: true, ornament: null, animated: false, destroyed: false, meleeDestructible: false, magicDestructible: false, button: false, closed: 1, target: 1 },
     },
     teleporters: {
       // Back to the start, facing east whichever way the party came in.
@@ -571,12 +572,48 @@ const DOOR_RETRY_WAIT_TICKS = 1
  * closes it, TOGGLE closes a fully open door and opens any other.
  */
 export function registerDoorEvents(engine: TickEngine, dungeon: Dungeon): void {
+  // F0243_TIMELINE_ProcessEvent2_DoorDestruction.
+  engine.timeline.on(EventType.DoorDestruction, ({ payload }) => destroyDoor(getDoor(dungeon.maps[payload.mapIndex], payload.x, payload.y)!))
   engine.timeline.on(EventType.Door, ({ payload }) => {
     const door = getDoor(dungeon.maps[payload.mapIndex], payload.x, payload.y)
-    if (!door) return
+    // F0244: a destroyed door stays as it is.
+    if (!door || door.destroyed) return
     const effect = payload.effect === Effect.Toggle ? (door.closed === 0 && door.target === 0 ? Effect.Clear : Effect.Set) : payload.effect
     setDoor(door, effect === Effect.Set)
   })
+}
+
+/** M037_SET_DOOR_STATE(C5_DOOR_STATE_DESTROYED): the door is broken, open for good. */
+function destroyDoor(door: Door): void {
+  door.destroyed = true
+  door.closed = 0
+  door.target = 0
+  door.waitTicks = 0
+}
+
+/**
+ * Port of F0232_GROUP_IsDoorDestroyedByAttack: a closed door that a melee
+ * (or magic) attack can break breaks when the attack reaches its type's
+ * defense (DOOR_INFO). After `ticks` (C02 event; pending door events on
+ * its square are then dropped, F0238), or at once.
+ */
+export function isDoorDestroyedByAttack(engine: TickEngine, map: DungeonMap, x: number, y: number, attack: number, magic: boolean, ticks: number): boolean {
+  const mapIndex = map.index
+  const door = getDoor(map, x, y)
+  if (!door || !(magic ? door.magicDestructible : door.meleeDestructible)) return false
+  if (attack < DOOR_INFO[door.doorSet].defense || door.destroyed || door.closed !== 1) return false
+  if (ticks) {
+    engine.timeline.deleteWhere((e) => e.eventType === EventType.Door && isEventAt(e.payload, mapIndex, x, y))
+    engine.schedule(ticks, EventType.DoorDestruction, { mapIndex, x, y })
+  } else {
+    destroyDoor(door)
+  }
+  return true
+}
+
+const isEventAt = (payload: unknown, mapIndex: number, x: number, y: number) => {
+  const p = payload as { mapIndex: number; x: number; y: number }
+  return p.mapIndex === mapIndex && p.x === x && p.y === y
 }
 
 /**

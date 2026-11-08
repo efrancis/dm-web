@@ -23,8 +23,11 @@ export interface Door {
   readonly ornament: number | null
   /** DOOR_INFO MASK0x0004_ANIMATED: F0111 mirrors the bitmap at random each time it is drawn. */
   readonly animated: boolean
-  /** Bashed or blasted (state C5): passable, and drawn closed with a hole in it (door mask C15). */
-  readonly destroyed: boolean
+  /** Bashed or blasted (state C5): open for good, and drawn closed with a hole in it (door mask C15). */
+  destroyed: boolean
+  /** DOOR.MeleeDestructible / MagicDestructible: what can break it when closed (F0232). */
+  readonly meleeDestructible: boolean
+  readonly magicDestructible: boolean
   /** DOOR.Button: a push button beside the frame toggles the door. */
   readonly button: boolean
   /** 0 = open, 1 = closed. DM's C1..C3 states are 0.25, 0.5 and 0.75. */

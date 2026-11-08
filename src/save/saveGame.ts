@@ -57,7 +57,8 @@ export interface SaveContext {
 
 interface SavedMap {
   readonly attributes: number[][]
-  readonly doors: [string, Pick<Door, 'closed' | 'target' | 'waitTicks'>][]
+  /** `destroyed` is absent in saves from before doors could break: the dungeon file's state is right then. */
+  readonly doors: [string, Pick<Door, 'closed' | 'target' | 'waitTicks'> & { destroyed?: boolean }][]
   readonly sensors: Map<string, Sensor[]>
   readonly floorItems: ({ x: number; y: number } & FloorItem)[]
   /** Whether each floor text is visible, by square, in the map's order. */
@@ -89,7 +90,7 @@ export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
     objects: ctx.objects.snapshot(),
     maps: dungeon.maps.map((map) => ({
       attributes: map.attributes,
-      doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target, waitTicks: door.waitTicks ?? 0 }]),
+      doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target, waitTicks: door.waitTicks ?? 0, destroyed: door.destroyed }]),
       sensors: map.sensors as Map<string, Sensor[]>,
       floorItems: [...map.floorItems.all()],
       floorTextsVisible: [...map.floorTexts].map(([key, texts]) => [key, texts.map((t) => t.visible)]),
@@ -140,9 +141,10 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   state.maps.forEach((saved, index) => {
     const map = dungeon.maps[index]
     saved.attributes.forEach((column, x) => (map.attributes[x] = column))
-    for (const [key, { closed, target, waitTicks }] of saved.doors) {
+    for (const [key, { closed, target, waitTicks, destroyed }] of saved.doors) {
       const door = map.doors.get(key)
       if (!door) throw new Error(`Map ${index} has no door at ${key}`)
+      if (destroyed !== undefined) door.destroyed = destroyed
       door.closed = closed
       door.target = target
       door.waitTicks = waitTicks ?? 0

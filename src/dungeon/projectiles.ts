@@ -2,9 +2,10 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
-import { type Item, ThingType, itemWeight, weaponInfo } from '../items/items.ts'
+import { DOOR_INFO } from '../data/tables.ts'
+import { type Item, ThingType, iconIndex, itemWeight, objectInfo, weaponInfo } from '../items/items.ts'
 import { isDoorPassable } from './doors.ts'
-import { type Dungeon, Element, getDoor, getSquareType, isSolidFakeWall } from './mockMap.ts'
+import { type Dungeon, Element, getDoor, getSquareType, isDoorDestroyedByAttack, isSolidFakeWall } from './mockMap.ts'
 import type { Mover } from './move.ts'
 import { type Direction, type Party, isCandidate, relativeSquare } from './party.ts'
 import { Effect } from './sensors.ts'
@@ -55,6 +56,12 @@ export interface Projectile {
 /** F0217: the potions that explode when thrown, by POTION.Type: Ven (3) and Ful bomb (19). */
 const POTION_EXPLOSIONS: Partial<Record<number, ExplosionType>> = { 3: ExplosionType.PoisonCloud, 19: ExplosionType.Fireball }
 
+/** DOOR_INFO MASK0x0002_PROJECTILES_CAN_PASS_THROUGH; OBJECT_INFO.AllowedSlots MASK0x0100_POUCH_AND_PASS_THROUGH_DOORS. */
+const DOOR_PROJECTILES_CAN_PASS_THROUGH = 0x0002
+const POUCH_AND_PASS_THROUGH_DOORS = 0x0100
+/** C176_ICON_JUNK_IRON_KEY .. C191_ICON_JUNK_MASTER_KEY. */
+const isKey = (item: Item) => item.thingType === ThingType.Junk && iconIndex(item) >= 176 && iconIndex(item) <= 191
+
 /** F0217: a projectile hits a champion's head or torso (MASK0x0004_WOUND_HEAD | MASK0x0008_WOUND_TORSO). */
 const WOUND_HEAD = 0x0004
 const WOUND_TORSO = 0x0008
@@ -87,6 +94,8 @@ export interface ProjectileTargets {
   hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): 'hit' | 'kept' | null
   /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
+  /** F0220: a Harm Non-Material explosion hurts the non-material creatures on its square. */
+  harmNonMaterial(mapIndex: number, x: number, y: number, attack: number): void
   /** F0220: each tick a poison cloud lasts, it poisons the creatures on its square. */
   poisonCloudDamage(mapIndex: number, x: number, y: number, attack: number): void
 }
@@ -295,15 +304,31 @@ export class Projectiles {
   /**
    * F0217_PROJECTILE_HasImpactOccured, door case: the door sits across the
    * middle of its square. Open Door toggles doors that have a button and
-   * always stops; other projectiles pass doors at most a quarter closed.
+   * always stops (unless the door is destroyed). Other projectiles pass
+   * destroyed doors and doors at most a quarter closed, and some go
+   * through doors projectiles can pass (portcullises): spells from Harm
+   * Non-Material up, and objects that fit a pouch if their attack beats a
+   * random 0-127 (but not keys, CHANGE2_04). A projectile that stops on a
+   * door strikes it, and may break it at once (F0232, a melee attack).
    */
   private hitsDoor(p: Projectile): boolean {
-    const door = getDoor(this.dungeon.maps[p.mapIndex], p.x, p.y)!
-    if (p.type === ExplosionType.OpenDoor) {
+    const map = this.dungeon.maps[p.mapIndex]
+    const door = getDoor(map, p.x, p.y)!
+    if (!door.destroyed && p.type === ExplosionType.OpenDoor) {
       if (door.button) this.engine.schedule(1, EventType.Door, { mapIndex: p.mapIndex, x: p.x, y: p.y, cell: 0, effect: Effect.Toggle })
       return true
     }
-    return !isDoorPassable(door)
+    if (door.destroyed || isDoorPassable(door)) return false
+    if (DOOR_INFO[door.doorSet].attributes & DOOR_PROJECTILES_CAN_PASS_THROUGH) {
+      if (p.item === null) {
+        if (p.type! >= ExplosionType.HarmNonMaterial) return false
+      } else if (p.attack > random(128) && objectInfo(p.item).allowedSlots & POUCH_AND_PASS_THROUGH_DOORS && !isKey(p.item)) {
+        return false
+      }
+    }
+    const attack = getImpactAttack(p).attack + 1
+    isDoorDestroyedByAttack(this.engine, map, p.x, p.y, attack + random(attack), false, 0)
+    return true
   }
 
   /**
@@ -366,25 +391,46 @@ export class Projectiles {
 
   /**
    * F0220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
-   * a poison cloud hurts what is on its square and thins out by 3 a tick,
-   * smoke by 40; rebirth step 1
+   * a fireball or lightning explosion may break a door on its square, Harm
+   * Non-Material hurts non-material creatures there; a poison cloud hurts
+   * what is on its square and thins out by 3 a tick, smoke by 40; rebirth step 1
    * turns into step 2 with a bang, for one more tick.
    */
   private processExplosion(explosion: Explosion): void {
-    if (explosion.type === ExplosionType.RebirthStep1) {
-      explosion.type = ExplosionType.RebirthStep2
-      requestPlaySound(Sound.StrongExplosion, explosion.mapIndex, explosion.x, explosion.y, SoundMode.PlayIfPrioritized)
-      this.engine.schedule(1, EventType.Explosion, { explosion })
-      return
-    }
+    const { mapIndex, x, y } = explosion
+    // Every explosion's attack: 1 to 5 for a poison cloud, about half to all of its strength otherwise.
+    let attack: number
     if (explosion.type === ExplosionType.PoisonCloud) {
-      // 1 to 5: the champions on its square take it as a Normal attack, creatures as poison.
-      const attack = Math.max(1, Math.min(explosion.attack >> 5, 4) + random(2))
-      const party = this.party
-      if (explosion.mapIndex === party.mapIndex && explosion.x === party.x && explosion.y === party.y) {
-        damageAllChampions(party, attack, 0, AttackType.Normal)
-      } else {
-        this.targets?.poisonCloudDamage(explosion.mapIndex, explosion.x, explosion.y, attack)
+      attack = Math.max(1, Math.min(explosion.attack >> 5, 4) + random(2))
+    } else {
+      attack = (explosion.attack >> 1) + 1
+      attack += random(attack) + 1
+    }
+    const map = this.dungeon.maps[mapIndex]
+    switch (explosion.type) {
+      case ExplosionType.LightningBolt:
+      case ExplosionType.Fireball:
+        // Lightning at half strength; either can break a door on its square (a magic attack).
+        if (explosion.type === ExplosionType.LightningBolt && !(attack >>= 1)) break
+        if (getSquareType(map, x, y) === Element.Door) isDoorDestroyedByAttack(this.engine, map, x, y, attack, true, 0)
+        break
+      case ExplosionType.HarmNonMaterial:
+        this.targets?.harmNonMaterial(mapIndex, x, y, attack)
+        break
+      case ExplosionType.RebirthStep1:
+        explosion.type = ExplosionType.RebirthStep2
+        requestPlaySound(Sound.StrongExplosion, mapIndex, x, y, SoundMode.PlayIfPrioritized)
+        this.engine.schedule(1, EventType.Explosion, { explosion })
+        return
+      case ExplosionType.PoisonCloud: {
+        // The champions on its square take it as a Normal attack, creatures as poison.
+        const party = this.party
+        if (mapIndex === party.mapIndex && x === party.x && y === party.y) {
+          damageAllChampions(party, attack, 0, AttackType.Normal)
+        } else {
+          this.targets?.poisonCloudDamage(mapIndex, x, y, attack)
+        }
+        break
       }
     }
     const thinning =

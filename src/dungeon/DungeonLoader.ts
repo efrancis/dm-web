@@ -799,7 +799,6 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
         if (!ref) throw new Error(`Door square ${x},${y} of map ${m.index} has no DOOR thing`)
         const door = dat.things.doors[ref.index]
         const state = square & 0x07
-        // A destroyed door (C5) is open for good; the game has no destroyed state yet.
         const closed = state === DOOR_STATE_DESTROYED ? 0 : state / 4
         const doorInfo = DOOR_INFO[m.doorSets[door.type]]
         doors.set(key, {
@@ -810,6 +809,8 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
           ornament: door.ornamentOrdinal ? m.doorOrnaments[door.ornamentOrdinal - 1] : null,
           animated: (doorInfo.attributes & DOOR_ANIMATED) !== 0,
           destroyed: state === DOOR_STATE_DESTROYED,
+          meleeDestructible: door.meleeDestructible,
+          magicDestructible: door.magicDestructible,
           button: door.button,
           closed,
           target: closed > 0 ? 1 : 0,
