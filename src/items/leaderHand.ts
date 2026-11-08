@@ -1,6 +1,7 @@
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { equip } from '../party/champion.ts'
 import { SLOT_MASKS } from '../data/tables.ts'
+import { getChestSlot, getOpenChest, isChestSlot, setChestSlot } from './chest.ts'
 import { type Item, itemWeight, objectInfo } from './items.ts'
 
 /**
@@ -30,12 +31,33 @@ export const fitsSlot = (item: Item, slot: number) => (objectInfo(item).allowedS
  * Port of F0302_CHAMPION_ProcessCommands28To65_ClickOnSlotBox: swap the
  * leader's hand with a champion's slot: take what is there, put what is
  * held, or both. Nothing happens if the held object doesn't fit the slot,
- * or for a dead champion. Returns whether anything moved.
+ * or for a dead champion. Slots 30-37 are the slots of the chest open in
+ * the inventory champion's action hand (a chest can't go in a chest): the
+ * champion carries what goes in and stops carrying what comes out.
+ * Returns whether anything moved.
  */
 export function clickOnSlot(party: Party, championIndex: number, slot: number): boolean {
   const champion = party.champions[championIndex]
   if (!champion?.currentHealth) return false
   const held = party.leaderHandObject
+  if (isChestSlot(slot)) {
+    const inChestSlot = getChestSlot(slot)
+    if (!getOpenChest() || (!held && !inChestSlot)) return false
+    if (held && !fitsSlot(held, slot)) return false
+    if (held) removeObjectFromLeaderHand(party)
+    if (inChestSlot) {
+      // F0300_CHAMPION_GetObjectRemovedFromSlot.
+      setChestSlot(slot, null)
+      champion.load -= itemWeight(inChestSlot)
+      putObjectInLeaderHand(party, inChestSlot)
+    }
+    if (held) {
+      // F0301_CHAMPION_AddObjectInSlot.
+      setChestSlot(slot, held)
+      champion.load += itemWeight(held)
+    }
+    return true
+  }
   const inSlot = champion.slots[slot]
   if (!held && !inSlot) return false
   if (held && !fitsSlot(held, slot)) return false

@@ -16,6 +16,7 @@ import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPalette
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
 import { getSpellFromSymbols } from './magic/spells.ts'
 import { itemName, leaderHandObjectName } from './items/items.ts'
+import { closeChest } from './items/chest.ts'
 import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
@@ -587,6 +588,8 @@ startLoop((dtMs) => {
   screen.present(ctx, topAndBottomPalette, MIDDLE_ROWS.last)
   if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)
+  // F0355 closes an open chest with the inventory.
+  if (!inventory.isOpen) closeChest()
   // F0444 hides the mouse pointer (M522), and so does a hand pressing a wall that isn't there (F0664).
   if (!endgame.active && !viewportClicks.isPressingImaginaryWall) {
     statusPanel.updateCarriedChampion(input.position)

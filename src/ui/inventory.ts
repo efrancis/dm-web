@@ -4,7 +4,8 @@ import { TEXTS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
 import { clickOnSlot } from '../items/leaderHand.ts'
-import { type Champion, SLOT_COUNT, Skill, Statistic, getSkillLevel } from '../party/champion.ts'
+import { type Champion, SLOT_COUNT, Skill, Slot, Statistic, getSkillLevel } from '../party/champion.ts'
+import { CHEST_SLOT_COUNT, FIRST_CHEST_SLOT, closeChest, getChestSlot, getOpenChest, openAndFillChest } from '../items/chest.ts'
 import { getMaximumLoad } from '../party/championStats.ts'
 import { toggleInventory } from '../party/partyActions.ts'
 import { ChampionRename, PanelCommand, RENAME_CHARACTERS, RenameKey, type ReviveContext, clickInResurrectReincarnatePanel } from '../party/revive.ts'
@@ -44,6 +45,8 @@ const Zone = {
   ObjectDescription: 556,
   SkillValue: 557,
   StatisticValue: 559,
+  /** C560_ZONE_SCROLL_TEXT: the middle of the open scroll's first line. */
+  ScrollText: 560,
   /** C562 / C564 / C566: the save, rest and close icons at the top right. */
   SaveGameIcon: 562,
   RestIcon: 564,
@@ -61,13 +64,15 @@ const Zone = {
   RenameFirstCharacter: 583,
 } as const
 
-/** C017_GRAPHIC_INVENTORY, C018-C020 panel parts, C029-C032. */
+/** C017_GRAPHIC_INVENTORY, C018-C020, C023 / C025 panel parts, C029-C032. */
 const Graphic = {
   Inventory: 17,
   ArrowForChestContent: 18,
   EyeForObjectDescription: 19,
   PanelEmpty: 20,
   PanelRenameChampion: 27,
+  PanelOpenScroll: 23,
+  PanelOpenChest: 25,
   ObjectDescriptionCircle: 29,
   FoodLabel: 30,
   WaterLabel: 31,
@@ -108,6 +113,11 @@ const COLOR_YELLOW = 11
 const COLOR_DARKEST_GRAY = 12
 const COLOR_LIGHTEST_GRAY = 13
 const COLOR_BLUE = 14
+const COLOR_WHITE = 15
+/** C38_SLOT_BOX_CHEST_FIRST_SLOT. */
+const CHEST_FIRST_SLOT_BOX = 38
+/** G2088_C7_TextLineHeight. */
+const SCROLL_LINE_HEIGHT = 7
 
 /** F0288_CHAMPION_GetStringFromInteger with padding. */
 const pad3 = (value: number) => String(value).padStart(3, ' ')
@@ -182,6 +192,15 @@ export class InventoryView {
         buttons: MouseButton.Left,
         enabled: isOpen,
         onPress: () => clickOnSlot(party, party.inventoryIndex, slot),
+      })
+    }
+    // C058-C065_COMMAND_CLICK_ON_SLOT_BOX for the open chest's 8 slots.
+    for (let i = 0; i < CHEST_SLOT_COUNT; i++) {
+      input.addRegion({
+        box: box(slotBoxZone(CHEST_FIRST_SLOT_BOX + i)),
+        buttons: MouseButton.Left,
+        enabled: () => isOpen() && getOpenChest() !== null,
+        onPress: () => clickOnSlot(party, party.inventoryIndex, FIRST_CHEST_SLOT + i),
       })
     }
     // C071_COMMAND_CLICK_ON_EYE (F0352): looks while the button is held.
@@ -271,12 +290,58 @@ export class InventoryView {
     if (this.rename && this.isRenaming) this.drawRenamePanel(this.rename)
     // F0352 draws over any panel, the candidate's too; F0353 brings the panel back on release.
     else if (this.pressingEye && held) this.drawObjectPanel(held)
-    else if (this.pressingEye) this.drawSkillsAndStatistics(champion)
+    else if (this.pressingEye) {
+      closeChest()
+      this.drawSkillsAndStatistics(champion)
+    }
     // F0346_INVENTORY_DrawPanel_ResurrectReincarnate.
     // F0349 / F0350: the pressed mouth shows the food and water in place of the candidate's panel.
     else if (this.pressingMouth) this.drawFoodWaterPanel(champion)
-    else if (this.party.candidateIndex !== NO_CHAMPION) v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
-    else this.drawFoodWaterPanel(champion)
+    else if (this.party.candidateIndex !== NO_CHAMPION) {
+      closeChest()
+      v.blitZone(data.bitmap(Graphic.PanelResurrectReincarnate), Zone.Panel, COLOR_DARK_GREEN)
+    } else {
+      // F0347_INVENTORY_DrawPanel: a chest or scroll in the action hand, else the food and water.
+      const actionHand = champion.slots[Slot.ActionHand]
+      if (actionHand?.thingType === ThingType.Container || actionHand?.thingType === ThingType.Scroll) this.drawObjectPanel(actionHand)
+      else this.drawFoodWaterPanel(champion)
+    }
+  }
+
+  /**
+   * Port of F0341_INVENTORY_DrawPanel_Scroll: the open scroll, its lines
+   * centred on it, black on white, vertically around its middle. Letters
+   * are the scroll font's (F0340: 'A'-'Z' less 64, '{' and up less 96).
+   */
+  private drawScrollPanel(text: string): void {
+    const v = this.viewport
+    v.blitZone(this.data.bitmap(Graphic.PanelOpenScroll), Zone.Panel, COLOR_RED)
+    const origin = v.layout.resolve(Zone.ScrollText, 0, 0, 1, 1)
+    if (!origin) return
+    // F0341's line count: a final line feed doesn't make a line, two make an empty one.
+    let lines = text.split('\n')
+    if (lines.length > 1 && lines[lines.length - 1] === '') lines = lines.slice(0, -1)
+    let y = origin.y - (((SCROLL_LINE_HEIGHT * lines.length - 1 - 1) >> 1) - 6)
+    for (const line of lines) {
+      const scrollLine = [...line].map((c) => (c >= 'A' && c <= 'Z' ? String.fromCharCode(c.charCodeAt(0) - 64) : c >= '{' ? String.fromCharCode(c.charCodeAt(0) - 96) : c)).join('')
+      // F0645: 6 pixels per character less the last spacing column.
+      if (scrollLine) v.print(origin.x - ((scrollLine.length * CHARACTER_WIDTH - 1) >> 1), y, COLOR_BLACK, COLOR_WHITE, scrollLine)
+      y += SCROLL_LINE_HEIGHT
+    }
+  }
+
+  /**
+   * Port of F0333_INVENTORY_OpenAndDrawChest's drawing: the open chest
+   * panel with the icons of the objects in its 8 slots.
+   */
+  private drawChestPanel(chest: Item): void {
+    const { viewport: v, data } = this
+    openAndFillChest(chest)
+    v.blitZone(data.bitmap(Graphic.PanelOpenChest), Zone.Panel, COLOR_RED)
+    for (let i = 0; i < CHEST_SLOT_COUNT; i++) {
+      const item = getChestSlot(FIRST_CHEST_SLOT + i)
+      if (item) drawIconInZone(v, data, slotBoxZone(CHEST_FIRST_SLOT_BOX + i), iconIndex(item))
+    }
   }
 
   /**
@@ -338,6 +403,7 @@ export class InventoryView {
   /** F0345_INVENTORY_DrawPanel_FoodWaterPoisoned. */
   private drawFoodWaterPanel(champion: Champion): void {
     const { viewport: v, data } = this
+    closeChest()
     v.blitZone(data.bitmap(Graphic.PanelEmpty), Zone.Panel, COLOR_RED)
     v.blitZone(data.bitmap(Graphic.FoodLabel), Zone.Food, COLOR_DARKEST_GRAY)
     v.blitZone(data.bitmap(Graphic.WaterLabel), Zone.Water, COLOR_DARKEST_GRAY)
@@ -389,6 +455,17 @@ export class InventoryView {
    */
   private drawObjectPanel(item: Item): void {
     const { viewport: v, data } = this
+    // F0342: a scroll shows its text, a chest its contents (an object held to the eye: it opens there).
+    if (item.thingType === ThingType.Scroll) {
+      closeChest()
+      this.drawScrollPanel(item.text ?? '')
+      return
+    }
+    if (item.thingType === ThingType.Container) {
+      this.drawChestPanel(item)
+      return
+    }
+    closeChest()
     v.blitZone(data.bitmap(Graphic.PanelEmpty), Zone.Panel, COLOR_RED)
     v.blitZone(data.bitmap(Graphic.ObjectDescriptionCircle), Zone.ObjectDescriptionCircle, COLOR_DARKEST_GRAY)
     let name = panelObjectName(item, this.party.champions.map((c) => c.name))

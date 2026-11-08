@@ -1,7 +1,7 @@
 import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type SquareEventType } from '../core/timeline.ts'
-import { type Item, itemFromObjectType, objectType } from '../items/items.ts'
+import { ICON_CHEST_CLOSED, type Item, itemFromObjectType, objectType } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import type { ExperienceContext } from '../party/experience.ts'
@@ -275,14 +275,17 @@ export class Sensors {
     this.addEvent(squareEventType(squareType), map.index, target.x, target.y, targetCell, effect, sensor.delay)
   }
 
-  /** Port of F0274_SENSOR_IsObjectInPartyPossession: in a living champion's slots, or in the leader's hand (chests aren't modelled). */
+  /** Port of F0274_SENSOR_IsObjectInPartyPossession: in a living champion's slots, or in the leader's hand, or in a chest there. */
   private isObjectInPartyPossession(type: number): boolean {
     const { party } = this.ctx
+    // An object of the type, or a chest holding one (its list: what an open chest's slots hold isn't seen).
+    const has = (item: Item | null) =>
+      !!item && (objectType(item) === type || (objectType(item) === ICON_CHEST_CLOSED && (item.contents ?? []).some((content) => objectType(content) === type)))
     for (const champion of party.champions) {
       if (!champion.currentHealth) continue
-      for (const item of champion.slots) if (item && objectType(item) === type) return true
+      if (champion.slots.some(has)) return true
     }
-    return !!party.leaderHandObject && objectType(party.leaderHandObject) === type
+    return has(party.leaderHandObject)
   }
 
   /**

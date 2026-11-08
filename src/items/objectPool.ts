@@ -14,8 +14,15 @@ import { ThingType } from './items.ts'
  * counts are kept: how many records of each type are still unused.
  */
 
-/** G0236_auc_Graphic559_AdditionalThingCounts for the object types dm-web has. */
-const ADDITIONAL_THING_COUNTS: Record<ThingType, number> = { [ThingType.Weapon]: 100, [ThingType.Armour]: 120, [ThingType.Potion]: 5, [ThingType.Junk]: 140 }
+/**
+ * The object types the game creates records for during play (scrolls and
+ * chests are never made, so their records don't matter).
+ */
+type PooledThingType = typeof ThingType.Weapon | typeof ThingType.Armour | typeof ThingType.Potion | typeof ThingType.Junk
+const isPooled = (thingType: ThingType): thingType is PooledThingType => (OBJECT_THING_TYPES as readonly ThingType[]).includes(thingType)
+
+/** G0236_auc_Graphic559_AdditionalThingCounts for those types. */
+const ADDITIONAL_THING_COUNTS: Record<PooledThingType, number> = { [ThingType.Weapon]: 100, [ThingType.Armour]: 120, [ThingType.Potion]: 5, [ThingType.Junk]: 140 }
 /** F0434: no thing type has more than 1024 records (768 for explosions). */
 const MAXIMUM_THING_COUNT = 1024
 /** F0166: 3 JUNK records are always kept for the bones of dead champions. */
@@ -25,32 +32,32 @@ const THING_NONE = 0xffff
 /** F0165: on the party's map, squares closer than this on both axes are never searched (so no object visibly disappears). */
 const PARTY_SAFE_DISTANCE = 5
 
-const OBJECT_THING_TYPES: readonly ThingType[] = [ThingType.Weapon, ThingType.Armour, ThingType.Potion, ThingType.Junk]
+const OBJECT_THING_TYPES: readonly PooledThingType[] = [ThingType.Weapon, ThingType.Armour, ThingType.Potion, ThingType.Junk]
 
 export interface ObjectPoolSnapshot {
-  readonly unused: Readonly<Record<ThingType, number>>
-  readonly lastDiscardedThingMapIndex: Readonly<Record<ThingType, number>>
+  readonly unused: Readonly<Record<PooledThingType, number>>
+  readonly lastDiscardedThingMapIndex: Readonly<Record<PooledThingType, number>>
 }
 
 export class ObjectPool {
   /** Unused records per thing type. */
-  private readonly unused: Record<ThingType, number>
+  private readonly unused: Record<PooledThingType, number>
   /** G0294_auc_LastDiscardedThingMapIndex: where F0165 starts looking next time. */
-  private readonly lastDiscardedThingMapIndex: Record<ThingType, number> = { [ThingType.Weapon]: 0, [ThingType.Armour]: 0, [ThingType.Potion]: 0, [ThingType.Junk]: 0 }
+  private readonly lastDiscardedThingMapIndex: Record<PooledThingType, number> = { [ThingType.Weapon]: 0, [ThingType.Armour]: 0, [ThingType.Potion]: 0, [ThingType.Junk]: 0 }
 
-  private constructor(unused: Record<ThingType, number>) {
+  private constructor(unused: Record<PooledThingType, number>) {
     this.unused = unused
   }
 
   /** A new game's pool (F0434): the file's unused records plus the additional ones. */
   static fromDungeonDat(dat: DungeonDat): ObjectPool {
-    const next: Record<ThingType, readonly number[]> = {
+    const next: Record<PooledThingType, readonly number[]> = {
       [ThingType.Weapon]: dat.things.next[ThingType.Weapon],
       [ThingType.Armour]: dat.things.next[ThingType.Armour],
       [ThingType.Potion]: dat.things.next[ThingType.Potion],
       [ThingType.Junk]: dat.things.next[ThingType.Junk],
     }
-    const unused = {} as Record<ThingType, number>
+    const unused = {} as Record<PooledThingType, number>
     for (const type of OBJECT_THING_TYPES) {
       const records = next[type].length
       const used = next[type].filter((n) => n !== THING_NONE).length
@@ -72,6 +79,8 @@ export class ObjectPool {
    * a dead champion's bones may take the junk records kept for them.
    */
   getUnusedThing(thingType: ThingType, dungeon: Dungeon, party: Party, championBones = false): boolean {
+    // Scrolls and chests are never created in 3.6's dungeon (fixed possessions and object generators make other objects).
+    if (!isPooled(thingType)) return true
     const reserved = thingType === ThingType.Junk && !championBones ? RESERVED_FOR_BONES : 0
     if (this.unused[thingType] > reserved) {
       this.unused[thingType]--
@@ -92,7 +101,7 @@ export class ObjectPool {
 
   /** An object leaves the dungeon for good and its record is unused again (Next = C0xFFFF_THING_NONE). */
   releaseThing(thingType: ThingType): void {
-    this.unused[thingType]++
+    if (isPooled(thingType)) this.unused[thingType]++
   }
 
   /**
@@ -105,7 +114,7 @@ export class ObjectPool {
    * after them unless the dungeon file put them first). The party's map is
    * searched last.
    */
-  private discardThing(thingType: ThingType, dungeon: Dungeon, party: Party): boolean {
+  private discardThing(thingType: PooledThingType, dungeon: Dungeon, party: Party): boolean {
     const mapCount = dungeon.maps.length
     let mapIndex = this.lastDiscardedThingMapIndex[thingType]
     if (mapIndex === party.mapIndex && ++mapIndex >= mapCount) mapIndex = 0

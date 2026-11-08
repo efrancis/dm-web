@@ -2,7 +2,8 @@ import type { EventType, TimelineEvent } from '../core/timeline.ts'
 import type { Direction } from '../dungeon/party.ts'
 import { LIGHT_POWER_TO_LIGHT_AMOUNT } from '../data/tables.ts'
 import { isPartyResting } from './rest.ts'
-import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, isTorch, objectType } from '../items/items.ts'
+import { closeChest, getOpenChest } from '../items/chest.ts'
+import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, ThingType, isTorch, objectType } from '../items/items.ts'
 
 /**
  * Champion record: the gameplay subset of ReDMCSB's CHAMPION struct (DEFS.H).
@@ -193,7 +194,9 @@ const ILLUMULET_LIGHT_AMOUNT = LIGHT_POWER_TO_LIGHT_AMOUNT[2]
 /**
  * Put an item in a slot (or empty it), keeping CHAMPION.Load up to date,
  * with what F0300 / F0301 do to the objects: a torch goes out when it
- * leaves a hand and is lit when put in one; an Illumulet or Jewel Symal
+ * leaves a hand and is lit when put in one; a scroll unrolls in the action
+ * hand and rolls up when it leaves it, and an open chest leaving the action
+ * hand is closed; an Illumulet or Jewel Symal
  * gets charge 1 while worn at the neck (its "equipped" icon), 0 when taken
  * off. Returns the change in the party's magical light amount (an
  * Illumulet put on or taken off), for the caller to add to
@@ -201,11 +204,17 @@ const ILLUMULET_LIGHT_AMOUNT = LIGHT_POWER_TO_LIGHT_AMOUNT[2]
  */
 export function equip(champion: Champion, slot: number, item: Item | null, weight: (item: Item | null) => number): number {
   const previous = champion.slots[slot]
+  // F0300 closes an open chest leaving the action hand before taking its weight: its list is up to date again.
+  if (slot === Slot.ActionHand && previous && previous === getOpenChest()) closeChest()
   champion.load += weight(item) - weight(previous)
   champion.slots[slot] = item
   if (slot <= Slot.ActionHand) {
     if (previous && isTorch(previous)) previous.lit = false
     if (item && isTorch(item)) item.lit = true
+    if (slot === Slot.ActionHand) {
+      if (previous?.thingType === ThingType.Scroll) previous.closed = true
+      if (item?.thingType === ThingType.Scroll) item.closed = false
+    }
     return 0
   }
   if (slot !== Slot.Neck) return 0

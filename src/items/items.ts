@@ -1,13 +1,14 @@
 import { ARMOUR_INFO, CHARGE_COUNT_TO_TORCH_TYPE, JUNK_WEIGHTS, OBJECT_INFO, OBJECT_NAMES, WEAPON_INFO } from '../data/tables.ts'
 
 /**
- * Objects (DUNGEON.C / OBJECT.C): weapons, armour, potions and junk so far.
- * An item is identified like a DM THING by its thing type and its type
- * within it (WEAPON.Type, ARMOUR.Type, POTION.Type, JUNK.Type).
+ * Objects (DUNGEON.C / OBJECT.C): weapons, armour, scrolls, potions,
+ * chests and junk. An item is identified like a DM THING by its thing
+ * type and its type within it (WEAPON.Type, ARMOUR.Type, POTION.Type,
+ * CONTAINER.Type, JUNK.Type; scrolls have no type).
  */
 
-/** DEFS.H C05_THING_TYPE_WEAPON, C06_THING_TYPE_ARMOUR, C08_THING_TYPE_POTION, C10_THING_TYPE_JUNK. */
-export const ThingType = { Weapon: 5, Armour: 6, Potion: 8, Junk: 10 } as const
+/** DEFS.H C05_THING_TYPE_WEAPON .. C10_THING_TYPE_JUNK. */
+export const ThingType = { Weapon: 5, Armour: 6, Scroll: 7, Potion: 8, Container: 9, Junk: 10 } as const
 export type ThingType = (typeof ThingType)[keyof typeof ThingType]
 
 export interface Item {
@@ -30,12 +31,20 @@ export interface Item {
    * during the game start without it (F0166 clears new things).
    */
   doNotDiscard?: boolean
+  /** A scroll's text (its TEXT, F0168 with C2_TEXT_TYPE_SCROLL): lines separated by '\n'. */
+  readonly text?: string
+  /** SCROLL.Closed: rolled up, except while in a champion's action hand (F0300 / F0301). */
+  closed?: boolean
+  /** CONTAINER.Slot: a chest's objects, first first. While the chest is open its slots hold them (items/chest.ts). */
+  contents?: Item[]
 }
 
 /** DEFS.H weapon types used so far. */
 export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23 } as const
 
-/** C002 / C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
+/** C000 / C001 / C002 / C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
+const SCROLL_INFO_INDEX = 0
+const FIRST_CONTAINER_INFO_INDEX = 1
 const FIRST_POTION_INFO_INDEX = 2
 const FIRST_WEAPON_INFO_INDEX = 23
 const FIRST_ARMOUR_INFO_INDEX = 69
@@ -54,6 +63,10 @@ export function objectInfoIndex(item: Item): number {
       return FIRST_POTION_INFO_INDEX + item.type
     case ThingType.Junk:
       return FIRST_JUNK_INFO_INDEX + item.type
+    case ThingType.Scroll:
+      return SCROLL_INFO_INDEX
+    case ThingType.Container:
+      return FIRST_CONTAINER_INFO_INDEX + item.type
   }
 }
 
@@ -62,7 +75,9 @@ export function itemFromObjectInfoIndex(index: number): Item {
   if (index >= FIRST_JUNK_INFO_INDEX) return { thingType: ThingType.Junk, type: index - FIRST_JUNK_INFO_INDEX }
   if (index >= FIRST_ARMOUR_INFO_INDEX) return { thingType: ThingType.Armour, type: index - FIRST_ARMOUR_INFO_INDEX }
   if (index >= FIRST_WEAPON_INFO_INDEX) return { thingType: ThingType.Weapon, type: index - FIRST_WEAPON_INFO_INDEX }
-  return { thingType: ThingType.Potion, type: index - FIRST_POTION_INFO_INDEX }
+  if (index >= FIRST_POTION_INFO_INDEX) return { thingType: ThingType.Potion, type: index - FIRST_POTION_INFO_INDEX }
+  if (index === SCROLL_INFO_INDEX) return { thingType: ThingType.Scroll, type: 0, text: '', closed: true }
+  return { thingType: ThingType.Container, type: index - FIRST_CONTAINER_INFO_INDEX, contents: [] }
 }
 
 export const objectInfo = (item: Item) => OBJECT_INFO[objectInfoIndex(item)]
@@ -77,6 +92,11 @@ export function itemFromObjectType(type: number): Item | null {
   }
   return null
 }
+
+/** C030_ICON_SCROLL_SCROLL_OPEN: + 1 for a closed scroll. */
+export const ICON_SCROLL_OPEN = 30
+/** C144_ICON_CONTAINER_CHEST_CLOSED: + 1 is the open chest. */
+export const ICON_CHEST_CLOSED = 144
 
 /** C004_ICON_WEAPON_TORCH_UNLIT .. C007_ICON_WEAPON_TORCH_LIT. */
 const ICON_TORCH_UNLIT = 4
@@ -96,10 +116,9 @@ export const isTorch = (item: Item | null): item is Item => {
 }
 
 /**
- * F0033_OBJECT_GetIconIndex for weapons, armour and junk: a lit torch
- * shows how much it has burnt, a full waterskin, a worn Illumulet or Jewel
- * Symal and a charged weapon have their own icon. (The compass, open
- * scrolls and potions don't exist as objects yet.)
+ * F0033_OBJECT_GetIconIndex: a lit torch shows how much it has burnt, a
+ * full waterskin, a worn Illumulet or Jewel Symal, a charged weapon and a
+ * closed scroll have their own icon. (The compass doesn't exist yet.)
  */
 export function iconIndex(item: Item): number {
   const icon = objectInfo(item).iconIndex
@@ -107,6 +126,7 @@ export function iconIndex(item: Item): number {
   if (icon === ICON_TORCH_UNLIT) return item.lit ? icon + CHARGE_COUNT_TO_TORCH_TYPE[charges] : icon
   if (icon === ICON_WATER || icon === ICON_JEWEL_SYMAL_UNEQUIPPED || icon === ICON_ILLUMULET_UNEQUIPPED) return charges ? icon + 1 : icon
   if (ICONS_EMPTY_CHARGED_WEAPON.includes(icon)) return charges ? icon + 1 : icon
+  if (icon === ICON_SCROLL_OPEN) return item.closed ? icon + 1 : icon
   return icon
 }
 
@@ -170,6 +190,11 @@ export function itemWeight(item: Item | null): number {
     case ThingType.Junk:
       // Water weighs 0.2 kg per charge.
       return JUNK_WEIGHTS[item.type] + (item.type === JUNK_WATERSKIN ? (item.chargeCount ?? 0) << 1 : 0)
+    case ThingType.Scroll:
+      return 1
+    case ThingType.Container:
+      // A chest weighs 5 kg with what is in it.
+      return 50 + (item.contents ?? []).reduce((weight, content) => weight + itemWeight(content), 0)
   }
 }
 

@@ -101,6 +101,9 @@ function candidateSlot(champion: Champion, item: Item, nextBackpackSlot: () => n
     slot = worn ?? neckOrBackpack()
   } else if (item.thingType === ThingType.Weapon) {
     slot = champion.slots[Slot.ActionHand] ? neckOrBackpack() : Slot.ActionHand
+  } else if (item.thingType === ThingType.Scroll || item.thingType === ThingType.Potion) {
+    // In a free pouch.
+    slot = !champion.slots[Slot.Pouch1] ? Slot.Pouch1 : !champion.slots[Slot.Pouch2] ? Slot.Pouch2 : neckOrBackpack()
   } else {
     slot = neckOrBackpack()
   }

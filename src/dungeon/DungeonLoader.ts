@@ -634,6 +634,16 @@ function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
       const { type, power, doNotDiscard } = dat.things.potions[thing.index]
       return { thingType: ThingType.Potion, type, power, doNotDiscard }
     }
+    case DatThingType.Scroll: {
+      const { textThingIndex, closed } = dat.things.scrolls[thing.index]
+      // F0341 decodes the text even if it is invisible (MASK0x8000_DECODE_EVEN_IF_INVISIBLE).
+      return { thingType: ThingType.Scroll, type: 0, text: decodeText(dat, textThingIndex), closed: closed !== 0 }
+    }
+    case DatThingType.Container: {
+      const { type, slot } = dat.things.containers[thing.index]
+      const contents = slot === THING_END_OF_LIST || slot === THING_NONE ? [] : datLinkedThings(dat, slot).map((t) => itemOf(dat, t))
+      return { thingType: ThingType.Container, type, contents: contents.filter((item) => item !== null) }
+    }
     default:
       return null
   }
@@ -720,7 +730,7 @@ const DOOR_ANIMATED = 0x04
  * Convert maps 0 .. mapCount - 1 into the game's Dungeon (map indices must
  * stay those of the file, so only a leading run of maps can be loaded).
  * Teleporters to maps that
- * aren't loaded are closed, and scrolls and containers are left
+ * aren't loaded are closed, and objects carried by creatures are left
  * out; each is reported in `notes`.
  */
 export function buildDungeon(dat: DungeonDat, mapCount = dat.maps.length): LoadedDungeon {
@@ -872,7 +882,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
 
   const where = `map ${m.index}`
   if (left.teleporters) note(`${where}: ${left.teleporters} teleporters to maps that aren't loaded closed`)
-  if (left.objects) note(`${where}: ${left.objects} scrolls and containers left out`)
+  if (left.objects) note(`${where}: ${left.objects} objects of unknown types left out`)
   if (left.possessions) note(`${where}: ${left.possessions} objects carried by creatures left out`)
 
   return {

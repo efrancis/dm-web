@@ -8,6 +8,7 @@ import type { Explosion, Projectile, Projectiles } from '../dungeon/projectiles.
 import type { Sensor } from '../dungeon/sensors.ts'
 import type { FloorItem } from '../items/items.ts'
 import type { ObjectPool, ObjectPoolSnapshot } from '../items/objectPool.ts'
+import { closeChest, forgetOpenChest } from '../items/chest.ts'
 import { resetRest } from '../party/rest.ts'
 import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
 
@@ -26,7 +27,7 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  */
 
 /** Bump when the saved state changes shape; older saves are refused. */
-export const SAVE_FORMAT_VERSION = 2
+export const SAVE_FORMAT_VERSION = 3
 const FORMAT = 'dm-web saved game'
 /** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
 const DUNGEON = 'A36M'
@@ -74,6 +75,8 @@ interface SavedState {
 
 export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
   const { dungeon, party, engine } = ctx
+  // An open chest's objects are in its slots: F0334 puts them back into it first (the panel opens it again).
+  closeChest()
   const state: SavedState = {
     gameTime: engine.gameTime,
     timeline: engine.timeline.snapshot(),
@@ -130,6 +133,7 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   party.inventoryIndex = NO_CHAMPION
   party.candidateIndex = NO_CHAMPION
   resetRest()
+  forgetOpenChest()
   state.maps.forEach((saved, index) => {
     const map = dungeon.maps[index]
     saved.attributes.forEach((column, x) => (map.attributes[x] = column))
