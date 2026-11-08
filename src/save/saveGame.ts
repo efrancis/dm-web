@@ -138,6 +138,7 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   party.spellShieldDefense ??= 0
   party.fireShieldDefense ??= 0
   party.invisibilityCount ??= 0
+  party.thievesEyeCount ??= 0
   // F0462 starts with the dungeon view: no inventory open, nobody on trial.
   party.inventoryIndex = NO_CHAMPION
   party.candidateIndex = NO_CHAMPION

@@ -131,6 +131,15 @@ const FIRST_DOOR_ORNAMENT_GRAPHIC = 441
 const DOOR_BUTTON_GRAPHIC = 453
 const INSCRIPTION_FONT_GRAPHIC = 258
 const DOOR_MASK_DESTROYED_GRAPHIC = 439
+/** C440_GRAPHIC_DOOR_MASK_THIEVES_EYE (door ornament 16, coordinate set 1 like the destroyed mask), C041_GRAPHIC_HOLE_IN_WALL. */
+const DOOR_MASK_THIEVES_EYE_GRAPHIC = 440
+const HOLE_IN_WALL_GRAPHIC = 41
+/** M631_ZONE_DOOR_D1C: the only door Thieves Eye sees through. C736: where the hole goes in the D0C door frame. */
+const ZONE_DOOR_D1C = 3790
+const ZONE_THIEVES_EYE_HOLE_IN_DOOR_FRAME = 736
+/** G2002_NegativeBitmaps entries 52 (M710, the view behind the D1C wall that shows through) and 51 (M711, the hole's strip for door frames). */
+const THIEVES_EYE_AREA = { x: 64, y: 19, width: 96, height: 95 } as const
+const HOLE_IN_DOOR_FRAME = { x: 32, width: 32 } as const
 const CHAMPION_PORTRAITS_GRAPHIC = 26
 /** The wall ornament dm-web's Inscription stands for (G0265_i_CurrentMapInscriptionWallOrnamentIndex: global ornament 0). */
 const INSCRIPTION_ORNAMENT = 0
@@ -509,6 +518,8 @@ export interface ViewContentsA36M {
 export class ViewportA36M {
   /** G0296_puc_Bitmap_Viewport: one palette index per pixel. */
   readonly pixels = new Uint8Array(VIEWPORT_WIDTH * VIEWPORT_HEIGHT)
+  /** G0407_s_Party.Event73Count_ThievesEye while drawing: the view shows through the wall or door ahead. */
+  private thievesEye = false
   private readonly data: A36MData
   private readonly colors = new WeakMap<DungeonMap, MapColors>()
   /** The current map's colours, for the creatures drawn by things.ts. */
@@ -526,6 +537,7 @@ export class ViewportA36M {
   draw(map: DungeonMap, party: Party, contents: ViewContentsA36M): void {
     const { direction, x, y } = party
     const flipped = ((x + y + direction) & 1) === 1
+    this.thievesEye = party.thievesEyeCount > 0
     this.frontOrnamentBox = null
     this.frontOrnament = null
     this.objectGrabBoxes.fill(null)
@@ -626,6 +638,8 @@ export class ViewportA36M {
       ceilingPit = false
       things(front ? square.floorOrder : square.sideOrder)
     } else if (type === Element.Wall) {
+      // F0124: with Thieves Eye, what lies beyond the D1C wall is kept and shows through the hole after the wall is drawn.
+      const visibleArea = this.thievesEye && square.index === ViewSquareIndex.D1C ? this.thievesEyeVisibleArea() : null
       if (square.wall) this.blit(this.wallBitmap(square.wall.wall, flipped), square.wall.zone, square.wall.opaque ? NO_TRANSPARENCY : COLOR_FLESH)
       let alcove = false
       for (const { face, view } of square.viewWalls ?? []) {
@@ -639,6 +653,7 @@ export class ViewportA36M {
         ceilingPit = false
         things(0)
       }
+      if (visibleArea) this.copyRect(visibleArea, 0, 0, THIEVES_EYE_AREA.x, THIEVES_EYE_AREA.y, visibleArea.width, visibleArea.height, COLOR_GOLD)
     } else if (door) {
       this.drawFloorOrnament(map, x, y, square.viewFloor)
       if (isDoorFacing(door, direction)) {
@@ -651,7 +666,8 @@ export class ViewportA36M {
         ceilingPit = false
         if (square.doorOrders) things(square.doorOrders[1])
       } else {
-        this.drawAll(square.doorSide)
+        if (this.thievesEye && square.index === ViewSquareIndex.D0C) this.drawThievesEyeDoorFrame()
+        else this.drawAll(square.doorSide)
         if (ceilingPit) this.drawCeilingPit(square, x, y, contents)
         ceilingPit = false
         things(square.sideOrder)
@@ -770,6 +786,8 @@ export class ViewportA36M {
       if (roll & 1) bitmap = flipBitmap(bitmap, false)
       if (roll & 2) bitmap = flipBitmap(bitmap, true)
     }
+    // BUG0_83: the Thieves Eye hole is cut before the door opens, so it moves with the door.
+    if (this.thievesEye && zone === ZONE_DOOR_D1C) this.drawDoorOrnament(bitmap, DOOR_MASK_THIEVES_EYE_GRAPHIC, DOOR_MASK_COORDINATE_SET, depth)
     if (door.destroyed) this.drawDoorOrnament(bitmap, DOOR_MASK_DESTROYED_GRAPHIC, DOOR_MASK_COORDINATE_SET, depth)
     if (state === DOOR_STATE_CLOSED) {
       this.blit(bitmap, zone, COLOR_FLESH)
@@ -793,6 +811,31 @@ export class ViewportA36M {
   private drawDoorOrnament(door: Bitmap, graphic: number, coordinateSet: number, depth: number): void {
     const bitmap = depth === 2 ? this.data.bitmap(graphic) : this.scaled(graphic, false, depth === 0 ? SCALE_D3 : SCALE_D2, depth === 0 ? SCALE_D3 : SCALE_D2, depth === 0 ? PALETTE_DOOR_ORNAMENT_D3 : PALETTE_DOOR_ORNAMENT_D2)
     this.blit(bitmap, ZONE_DOOR_ORNAMENT + coordinateSet * 3 + depth, COLOR_GOLD, 0, 0, 0, 0, door)
+  }
+
+  /**
+   * F0124's C001_DERIVED_BITMAP_THIEVES_EYE_VISIBLE_AREA: the part of the
+   * view already drawn beyond the D1C wall (M710), with the hole in the
+   * wall (C041) drawn over it: gold all around the hole, flesh in it.
+   */
+  private thievesEyeVisibleArea(): Bitmap {
+    const { x, y, width, height } = THIEVES_EYE_AREA
+    const area: Bitmap = { width, height, pixels: new Uint8Array(width * height) }
+    this.copyRect({ width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT, pixels: this.pixels }, x, y, 0, 0, width, height, NO_TRANSPARENCY, area)
+    this.copyRect(this.data.bitmap(HOLE_IN_WALL_GRAPHIC), 0, 0, 0, 0, width, height, COLOR_FLESH, area)
+    return area
+  }
+
+  /**
+   * F0127's door frame with Thieves Eye: the hole (M711, columns 32-63 of
+   * C041) cut into a copy of the D0C door frame (C736), which is then drawn.
+   */
+  private drawThievesEyeDoorFrame(): void {
+    const frame = copyBitmap(this.data.bitmap(NEG.DoorFrameFrontD0C.graphic))
+    const hole = this.data.bitmap(HOLE_IN_WALL_GRAPHIC)
+    const box = this.data.layout.resolve(ZONE_THIEVES_EYE_HOLE_IN_DOOR_FRAME, HOLE_IN_DOOR_FRAME.width, hole.height)
+    if (box) this.copyRect(hole, box.sourceX + HOLE_IN_DOOR_FRAME.x, box.sourceY, box.x, box.y, box.width, box.height, COLOR_GOLD, frame)
+    this.blit(frame, 728, COLOR_FLESH)
   }
 
   /** F0110_DUNGEONVIEW_DrawDoorButton: native at D1C, shrunk at D2C / D3C / D3R. */

@@ -3,7 +3,7 @@ import type { Party } from '../dungeon/party.ts'
 import type { Dungeon } from '../dungeon/mockMap.ts'
 import type { Mover } from '../dungeon/move.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
-import { castInvisibility, castPartyShield, castSpellOrFireShield } from './partySpells.ts'
+import { castInvisibility, castPartyShield, castSpellOrFireShield, castThievesEye } from './partySpells.ts'
 import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
 import { type Champion, Slot, Statistic, equip, getSkillLevel } from '../party/champion.ts'
 import { type Item, ThingType, iconIndex, itemWeight } from '../items/items.ts'
@@ -285,6 +285,9 @@ function castOtherSpell(ctx: MagicContext, championIndex: number, type: number, 
   switch (type) {
     case OtherSpellType.PartyShield:
       castPartyShield(engine, party, spellPower)
+      break
+    case OtherSpellType.ThievesEye:
+      castThievesEye(engine, party, spellPower)
       break
     case OtherSpellType.Invisibility:
       castInvisibility(engine, party, spellPower)

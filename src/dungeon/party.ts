@@ -57,6 +57,8 @@ export interface Party {
   fireShieldDefense: number
   /** G0407_s_Party.Event71Count_Invisibility: pending C71 events; the party is invisible while not 0. */
   invisibilityCount: number
+  /** G0407_s_Party.Event73Count_ThievesEye: pending C73 events; the party sees through the wall or door ahead while not 0. */
+  thievesEyeCount: number
   /** G0310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
   disabledMovementTicks: number
   /**

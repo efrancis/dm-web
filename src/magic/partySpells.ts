@@ -13,6 +13,7 @@ import type { Champion } from '../party/champion.ts'
 /** C74 / C77 / C78 events wear off: their defense goes; C71: one invisibility less. */
 export function registerPartySpellEvents(engine: TickEngine, party: Party): void {
   engine.timeline.on(EventType.Invisibility, () => party.invisibilityCount--)
+  engine.timeline.on(EventType.ThievesEye, () => party.thievesEyeCount--)
   engine.timeline.on(EventType.PartyShield, ({ payload }) => (party.shieldDefense -= payload.defense))
   engine.timeline.on(EventType.SpellShield, ({ payload }) => (party.spellShieldDefense -= payload.defense))
   engine.timeline.on(EventType.FireShield, ({ payload }) => (party.fireShieldDefense -= payload.defense))
@@ -27,6 +28,17 @@ export function registerPartySpellEvents(engine: TickEngine, party: Party): void
 export function castInvisibility(engine: TickEngine, party: Party, spellPower: number): void {
   party.invisibilityCount++
   engine.schedule(spellPower << 3, EventType.Invisibility, {})
+}
+
+/**
+ * F0412 C2_SPELL_TYPE_OTHER_THIEVES_EYE: for (half the spell power)
+ * squared ticks the party sees through the wall or door ahead, and through
+ * the frame of a door it stands in (DUNVIEW.C).
+ */
+export function castThievesEye(engine: TickEngine, party: Party, spellPower: number): void {
+  party.thievesEyeCount++
+  spellPower >>= 1
+  engine.schedule(spellPower * spellPower, EventType.ThievesEye, {})
 }
 
 /** F0412 C4_SPELL_TYPE_OTHER_PARTY_SHIELD: the spell power as defense (a quarter of it above 50), for power squared ticks. */
