@@ -86,6 +86,9 @@ const COLOR_BLACK = 0
 /** C013_ZONE_SPELL_AREA, C011_ZONE_ACTION_AREA. */
 const ZONE_SPELL_AREA = 13
 const ZONE_ACTION_AREA = 11
+/** C009_ZONE_MOVEMENT_ARROWS; C20_GAME_FROZEN. */
+const ZONE_MOVEMENT_ARROWS = 9
+const TEXT_GAME_FROZEN = 20
 const COLOR_CYAN = 4
 /** C006_ZONE_VIEWPORT_CENTERED_TEXT, C19_WAKE_UP. */
 const ZONE_VIEWPORT_CENTERED_TEXT = 6
@@ -214,6 +217,21 @@ const endgame = new Endgame(a36m, party, input, () => location.reload(), {
   allowed: () => saveMenu.restartGameAllowed && !party.gameWon,
   restart: () => restartGame(),
 })
+/** !G0301_B_GameTimeTicking: the game is frozen (C147_COMMAND_FREEZE_GAME) until a click or Esc (C148). */
+let gameFrozen = false
+/** C147_COMMAND_FREEZE_GAME: time stops, the menus are disabled (F0456, which closes an open chest). */
+function freezeGame(): void {
+  gameFrozen = true
+  closeChest()
+  engine.discardQueuedCommands()
+}
+/** C148_COMMAND_UNFREEZE_GAME: the inputs as before (F0357 discards any typed ahead). */
+function unfreezeGame(): void {
+  gameFrozen = false
+  engine.discardQueuedCommands()
+}
+// G0451_as_Graphic561_PrimaryMouseInput_FrozenGame: any click unfreezes.
+input.addExclusiveMode(() => gameFrozen)
 // G0450_as_Graphic561_PrimaryMouseInput_PartyResting: the only input while resting (C146_COMMAND_WAKE_UP).
 input.addExclusiveMode(isPartyResting)
 // F0446 takes no input while Lord Chaos is fused.
@@ -221,8 +239,15 @@ input.addExclusiveMode(() => fusing)
 const ZONE_SCREEN = 2
 for (const [zone, buttons] of [[ZONE_VIEWPORT, MouseButton.Left], [ZONE_SCREEN, MouseButton.Right]] as const) {
   const z = screen.zone(zone)!
-  input.addRegion({ box: { x1: z.x, x2: z.x + z.width - 1, y1: z.y, y2: z.y + z.height - 1 }, buttons, enabled: isPartyResting, onPress: wakeUp }, true)
+  input.addRegion({ box: { x1: z.x, x2: z.x + z.width - 1, y1: z.y, y2: z.y + z.height - 1 }, buttons, enabled: () => isPartyResting() && !gameFrozen, onPress: wakeUp }, true)
 }
+{
+  const z = screen.zone(ZONE_SCREEN)!
+  const box = { x1: z.x, x2: z.x + z.width - 1, y1: z.y, y2: z.y + z.height - 1 }
+  for (const buttons of [MouseButton.Left, MouseButton.Right]) input.addRegion({ box, buttons, enabled: () => gameFrozen, onPress: unfreezeGame }, true)
+}
+// G0447_as_Graphic561_PrimaryMouseInput_Interface's last entry: a left click on the 2 x 2 pixels at the bottom left corner freezes the game.
+input.addRegion({ box: { x1: 0, x2: 1, y1: 198, y2: 199 }, buttons: MouseButton.Left, enabled: () => gameStarted && !gameFrozen && !isPartyResting() && !isPartyDead(party), onPress: freezeGame })
 const pointer = new SoftwarePointer(a36m)
 // Registration order = DM's input priority: primary (status boxes) first,
 // then the secondary lists (movement arrows, or the inventory when open).
@@ -470,7 +495,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey)) return
   e.preventDefault()
   e.stopImmediatePropagation()
-  if (e.repeat || !gameStarted || endgame.active || fusing || entrance.isShown || inventory.isRenaming || isPartyResting() || isPartyDead(party)) return
+  if (e.repeat || !gameStarted || endgame.active || fusing || gameFrozen || entrance.isShown || inventory.isRenaming || isPartyResting() || isPartyDead(party)) return
   void saveMenu.quickSave().then((saved) => {
     if (!saved) return
     messages.printLineFeed()
@@ -503,8 +528,22 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) inventory.pressRenameKey(key)
     return
   }
+  if (gameFrozen) {
+    // G0461_as_Graphic561_PrimaryKeyboardInput_FrozenGame: only Esc, which unfreezes.
+    if (e.code === 'Escape') {
+      e.preventDefault()
+      if (!e.repeat) unfreezeGame()
+    }
+    return
+  }
+  // C147_COMMAND_FREEZE_GAME: Esc, while playing or resting.
+  if (e.code === 'Escape') {
+    e.preventDefault()
+    if (!e.repeat && gameStarted && !isPartyDead(party)) freezeGame()
+    return
+  }
   if (isPartyResting()) {
-    // G0460_as_Graphic561_PrimaryKeyboardInput_PartyResting: Return wakes the party (Esc would freeze the game, not modelled).
+    // G0460_as_Graphic561_PrimaryKeyboardInput_PartyResting: Return wakes the party.
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
       if (!e.repeat) wakeUp()
@@ -574,7 +613,7 @@ startLoop((dtMs) => {
     return
   }
   // F0281's rename loop and the dialogs (F0424) hold the game.
-  if (gameStarted && !isPartyDead(party) && !inventory.isRenaming && !dialog.isOpen) engine.frame(dtMs)
+  if (gameStarted && !gameFrozen && !isPartyDead(party) && !inventory.isRenaming && !dialog.isOpen) engine.frame(dtMs)
   if (isPartyDead(party)) endgame.start()
   endgame.frame(dtMs)
   if (endgame.ownsScreen) {
@@ -588,7 +627,11 @@ startLoop((dtMs) => {
 
   // The viewport bitmap holds the inventory or the dungeon view (F0097 picks the middle rows' palette accordingly).
   if (dialog.isOpen && dialog.isInViewport) viewportBitmap.blit(dialog.bitmap, { x: 0, y: 0, width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT })
-  else if (inventory.isOpen) inventory.draw()
+  else if (gameFrozen) {
+    // C147: the viewport black, GAME FROZEN in the middle.
+    viewportBitmap.pixels.fill(COLOR_BLACK)
+    viewportBitmap.printZone(ZONE_VIEWPORT_CENTERED_TEXT, COLOR_CYAN, COLOR_BLACK, TEXTS[TEXT_GAME_FROZEN])
+  } else if (inventory.isOpen) inventory.draw()
   else if (isPartyResting()) {
     // F0379_COMMAND_DrawRestScreen.
     viewportBitmap.pixels.fill(COLOR_BLACK)
@@ -619,11 +662,13 @@ startLoop((dtMs) => {
   actionArea.draw(now)
   // F0456_START_DrawDisabledMenus while a candidate is on trial (until F0282 ends) or the party rests.
   // F0433 draws them disabled while saving.
-  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming || isPartyResting() || dialog.isOpen) {
+  if (party.candidateIndex !== NO_CHAMPION || inventory.isRenaming || isPartyResting() || dialog.isOpen || gameFrozen) {
     screen.shade(screen.zone(ZONE_SPELL_AREA), COLOR_BLACK)
     screen.shade(screen.zone(ZONE_ACTION_AREA), COLOR_BLACK)
   }
   movementArrows.draw(now)
+  // F0456 also disables the movement arrows (unless the inventory hides them).
+  if (gameFrozen && !inventory.isOpen) screen.shade(screen.zone(ZONE_MOVEMENT_ARROWS), COLOR_BLACK)
   messages.draw()
   statusPanel.drawDraggedBox()
   // F0034_OBJECT_DrawLeaderHandObjectName (hidden while the eye examines it).
