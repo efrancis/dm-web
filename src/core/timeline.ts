@@ -53,6 +53,8 @@ export const EventType = {
   ChampionShield: 72,
   /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
   Light: 70,
+  /** C75_EVENT_POISON_CHAMPION: the next dose of a champion's poison (F0322). */
+  PoisonChampion: 75,
 } as const
 export type EventType = (typeof EventType)[keyof typeof EventType]
 
@@ -119,6 +121,8 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
   [EventType.Light]: { readonly lightPower: number }
   /** EVENT.A.A.Priority and EVENT.B.Defense. */
   [EventType.ChampionShield]: { readonly championIndex: number; readonly defense: number }
+  /** EVENT.A.A.Priority and EVENT.B.Attack. */
+  [EventType.PoisonChampion]: { readonly championIndex: number; readonly attack: number }
 }
 
 export interface TimelineEvent<T extends EventType = EventType> {

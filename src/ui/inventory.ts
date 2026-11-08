@@ -25,6 +25,7 @@ const Zone = {
   WaterBar: 104,
   Food: 500,
   Water: 501,
+  Poisoned: 502,
   ArrowOrEye: 503,
   ObjectDescriptionCircle: 504,
   ObjectDescriptionIcon: 505,
@@ -60,7 +61,7 @@ const Zone = {
   RenameFirstCharacter: 583,
 } as const
 
-/** C017_GRAPHIC_INVENTORY, C018-C020 panel parts, C029-C031. */
+/** C017_GRAPHIC_INVENTORY, C018-C020 panel parts, C029-C032. */
 const Graphic = {
   Inventory: 17,
   ArrowForChestContent: 18,
@@ -70,6 +71,7 @@ const Graphic = {
   ObjectDescriptionCircle: 29,
   FoodLabel: 30,
   WaterLabel: 31,
+  PoisonedLabel: 32,
   PanelResurrectReincarnate: 40,
 } as const
 /** Text indices (DEFS.H C<nn>_). */
@@ -302,8 +304,8 @@ export class InventoryView {
   }
 
   /**
-   * F0292 MASK0x0100_STATISTICS: the mouth's frame is red when hungry or
-   * thirsty, the eye's when a statistic is below its maximum. The eye
+   * F0292 MASK0x0100_STATISTICS: the mouth's frame is red when hungry,
+   * thirsty or poisoned, the eye's when a statistic is below its maximum. The eye
    * looks while pressed (F0352 / F0353).
    */
   private drawMouthAndEye(champion: Champion): void {
@@ -312,7 +314,7 @@ export class InventoryView {
       const border = slotBoxBorder(v, zone)
       if (border) v.blit(data.bitmap(red ? SlotGraphic.SlotBoxWounded : SlotGraphic.SlotBoxNormal), border, 0, 0, COLOR_DARKEST_GRAY)
     }
-    frame(champion.food < 0 || champion.water < 0, Zone.Mouth)
+    frame(champion.food < 0 || champion.water < 0 || champion.poisonEventCount > 0, Zone.Mouth)
     frame(champion.statistics.slice(Statistic.Strength, Statistic.AntiFire + 1).some((s) => s.current < s.maximum), Zone.Eye)
     drawIconInZone(v, data, Zone.Eye, this.pressingEye ? ICON_EYE_LOOKING : ICON_EYE_NOT_LOOKING)
     // F0349: the mouth chews, open and closed in turn for 4 times 8 vertical blanks.
@@ -333,12 +335,13 @@ export class InventoryView {
     this.viewport.printZone(Zone.LoadValue, color, COLOR_DARKEST_GRAY, text)
   }
 
-  /** F0345_INVENTORY_DrawPanel_FoodWaterPoisoned (poison isn't modelled yet). */
+  /** F0345_INVENTORY_DrawPanel_FoodWaterPoisoned. */
   private drawFoodWaterPanel(champion: Champion): void {
     const { viewport: v, data } = this
     v.blitZone(data.bitmap(Graphic.PanelEmpty), Zone.Panel, COLOR_RED)
     v.blitZone(data.bitmap(Graphic.FoodLabel), Zone.Food, COLOR_DARKEST_GRAY)
     v.blitZone(data.bitmap(Graphic.WaterLabel), Zone.Water, COLOR_DARKEST_GRAY)
+    if (champion.poisonEventCount) v.blitZone(data.bitmap(Graphic.PoisonedLabel), Zone.Poisoned, COLOR_DARKEST_GRAY)
     this.drawFoodOrWaterBar(champion.food, Zone.FoodBar, COLOR_LIGHT_BROWN)
     this.drawFoodOrWaterBar(champion.water, Zone.WaterBar, COLOR_BLUE)
   }

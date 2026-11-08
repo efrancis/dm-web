@@ -21,6 +21,7 @@ import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creat
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { registerPotionEvents } from './party/eating.ts'
+import { registerPoisonEvents } from './party/poison.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
@@ -144,6 +145,7 @@ setSoundOutput(soundOutput)
 for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => soundOutput.resume())
 registerChampionActionEvents(engine, party)
 registerPotionEvents(engine, party)
+registerPoisonEvents(engine, party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
 const experience: ExperienceContext = {
@@ -209,7 +211,7 @@ statusPanel.actingChampion = () => actionArea.actingChampion
 // Dragging a status box onto another swaps the two champions (not in 3.6).
 statusPanel.swapChampions = (a, b) => swapChampions({ party, dungeon, engine, projectiles, championsSwapped: (x, y) => actionArea.championsSwapped(x, y) }, a, b)
 /** F0319: a dead champion's objects and bones fall onto the party's square. */
-const death: DeathContext = { party, dungeon, mover, objects, actingChampion: () => actionArea.actingChampion, clearActingChampion: () => actionArea.clearActingChampion() }
+const death: DeathContext = { party, engine, dungeon, mover, objects, actingChampion: () => actionArea.actingChampion, clearActingChampion: () => actionArea.clearActingChampion() }
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION
 const movementArrows = new MovementArrows(input, screen, a36m, runCommand, movementEnabled)
 /** The Hall of Champions' mirrors (REVIVE.C). */

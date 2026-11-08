@@ -1,4 +1,5 @@
 import { random, scaledProduct } from '../core/random.ts'
+import type { TickEngine } from '../core/tickEngine.ts'
 import type { Dungeon } from '../dungeon/mockMap.ts'
 import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, isCandidate } from '../dungeon/party.ts'
@@ -6,6 +7,7 @@ import { type Item, JUNK_CHAMPION_BONES, ThingType, itemWeight } from '../items/
 import type { ObjectPool } from '../items/objectPool.ts'
 import { type Champion, Skill, Slot, Statistic, equip, getSkillLevel } from './champion.ts'
 import { USE_SHARP_DEFENSE, getWoundDefense, statisticAdjustedAttack } from './championStats.ts'
+import { unpoisonChampion } from './poison.ts'
 import { isPartyResting, wakeUp } from './rest.ts'
 import { setLeader } from './partyActions.ts'
 
@@ -120,6 +122,8 @@ export function decrementStamina(champion: Champion, decrement: number): void {
 /** What a champion's death changes besides the party: their objects and bones go on the floor (F0318, F0319). */
 export interface DeathContext {
   readonly party: Party
+  /** F0319 cures a dead champion's poison (F0323). */
+  readonly engine: TickEngine
   readonly dungeon: Dungeon
   readonly mover: Mover
   readonly objects: ObjectPool
@@ -176,7 +180,7 @@ function dropAllObjects(ctx: DeathContext, index: number): void {
  * direction and their status box shows them dead. Leadership and
  * spellcasting pass to the first living champion. Returns true when the
  * whole party is dead (G0303_B_PartyDead); BUG0_43: a candidate on trial
- * in a mirror counts as alive. Poison doesn't exist yet.
+ * in a mirror counts as alive. Death also cures poison.
  */
 export function killChampion(ctx: DeathContext, index: number): boolean {
   const { party } = ctx
@@ -194,6 +198,7 @@ export function killChampion(ctx: DeathContext, index: number): boolean {
   champion.symbols = []
   champion.direction = party.direction
   champion.maximumDamageReceived = 0
+  if (champion.poisonEventCount) unpoisonChampion(ctx.engine, party, index)
   const alive = party.champions.findIndex((c) => c.currentHealth)
   if (alive === -1) return true
   if (index === party.leaderIndex) setLeader(party, alive)

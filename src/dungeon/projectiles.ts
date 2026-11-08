@@ -8,6 +8,7 @@ import { type Dungeon, Element, getDoor, getSquareType } from './mockMap.ts'
 import type { Mover } from './move.ts'
 import { type Direction, type Party, relativeSquare } from './party.ts'
 import { Effect } from './sensors.ts'
+import { AttackType, damageAllChampions } from '../party/championTime.ts'
 
 /**
  * Explosion things a spell projectile carries: C0xFF80_THING_FIRST_EXPLOSION
@@ -75,9 +76,17 @@ export interface Explosion {
 export interface ProjectileTargets {
   /** F0215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
   objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impactAttack: number): boolean
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): boolean
   /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
+  /** F0220: each tick a poison cloud lasts, it poisons the creatures on its square. */
+  poisonCloudDamage(mapIndex: number, x: number, y: number, attack: number): void
+}
+
+/** What F0216 returns, and the poison it leaves in G0366_i_ProjectilePoisonAttack (slime and poison bolts). */
+export interface ImpactAttack {
+  readonly attack: number
+  readonly poisonAttack: number
 }
 
 /**
@@ -95,32 +104,35 @@ function playExplosionSound(e: Explosion): void {
  * Port of F0216_PROJECTILE_GetImpactAttack for spell projectiles: how hard a
  * projectile hits a creature, from its type, remaining kinetic energy and
  * attack. Harm Non-Material, Open Door and Poison Cloud do no direct damage;
- * a Poison Bolt does a sixteenth of its kinetic energy, plus 1 (the rest of
- * its damage is poison, not modelled yet).
+ * a Poison Bolt does a sixteenth of its kinetic energy, plus 1, and its
+ * kinetic energy as poison. Slime poisons too.
  */
-export function getImpactAttack(p: Projectile): number {
+export function getImpactAttack(p: Projectile): ImpactAttack {
   let attack: number
+  let poisonAttack = 0
   if (p.item) {
     // A thrown object: a weapon's kinetic energy (or 0-3), plus its weight.
     const info = weaponInfo(p.item)
     attack = (info ? info.kineticEnergy : random(4)) + itemWeight(p.item)
-    return finishImpactAttack(p, attack)
+    return { attack: finishImpactAttack(p, attack), poisonAttack }
   }
   switch (p.type) {
     case ExplosionType.Slime:
-      attack = random(16) + random(32)
+      attack = random(16)
+      poisonAttack = attack + 10
+      attack += random(32)
       break
     case ExplosionType.PoisonBolt:
-      return (p.kineticEnergy >> 4) + 1
+      return { attack: (p.kineticEnergy >> 4) + 1, poisonAttack: p.kineticEnergy }
     case ExplosionType.HarmNonMaterial:
     case ExplosionType.OpenDoor:
     case ExplosionType.PoisonCloud:
-      return 0
+      return { attack: 0, poisonAttack }
     default:
       attack = random(16) + random(16) + 10
       if (p.type === ExplosionType.LightningBolt) attack = (attack << 4) + p.kineticEnergy
   }
-  return finishImpactAttack(p, attack)
+  return { attack: finishImpactAttack(p, attack), poisonAttack }
 }
 
 /** The end of F0216: combine with kinetic energy, randomise, and weaken with distance flown. */
@@ -305,7 +317,8 @@ export class Projectiles {
 
   /**
    * F0220_EXPLOSION_ProcessEvent25_Explosion: most explosions last one tick;
-   * a poison cloud thins out by 3 a tick, smoke by 40; rebirth step 1
+   * a poison cloud hurts what is on its square and thins out by 3 a tick,
+   * smoke by 40; rebirth step 1
    * turns into step 2 with a bang, for one more tick.
    */
   private processExplosion(explosion: Explosion): void {
@@ -314,6 +327,16 @@ export class Projectiles {
       requestPlaySound(Sound.StrongExplosion, explosion.mapIndex, explosion.x, explosion.y, SoundMode.PlayIfPrioritized)
       this.engine.schedule(1, EventType.Explosion, { explosion })
       return
+    }
+    if (explosion.type === ExplosionType.PoisonCloud) {
+      // 1 to 5: the champions on its square take it as a Normal attack, creatures as poison.
+      const attack = Math.max(1, Math.min(explosion.attack >> 5, 4) + random(2))
+      const party = this.party
+      if (explosion.mapIndex === party.mapIndex && explosion.x === party.x && explosion.y === party.y) {
+        damageAllChampions(party, attack, 0, AttackType.Normal)
+      } else {
+        this.targets?.poisonCloudDamage(explosion.mapIndex, explosion.x, explosion.y, attack)
+      }
     }
     const thinning =
       explosion.type === ExplosionType.PoisonCloud ? (explosion.attack >= 6 ? 3 : 0) : explosion.type === ExplosionType.Smoke ? (explosion.attack > 55 ? 40 : 0) : 0

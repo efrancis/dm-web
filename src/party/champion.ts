@@ -59,6 +59,8 @@ export interface Champion {
   actionDefense: number
   /** CHAMPION.ShieldDefense: defense from Ya potions, until their C72 events take it back (F0349). */
   shieldDefense: number
+  /** CHAMPION.PoisonEventCount: the champion's pending C75 events; poisoned while not 0 (F0322). */
+  poisonEventCount: number
   /** CHAMPION.ActionIndex: the last action performed, until its cooldown ends (C0xFF_ACTION_NONE). */
   actionIndex: number
   /**
@@ -267,6 +269,7 @@ export function championFromMirrorText(text: string, placement: MirrorPlacement)
     skillRecentlyUpgraded: [false, false, false, false],
     actionDefense: 0,
     shieldDefense: 0,
+    poisonEventCount: 0,
     actionIndex: 255,
     actionDisabled: false,
     enableActionEvent: null,

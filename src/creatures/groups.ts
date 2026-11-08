@@ -17,13 +17,14 @@ import {
   getTeleporter,
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
-import { CENTERED_CELL, ExplosionType, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
+import { CENTERED_CELL, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
 import { type Item, ThingType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
-import { Slot, getSkillLevel } from '../party/champion.ts'
-import { getDexterity, getStrength, isLucky } from '../party/championStats.ts'
+import { Slot, Statistic, getSkillLevel } from '../party/champion.ts'
+import { getDexterity, getStrength, isLucky, statisticAdjustedAttack } from '../party/championStats.ts'
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
+import { poisonChampion } from '../party/poison.ts'
 import { CREATURE_FIXED_POSSESSIONS, ORDERED_CELLS_TO_ATTACK, WOUND_MASKS } from '../data/tables.ts'
 import { wakeUp } from '../party/rest.ts'
 import {
@@ -58,6 +59,17 @@ const NEVER_ATTACKS = 255
 const IMMUNE_TO_DAMAGE = 255
 /** M060_FIRE_RESISTANCE; 15 = immune. */
 const fireResistance = (resistances: number) => (resistances >> 4) & 0x000f
+/** M061_POISON_RESISTANCE; C15_IMMUNE_TO_POISON. */
+const poisonResistance = (resistances: number) => (resistances >> 8) & 0x000f
+const IMMUNE_TO_POISON = 15
+
+/** Port of F0192_GROUP_GetResistanceAdjustedPoisonAttack: poison hurts creatures less the more they resist it. */
+function resistanceAdjustedPoisonAttack(creatureType: number, poisonAttack: number): number {
+  if (!poisonAttack) return 0
+  const resistance = poisonResistance(creatureInfo(creatureType).resistances)
+  if (resistance === IMMUNE_TO_POISON) return 0
+  return Math.trunc(((poisonAttack + random(4)) << 3) / (resistance + 1))
+}
 /** C07_SKILL_PARRY. */
 const SKILL_PARRY = 7
 /** Weapon icons F0231 treats specially. */
@@ -771,7 +783,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * creature's attack, randomised and reduced by the champion's parry
    * skill, lands with its attack type and may wound the part of the body
    * the creature favours. Being attacked teaches parrying and wakes the
-   * party. Poison is not modelled yet.
+   * party. A poisonous creature's blow that hurts may also poison (F0322).
    */
   private championDamage(group: Group, championIndex: number): number {
     const champion = this.party.champions[championIndex]
@@ -812,8 +824,11 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if (random(2)) attack -= random((attack >> 1) + 1) - 1
     // F0321 spares the candidate on trial.
     const damage = isCandidate(this.party, championIndex) ? 0 : addPendingDamage(champion, attack, allowedWound, info.attackType)
+    if (!damage) return 0
     // C02: after the creature's attack sound.
-    if (damage) requestPlaySound(Sound.Champion0Damaged + championIndex, this.party.mapIndex, this.party.x, this.party.y, SoundMode.PlayOneTickLater)
+    requestPlaySound(Sound.Champion0Damaged + championIndex, this.party.mapIndex, this.party.x, this.party.y, SoundMode.PlayOneTickLater)
+    // Half the blows of a poisonous creature poison, less for a champion with high vitality.
+    if (info.poisonAttack && random(2)) poisonChampion(this.engine, this.party, championIndex, statisticAdjustedAttack(champion, Statistic.Vitality, info.poisonAttack))
     return damage
   }
 
@@ -953,6 +968,19 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
+   * ProjectileTargets, F0220's creature part for a poison cloud: the
+   * creatures on its square take the poison (F0192, F0191); if some
+   * survive a strong enough dose, they flee the danger (C29).
+   */
+  poisonCloudDamage(mapIndex: number, x: number, y: number, attack: number): void {
+    const group = this.groupAt(x, y, mapIndex)
+    if (!group) return
+    if ((attack = resistanceAdjustedPoisonAttack(group.type, attack)) && this.damageAllCreatures(group, attack) !== Outcome.KilledAll && attack > 2) {
+      this.processEvent(Reaction.DangerOnSquare, x, y, 0, mapIndex)
+    }
+  }
+
+  /**
    * F0241's creature part: a closing door hits every creature of the group
    * for 5; survivors react to the danger on their square (C29).
    */
@@ -977,18 +1005,18 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   /**
    * ProjectileTargets: F0217's creature case. A projectile hits the creature
    * in its cell (passing through non-material ones unless it is Harm
-   * Non-Material); damage is the impact attack scaled down by defense. A
-   * group that survives reacts (C30).
+   * Non-Material); damage is the impact attack scaled down by defense,
+   * plus any poison (F0192). A group that survives reacts (C30).
    */
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impactAttack: number): boolean {
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): boolean {
     const group = this.groupAt(x, y, projectile.mapIndex)
     if (!group) return false
     const ordinal = this.creatureOrdinalInCell(group, cell)
     if (!ordinal) return false
     const info = creatureInfo(group.type)
     if (hasAttribute(info, CreatureAttribute.NonMaterial) && projectile.type !== ExplosionType.HarmNonMaterial) return false
-    const attack = Math.trunc((impactAttack << 6) / info.defense)
-    if (attack && this.damageCreature(group, ordinal - 1, attack) !== Outcome.KilledAll && group.mapIndex === this.party.mapIndex) {
+    const attack = Math.trunc((impact.attack << 6) / info.defense)
+    if (attack && this.damageCreature(group, ordinal - 1, attack + resistanceAdjustedPoisonAttack(group.type, impact.poisonAttack)) !== Outcome.KilledAll && group.mapIndex === this.party.mapIndex) {
       this.processEvent(Reaction.HitByProjectile, x, y, 0)
     }
     return true

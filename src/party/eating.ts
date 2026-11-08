@@ -5,6 +5,7 @@ import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { ICON_WATER, type Item, PotionType, ThingType, iconIndex, itemWeight, objectInfo } from '../items/items.ts'
 import { removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type Champion, Statistic } from './champion.ts'
+import { unpoisonChampion } from './poison.ts'
 
 /**
  * Eating and drinking (PANEL.C F0349_INVENTORY_ProcessCommand70_ClickOnMouth):
@@ -64,7 +65,7 @@ function raiseStatistic(champion: Champion, statistic: number, delta: number): v
  * wisdom and vitality; Mon gives stamina and Vi health (a share of the
  * maximum, more for stronger potions), Vi also heals wounds; Ya shields
  * the champion for a while (C72); Ee gives mana; a water flask a long
- * drink. Antivenin cures poison, which doesn't exist yet. Potions without
+ * drink. Antivenin cures poison (F0323). Potions without
  * an effect (bombs aren't drinkable) just empty.
  */
 function drinkPotion(engine: TickEngine, party: Party, championIndex: number, potion: Item): void {
@@ -84,6 +85,9 @@ function drinkPotion(engine: TickEngine, party: Party, championIndex: number, po
       break
     case PotionType.Neta:
       raiseStatistic(champion, Statistic.Vitality, adjustedPower)
+      break
+    case PotionType.Antivenin:
+      unpoisonChampion(engine, party, championIndex)
       break
     case PotionType.Mon:
       champion.currentStamina += Math.min(champion.maximumStamina - champion.currentStamina, Math.trunc(champion.maximumStamina / counter))
