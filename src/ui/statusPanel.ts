@@ -18,6 +18,9 @@ const Zone = {
   NameText: 163,
   /** C175_ZONE_FIRST_CHAMPION_STATUS_BOX: where the portrait goes while the inventory is open. */
   Portrait: 175,
+  /** C167 / C179_ZONE_FIRST_DAMAGE_TO_CHAMPION_SMALL / BIG: the damage splash, over the name and hands or over the portrait. */
+  DamageSmall: 167,
+  DamageBig: 179,
   /** C187: the bar graphs. */
   BarGraphs: 187,
   /** C195_ZONE_FIRST_BAR_GRAPH: health, then stamina (+ 4) and mana (+ 8). */
@@ -27,7 +30,7 @@ const Zone = {
 } as const
 
 /** C008_GRAPHIC_STATUS_BOX_DEAD_CHAMPION, C026_GRAPHIC_CHAMPION_PORTRAITS (8 per row), C028_GRAPHIC_CHAMPION_ICONS. */
-const Graphic = { StatusBoxDeadChampion: 8, ChampionPortraits: 26, ChampionIcons: 28, BorderPartyShield: 37, BorderPartyFireShield: 38, BorderPartySpellShield: 39 } as const
+const Graphic = { DamageToChampionSmall: 15, DamageToChampionBig: 16, StatusBoxDeadChampion: 8, ChampionPortraits: 26, ChampionIcons: 28, BorderPartyShield: 37, BorderPartyFireShield: 38, BorderPartySpellShield: 39 } as const
 /** G2078 / G2079, G2080 / G2081. */
 const PORTRAIT_WIDTH = 32
 const PORTRAIT_HEIGHT = 29
@@ -37,6 +40,9 @@ const CHAMPION_ICON_HEIGHT = 14
 const COLOR_BLACK = 0
 const COLOR_FLESH = 10
 const COLOR_DARK_GRAY = 1
+/** C08_COLOR_RED, C15_COLOR_WHITE: F0623's damage number. */
+const COLOR_RED = 8
+const COLOR_WHITE = 15
 
 const COLOR_GOLD = 9
 const COLOR_DARKEST_GRAY = 12
@@ -249,6 +255,13 @@ export class StatusPanel {
       screen.fillZone(Zone.Name + index, COLOR_DARK_GRAY)
       screen.printZone(Zone.NameText + index, index === party.leaderIndex ? COLOR_GOLD : COLOR_LIGHTEST_GRAY, COLOR_DARK_GRAY, champion.name)
       for (const slot of [Slot.ActionHand, Slot.ReadyHand]) drawSlot(screen, data, champion, slot, index * 2 + slot, this.actingChampion() === index)
+    }
+    // F0623_DrawDamageToChampion_F0320_sub: the damage received, white on the red splash (over the portrait in the open inventory).
+    if (champion.damageShown) {
+      const big = index === party.inventoryIndex
+      const zone = (big ? Zone.DamageBig : Zone.DamageSmall) + index
+      screen.blitZone(data.bitmap(big ? Graphic.DamageToChampionBig : Graphic.DamageToChampionSmall), zone, COLOR_FLESH)
+      screen.printZone(zone, COLOR_WHITE, COLOR_RED, String(champion.damageShown))
     }
     this.drawBarGraphs(champion, index)
     this.drawChampionIcon(champion, index)

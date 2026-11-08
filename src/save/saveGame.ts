@@ -141,6 +141,10 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   party.thievesEyeCount ??= 0
   party.freezeLifeTicks ??= 0
   party.gameWon ??= false
+  for (const champion of party.champions) {
+    champion.damageShown ??= 0
+    champion.hideDamageReceivedEvent ??= null
+  }
   party.scents ??= []
   party.scentStrengths ??= []
   party.firstScentIndex ??= 0

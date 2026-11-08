@@ -1,5 +1,6 @@
 import { random, scaledProduct } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
+import { EventType } from '../core/timeline.ts'
 import type { Dungeon } from '../dungeon/mockMap.ts'
 import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, isCandidate } from '../dungeon/party.ts'
@@ -150,8 +151,34 @@ export function applyPendingDamage(ctx: DeathContext): void {
     champion.wounds |= champion.pendingWounds
     champion.pendingWounds = 0
     const health = champion.currentHealth - damage
-    if (health <= 0) killChampion(ctx, index)
-    else champion.currentHealth = health
+    if (health <= 0) {
+      killChampion(ctx, index)
+      return
+    }
+    champion.currentHealth = health
+    // F0623 shows the damage on the status box for 5 ticks; more damage meanwhile shows instead and starts them again.
+    champion.damageShown = damage
+    const { timeline } = ctx.engine
+    if (champion.hideDamageReceivedEvent) timeline.delete(champion.hideDamageReceivedEvent)
+    champion.hideDamageReceivedEvent = timeline.add({
+      tickToExecute: ctx.engine.gameTime + DAMAGE_SHOWN_TICKS,
+      eventType: EventType.HideDamageReceived,
+      priority: index,
+      payload: { championIndex: index },
+    })
+  })
+}
+
+/** F0320: how long the damage received shows on a status box. */
+const DAMAGE_SHOWN_TICKS = 5
+
+/** Port of F0254_TIMELINE_ProcessEvent12_HideDamageReceived. */
+export function registerHideDamageEvents(engine: TickEngine, party: Party): void {
+  engine.timeline.on(EventType.HideDamageReceived, ({ payload }) => {
+    const champion = party.champions[payload.championIndex]
+    if (!champion) return
+    champion.hideDamageReceivedEvent = null
+    champion.damageShown = 0
   })
 }
 

@@ -25,6 +25,8 @@ export const EventType = {
   Door: 10,
   /** C11_EVENT_ENABLE_CHAMPION_ACTION: the end of an action cooldown. */
   EnableChampionAction: 11,
+  /** C12_EVENT_HIDE_DAMAGE_RECEIVED: the damage shown on a status box goes (F0254). */
+  HideDamageReceived: 12,
   /** C13_EVENT_VI_ALTAR_REBIRTH: a champion's bones in a Vi altar bring them back to life, in 3 steps. */
   ViAltarRebirth: 13,
   /** C20_EVENT_PLAY_SOUND: a sound requested to play some ticks later (F0064 with a mode above 1). */
@@ -113,6 +115,8 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     /** EVENT.B.SlotOrdinal - 1: a slot to refill from the quiver once the action is enabled (after Throw). */
     refillSlot?: number
   }
+  /** EVENT.A.A.Priority. */
+  [EventType.HideDamageReceived]: { readonly championIndex: number }
   [EventType.ViAltarRebirth]: {
     readonly mapIndex: number
     /** The altar's square and the cell of it the bones lie in. */

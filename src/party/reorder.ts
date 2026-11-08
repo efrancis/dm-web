@@ -47,6 +47,14 @@ export function swapChampions(ctx: ReorderContext, a: number, b: number): void {
       const moved = engine.timeline.add({ ...old, priority: index, payload: { ...old.payload, championIndex: index } })
       const champion = party.champions[index]
       if (champion.enableActionEvent === old) champion.enableActionEvent = moved
+    } else if (event.eventType === EventType.HideDamageReceived) {
+      const old = event as TimelineEvent<typeof EventType.HideDamageReceived>
+      const index = swap(old.payload.championIndex)
+      if (index === old.payload.championIndex) continue
+      engine.timeline.delete(old)
+      const moved = engine.timeline.add({ ...old, priority: index, payload: { championIndex: index } })
+      const champion = party.champions[index]
+      if (champion.hideDamageReceivedEvent === old) champion.hideDamageReceivedEvent = moved
     } else if (event.eventType === EventType.ChampionShield || event.eventType === EventType.PoisonChampion) {
       const old = event as TimelineEvent<typeof EventType.ChampionShield | typeof EventType.PoisonChampion>
       const index = swap(old.payload.championIndex)

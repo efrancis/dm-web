@@ -28,7 +28,7 @@ import { registerPartySpellEvents } from './magic/partySpells.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
-import { AttackType, type DeathContext, setShieldingParty, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
+import { AttackType, type DeathContext, registerHideDamageEvents, setShieldingParty, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
 import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
@@ -152,6 +152,7 @@ registerChampionActionEvents(engine, party)
 registerPotionEvents(engine, party)
 registerPoisonEvents(engine, party)
 registerPartySpellEvents(engine, party)
+registerHideDamageEvents(engine, party)
 setShieldingParty(party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)

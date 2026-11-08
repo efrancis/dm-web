@@ -71,6 +71,9 @@ export interface Champion {
   actionDisabled: boolean
   /** CHAMPION.EnableActionEventIndex: the C11 event that ends the cooldown. */
   enableActionEvent: TimelineEvent<typeof EventType.EnableChampionAction> | null
+  /** The damage F0623 shows on the status box (0: none), until its C12 event (CHAMPION.HideDamageReceivedEventIndex). */
+  damageShown: number
+  hideDamageReceivedEvent: TimelineEvent<typeof EventType.HideDamageReceived> | null
   /** G0409_ai_ChampionPendingDamage: damage to apply at the end of the tick (F0320). */
   pendingDamage: number
   /** G0410_ai_ChampionPendingWounds: wound bits to add at the end of the tick. */
@@ -282,6 +285,8 @@ export function championFromMirrorText(text: string, placement: MirrorPlacement)
     actionIndex: 255,
     actionDisabled: false,
     enableActionEvent: null,
+    damageShown: 0,
+    hideDamageReceivedEvent: null,
     pendingDamage: 0,
     pendingWounds: 0,
     maximumDamageReceived: 0,
