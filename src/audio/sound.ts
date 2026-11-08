@@ -48,6 +48,7 @@ export const SoundMode = {
   /** C02: play one tick later, so the sound requested just before goes first. */
   PlayOneTickLater: 2,
 } as const
+export type SoundMode = (typeof SoundMode)[keyof typeof SoundMode]
 
 /** SOUND_VOLUME: Amiga channel volumes 0-64. */
 export interface SoundVolume {

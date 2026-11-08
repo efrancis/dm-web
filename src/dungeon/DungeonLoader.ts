@@ -703,6 +703,8 @@ export interface GroupPlacement {
   /** Cells == C0xFF_SINGLE_CENTERED_CREATURE. */
   readonly centered: boolean
   readonly creatures: readonly { readonly health: number; readonly cell: number }[]
+  /** GROUP.Slot: the objects the group carries, dropped when it dies (F0188). */
+  readonly possessions: readonly Item[]
 }
 
 export interface LoadedDungeon {
@@ -761,7 +763,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const inscriptions = new Map<string, Inscription[]>()
   const stairs = new Map<string, Stairs>()
   const floorItems = new FloorItems()
-  const left = { objects: 0, possessions: 0, teleporters: 0 }
+  const left = { objects: 0, teleporters: 0 }
 
   for (let y = 0; y < m.height; y++) {
     squares.push([])
@@ -866,8 +868,9 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
             behavior: g.behavior as Behavior,
             centered,
             creatures: Array.from({ length: g.count + 1 }, (_, i) => ({ health: g.health[i], cell: centered ? 0 : (g.cells >> (i * 2)) & 3 })),
+            possessions:
+              g.slot === THING_END_OF_LIST || g.slot === THING_NONE ? [] : datLinkedThings(dat, g.slot).flatMap((t) => itemOf(dat, t) ?? []),
           })
-          if (g.slot !== THING_END_OF_LIST && g.slot !== THING_NONE) left.possessions += datLinkedThings(dat, g.slot).length
         } else if (thing.type > DatThingType.Group) {
           const item = itemOf(dat, thing)
           if (item) floorItems.add(x, y, thing.cell, item)
@@ -883,7 +886,6 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const where = `map ${m.index}`
   if (left.teleporters) note(`${where}: ${left.teleporters} teleporters to maps that aren't loaded closed`)
   if (left.objects) note(`${where}: ${left.objects} objects of unknown types left out`)
-  if (left.possessions) note(`${where}: ${left.possessions} objects carried by creatures left out`)
 
   return {
     index: m.index,

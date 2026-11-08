@@ -27,7 +27,7 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  */
 
 /** Bump when the saved state changes shape; older saves are refused. */
-export const SAVE_FORMAT_VERSION = 3
+export const SAVE_FORMAT_VERSION = 4
 const FORMAT = 'dm-web saved game'
 /** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
 const DUNGEON = 'A36M'

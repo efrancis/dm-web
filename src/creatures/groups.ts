@@ -20,7 +20,7 @@ import {
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
-import { type Item, ThingType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
+import { type Item, ThingType, WeaponType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
 import { Slot, Statistic, getSkillLevel } from '../party/champion.ts'
 import { getDexterity, getStrength, isLucky, statisticAdjustedAttack } from '../party/championStats.ts'
@@ -72,6 +72,9 @@ function resistanceAdjustedPoisonAttack(creatureType: number, poisonAttack: numb
   if (resistance === IMMUNE_TO_POISON) return 0
   return Math.trunc(((poisonAttack + random(4)) << 3) / (resistance + 1))
 }
+/** F0217: the thrown weapons creatures with MASK0x0400_KEEP_THROWN_SHARP_WEAPONS keep. */
+const KEPT_THROWN_WEAPONS: readonly number[] = [WeaponType.Dagger, WeaponType.Arrow, WeaponType.Slayer, WeaponType.PoisonDart, WeaponType.ThrowingStar]
+
 /** F0207: a creature's spell loses 8 kinetic energy per cell it flies. */
 const SPELL_STEP_ENERGY = 8
 /** C07_SKILL_PARRY. */
@@ -137,6 +140,8 @@ export interface Group {
   priorY: number
   homeX: number
   homeY: number
+  /** GROUP.Slot: the objects the group carries, first first, dropped when it dies (F0188). */
+  possessions: Item[]
 }
 
 /** C0..C2_OUTCOME of F0190. */
@@ -357,6 +362,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     behavior: Behavior
     centered: boolean
     creatures: readonly { health: number; cell: number }[]
+    possessions?: readonly Item[]
   }): Group {
     const { type, mapIndex, x, y, direction } = spec
     const group: Group = {
@@ -369,6 +375,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       ),
       centered: spec.centered,
       behavior: spec.behavior,
+      possessions: [...(spec.possessions ?? [])],
       lastMoveTime: (this.engine.gameTime - 127) & 255,
       delayFleeingFromTarget: 0,
       targetX: x,
@@ -489,10 +496,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
 
   /**
    * F0188_GROUP_DropGroupPossessions + F0189_GROUP_Delete: the group leaves
-   * the dungeon. Groups carry no possessions yet; their fixed possessions
-   * (a Skeleton's falchion...) drop where given (F0187), if anywhere.
+   * the dungeon. If given where, its creatures' fixed possessions (a
+   * Skeleton's falchion...) and the objects it carries drop there, with
+   * their sound in `soundMode` (C02 after a fall, C01 when the party lands
+   * on the group).
    */
-  deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null): void {
+  deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null, soundMode: SoundMode = SoundMode.PlayOneTickLater): void {
     const { mapIndex: groupMap, x: groupX, y: groupY } = group
     this.allGroups.splice(this.allGroups.indexOf(group), 1)
     if (groupX >= 0) {
@@ -503,8 +512,27 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     }
     if (dropFixedPossessionsAt) {
       const { mapIndex, x, y } = dropFixedPossessionsAt
-      for (const creature of group.creatures) this.dropFixedPossessions(group.type, mapIndex, x, y, group.centered ? CENTERED_CELL : creature.cell)
+      for (const creature of group.creatures) this.dropFixedPossessions(group.type, mapIndex, x, y, group.centered ? CENTERED_CELL : creature.cell, soundMode)
+      this.dropGroupPossessions(group, mapIndex, x, y, soundMode)
     }
+  }
+
+  /**
+   * F0188's second half: the objects the group carries drop on its square,
+   * each in a random cell (through pits and teleporters there, F0267),
+   * with a metallic thud if a weapon dropped, else a wooden one.
+   */
+  private dropGroupPossessions(group: Group, mapIndex: number, x: number, y: number, soundMode: SoundMode): void {
+    if (this.dropPossessionsAt) ({ mapIndex, x, y } = this.dropPossessionsAt)
+    const possessions = group.possessions
+    if (!possessions.length) return
+    group.possessions = []
+    let weaponDropped = false
+    for (const item of possessions) {
+      if (item.thingType === ThingType.Weapon) weaponDropped = true
+      this.mover.placeObject(item, mapIndex, x, y, random(4))
+    }
+    requestPlaySound(weaponDropped ? Sound.MetallicThud : Sound.WoodenThud, mapIndex, x, y, soundMode)
   }
 
   /**
@@ -964,6 +992,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       outcome = Outcome.KilledSome
     }
     this.dropFixedPossessions(group.type, group.mapIndex, x, y, cell)
+    // F0188: the last one's death drops what the group carries.
+    if (outcome === Outcome.KilledAll) this.dropGroupPossessions(group, group.mapIndex, x, y, SoundMode.PlayOneTickLater)
     const size = creatureSize(info)
     // BUG0_66: the smoke of a creature killed falling stays on the square it fell from.
     if (x >= 0) this.projectiles.createExplosion(ExplosionType.Smoke, size === CreatureSize.Quarter ? 110 : size === CreatureSize.Half ? 190 : 255, group.mapIndex, x, y, cell)
@@ -977,7 +1007,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * They land in the creature's cell, or a random one (always, for a
    * centred creature, and 1 time in 4 otherwise), and may fall into a pit there.
    */
-  private dropFixedPossessions(type: CreatureType, mapIndex: number, x: number, y: number, cell: number): void {
+  private dropFixedPossessions(type: CreatureType, mapIndex: number, x: number, y: number, cell: number, soundMode: SoundMode = SoundMode.PlayOneTickLater): void {
     if (this.dropPossessionsAt) ({ mapIndex, x, y } = this.dropPossessionsAt)
     const possessions = CREATURE_FIXED_POSSESSIONS[type]
     if (!possessions) return
@@ -990,8 +1020,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       const dropCell = cell === CENTERED_CELL || !random(4) ? random(4) : cell
       this.mover.placeObject(item, mapIndex, x, y, dropCell)
     }
-    // Every caller dm-web has (death in combat, falling, F0187) uses C02: after the blow's own sound.
-    requestPlaySound(weaponDropped ? Sound.MetallicThud : Sound.WoodenThud, mapIndex, x, y, SoundMode.PlayOneTickLater)
+    // C02 (after the blow's own sound) but when the party lands on the group (C01).
+    requestPlaySound(weaponDropped ? Sound.MetallicThud : Sound.WoodenThud, mapIndex, x, y, soundMode)
   }
 
   /** ProjectileTargets: a thrown object that stopped falls to the floor (F0215), or through a pit or teleporter. */
@@ -1054,20 +1084,28 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * ProjectileTargets: F0217's creature case. A projectile hits the creature
    * in its cell (passing through non-material ones unless it is Harm
    * Non-Material); damage is the impact attack scaled down by defense,
-   * plus any poison (F0192). A group that survives reacts (C30).
+   * plus any poison (F0192). A group that survives reacts (C30). Some
+   * creatures keep the daggers, arrows, Slayers, poison darts and throwing
+   * stars thrown at them if nobody died of it: the weapon joins the group's
+   * possessions.
    */
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): boolean {
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): 'hit' | 'kept' | null {
     const group = this.groupAt(x, y, projectile.mapIndex)
-    if (!group) return false
+    if (!group) return null
     const ordinal = this.creatureOrdinalInCell(group, cell)
-    if (!ordinal) return false
+    if (!ordinal) return null
     const info = creatureInfo(group.type)
-    if (hasAttribute(info, CreatureAttribute.NonMaterial) && projectile.type !== ExplosionType.HarmNonMaterial) return false
+    if (hasAttribute(info, CreatureAttribute.NonMaterial) && projectile.type !== ExplosionType.HarmNonMaterial) return null
     const attack = Math.trunc((impact.attack << 6) / info.defense)
-    if (attack && this.damageCreature(group, ordinal - 1, attack + resistanceAdjustedPoisonAttack(group.type, impact.poisonAttack)) !== Outcome.KilledAll && group.mapIndex === this.party.mapIndex) {
-      this.processEvent(Reaction.HitByProjectile, x, y, 0)
+    if (!attack) return 'hit'
+    const outcome = this.damageCreature(group, ordinal - 1, attack + resistanceAdjustedPoisonAttack(group.type, impact.poisonAttack))
+    if (outcome !== Outcome.KilledAll && group.mapIndex === this.party.mapIndex) this.processEvent(Reaction.HitByProjectile, x, y, 0)
+    const item = projectile.item
+    if (outcome === Outcome.KilledNone && item?.thingType === ThingType.Weapon && hasAttribute(info, CreatureAttribute.KeepThrownSharpWeapons) && KEPT_THROWN_WEAPONS.includes(item.type)) {
+      group.possessions.push(item)
+      return 'kept'
     }
-    return true
+    return 'hit'
   }
 
   /**

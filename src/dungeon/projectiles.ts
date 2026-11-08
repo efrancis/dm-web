@@ -83,7 +83,8 @@ export interface Explosion {
 export interface ProjectileTargets {
   /** F0215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
   objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): boolean
+  /** null: no creature there to hit; 'kept': it was hit and keeps the thrown weapon (F0215 with a group slot). */
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): 'hit' | 'kept' | null
   /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
   /** F0220: each tick a poison cloud lasts, it poisons the creatures on its square. */
@@ -223,8 +224,9 @@ export class Projectiles {
     if (!ignoreImpacts) {
       // F0217 for a champion, then a creature, in the projectile's cell.
       if (p.mapIndex === this.party.mapIndex && p.x === this.party.x && p.y === this.party.y && this.hitsChampion(p)) return
-      if (this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))) {
-        this.impact(p, p.x, p.y, p.cell, true)
+      const hit = this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))
+      if (hit) {
+        this.impact(p, p.x, p.y, p.cell, true, hit === 'kept')
         return
       }
       if (p.kineticEnergy <= p.stepEnergy) {
@@ -311,7 +313,7 @@ export class Projectiles {
    * Fireball and lightning explosions also burn the creatures on their
    * target square (`damagesSquare`; not when the target was a wall).
    */
-  private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean): void {
+  private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean, keptByCreature = false): void {
     this.remove(p)
     // A thrown Ven potion or Ful bomb explodes with its power (a poison cloud, a fireball); the flask is gone.
     const potionExplosion = p.item?.thingType === ThingType.Potion ? POTION_EXPLOSIONS[p.item.type] : undefined
@@ -324,7 +326,7 @@ export class Projectiles {
       // No explosion: a thud, metallic for weapons.
       const sound = p.item?.thingType === ThingType.Weapon ? Sound.MetallicThud : Sound.WoodenThud
       requestPlaySound(sound, p.mapIndex, p.x, p.y, SoundMode.PlayIfPrioritized)
-      if (p.item) this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
+      if (p.item && !keptByCreature) this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
       return
     }
     let attack = p.kineticEnergy

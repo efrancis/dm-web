@@ -49,6 +49,8 @@ export const CreatureAttribute = {
   AttackAnyChampion: 0x0010,
   Levitation: 0x0020,
   NonMaterial: 0x0040,
+  /** MASK0x0400_KEEP_THROWN_SHARP_WEAPONS: daggers, arrows... thrown at the creature stay with its group. */
+  KeepThrownSharpWeapons: 0x0400,
   SeeInvisible: 0x0800,
   NightVision: 0x1000,
   Archenemy: 0x2000,

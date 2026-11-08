@@ -40,7 +40,7 @@ export interface Item {
 }
 
 /** DEFS.H weapon types used so far. */
-export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23 } as const
+export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23, Arrow: 27, Slayer: 28, PoisonDart: 31, ThrowingStar: 32 } as const
 
 /** C000 / C001 / C002 / C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
 const SCROLL_INFO_INDEX = 0

@@ -52,7 +52,7 @@ export interface MoveCreatures {
   /** F0184_GROUP_RemoveActiveGroup: the group is no longer where the party is. */
   deactivate(group: Group): void
   /** F0188 + F0189: the group is removed from the dungeon (when the party lands on it, or it can't live on its new map). */
-  deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null): void
+  deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null, soundMode?: SoundMode): void
   /** F0003_MAIN_ProcessNewPartyMap_CPSE: the groups of the old map are deactivated, those of the new one activated. */
   partyChangedMap(oldMapIndex: number): void
 }
@@ -246,7 +246,7 @@ export class Mover {
     const { party, creatures, sensors, engine } = this.ctx
     if (!partySquare && party.champions.length) party.lastMovementTime = engine.gameTime
     const group = creatures.groupAt(x, y, mapIndex)
-    if (group) creatures.deleteGroup(group, { mapIndex, x, y })
+    if (group) creatures.deleteGroup(group, { mapIndex, x, y }, SoundMode.PlayIfPrioritized)
     if (mapIndex === party.mapIndex) {
       sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'party' }, partySquare, true)
       return
