@@ -129,6 +129,8 @@ export interface Inscription {
   readonly cell: number
   /** Up to four lines of inscription font codes (3.6 graphic 258: 8 pixels per code). */
   readonly lines: readonly (readonly number[])[]
+  /** TEXTSTRING.Visible: only visible texts are drawn; wall events show and hide them (F0248). */
+  visible: boolean
 }
 
 /** A stairs square (C03_ELEMENT_STAIRS). */
@@ -441,7 +443,7 @@ export function getWallOrnament(map: DungeonMap, x: number, y: number, side: Dir
 
 /** The inscription on side `side` of a wall square, if any (F0172 lets a visible TEXT override the ornament). */
 export function getInscription(map: DungeonMap, x: number, y: number, side: Direction): Inscription | undefined {
-  return map.inscriptions.get(squareKey(x, y))?.find((i) => i.cell === side)
+  return map.inscriptions.get(squareKey(x, y))?.find((i) => i.cell === side && i.visible)
 }
 
 /**

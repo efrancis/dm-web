@@ -252,6 +252,10 @@ export class Sensors {
    */
   private processWallEvent(mapIndex: number, x: number, y: number, cell: number, effect: Effect): void {
     const map = this.ctx.dungeon.maps[mapIndex]
+    // The texts on that side of the wall are shown (SET), hidden (CLEAR) or toggled.
+    for (const inscription of map.inscriptions.get(squareKey(x, y)) ?? []) {
+      if (inscription.cell === cell) inscription.visible = effect === Effect.Toggle ? !inscription.visible : effect === Effect.Set
+    }
     for (const sensor of [...getSensors(map, x, y)]) {
       if (sensor.type === SensorType.WallCountdown) {
         if (sensor.data <= 0) continue

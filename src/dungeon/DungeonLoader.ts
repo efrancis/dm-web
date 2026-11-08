@@ -857,8 +857,9 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
         } else if (thing.type === DatThingType.Text) {
           // Visible texts on walls are inscriptions; on other squares they are messages.
           if (element === Element.Wall) {
-            if (!stairs.has(key) && dat.things.texts[thing.index].visible) {
-              inscriptions.set(key, [...(inscriptions.get(key) ?? []), { cell: thing.cell, lines: decodeInscription(dat, thing.index) }])
+            if (!stairs.has(key)) {
+              const inscription = { cell: thing.cell, lines: decodeInscription(dat, thing.index), visible: dat.things.texts[thing.index].visible }
+              inscriptions.set(key, [...(inscriptions.get(key) ?? []), inscription])
             }
           } else {
             const text = { text: `\n${decodeText(dat, thing.index, ' ')}`, visible: dat.things.texts[thing.index].visible }

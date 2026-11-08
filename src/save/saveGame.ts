@@ -63,6 +63,8 @@ interface SavedMap {
   readonly floorItems: ({ x: number; y: number } & FloorItem)[]
   /** Whether each floor text is visible, by square, in the map's order. */
   readonly floorTextsVisible: [string, boolean[]][]
+  /** The same for wall texts (absent in saves from before they could change: the dungeon file's state is right then). */
+  readonly inscriptionsVisible?: [string, boolean[]][]
 }
 
 interface SavedState {
@@ -94,6 +96,7 @@ export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
       sensors: map.sensors as Map<string, Sensor[]>,
       floorItems: [...map.floorItems.all()],
       floorTextsVisible: [...map.floorTexts].map(([key, texts]) => [key, texts.map((t) => t.visible)]),
+      inscriptionsVisible: [...map.inscriptions].map(([key, inscriptions]) => [key, inscriptions.map((i) => i.visible)]),
     })),
   }
   return {
@@ -172,6 +175,7 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
     map.floorItems.clear()
     for (const { x, y, cell, item } of saved.floorItems) map.floorItems.add(x, y, cell, item)
     for (const [key, visible] of saved.floorTextsVisible) map.floorTexts.get(key)?.forEach((text, i) => (text.visible = visible[i]))
+    for (const [key, visible] of saved.inscriptionsVisible ?? []) map.inscriptions.get(key)?.forEach((inscription, i) => (inscription.visible = visible[i]))
   })
   ctx.creatures.restore(state.groups)
   ctx.projectiles.projectiles.splice(0, Infinity, ...state.projectiles)
