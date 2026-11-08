@@ -3,7 +3,7 @@ import type { Party } from '../dungeon/party.ts'
 import type { Dungeon } from '../dungeon/mockMap.ts'
 import type { Mover } from '../dungeon/move.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
-import { castInvisibility, castPartyShield, castSpellOrFireShield, castThievesEye } from './partySpells.ts'
+import { castFootprints, castInvisibility, castPartyShield, castSpellOrFireShield, castThievesEye } from './partySpells.ts'
 import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
 import { type Champion, Slot, Statistic, equip, getSkillLevel } from '../party/champion.ts'
 import { type Item, ThingType, iconIndex, itemWeight } from '../items/items.ts'
@@ -246,7 +246,7 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
       castProjectileSpell(ctx, champion, spell.type as ExplosionType, clamp(21, (powerOrdinal + 2) * (4 + (skillLevel << 1)), 255))
       break
     case SpellKind.Other:
-      castOtherSpell(ctx, championIndex, spell.type, (powerOrdinal + 1) << 2)
+      castOtherSpell(ctx, championIndex, spell.type, powerOrdinal, (powerOrdinal + 1) << 2)
   }
   addSkillExperience(ctx.experience, championIndex, spell.skillIndex, experience)
   disableAction(ctx.engine, party, championIndex, spell.duration)
@@ -279,12 +279,15 @@ function castProjectileSpell(ctx: MagicContext, champion: Champion, type: Explos
  * fire shield, of power squared + 100 ticks (F0403, no mana); Zokathra,
  * an object that goes in an empty hand, or else falls at the party's feet.
  */
-function castOtherSpell(ctx: MagicContext, championIndex: number, type: number, spellPower: number): void {
+function castOtherSpell(ctx: MagicContext, championIndex: number, type: number, powerOrdinal: number, spellPower: number): void {
   const { party, engine } = ctx
   const champion = party.champions[championIndex]
   switch (type) {
     case OtherSpellType.PartyShield:
       castPartyShield(engine, party, spellPower)
+      break
+    case OtherSpellType.Footprints:
+      castFootprints(engine, party, powerOrdinal, spellPower)
       break
     case OtherSpellType.ThievesEye:
       castThievesEye(engine, party, spellPower)

@@ -3,6 +3,7 @@ import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type TimelineEvent } from '../core/timeline.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
 import { Behavior, type Group } from '../creatures/groups.ts'
+import { type Scent, addPartyScent } from '../party/scents.ts'
 import type { Item } from '../items/items.ts'
 import { AttackType, damageAllChampions } from '../party/championTime.ts'
 import {
@@ -233,7 +234,7 @@ export class Mover {
     const partySquare = end.mapIndex === sourceMap && end.x === sourceX && end.y === sourceY
     if (partySquare && party.direction === direction) return
     sensors.processThingAdditionOrRemoval(sourceMap, sourceX, sourceY, { kind: 'party' }, partySquare, false)
-    this.arriveParty(end.mapIndex, end.x, end.y, partySquare)
+    this.arriveParty(end.mapIndex, end.x, end.y, partySquare, { mapIndex: sourceMap, x: sourceX, y: sourceY })
   }
 
   /**
@@ -242,9 +243,12 @@ export class Mover {
    * makes F0002 switch maps (F0003) and then move the party onto its square
    * from nowhere, F0267 again: the square may be a pit or teleporter itself.
    */
-  private arriveParty(mapIndex: number, x: number, y: number, partySquare: boolean): void {
+  private arriveParty(mapIndex: number, x: number, y: number, partySquare: boolean, source: Scent | null = null): void {
     const { party, creatures, sensors, engine } = this.ctx
-    if (!partySquare && party.champions.length) party.lastMovementTime = engine.gameTime
+    if (!partySquare && party.champions.length) {
+      addPartyScent(party, source, { mapIndex, x, y }, engine.gameTime)
+      party.lastMovementTime = engine.gameTime
+    }
     const group = creatures.groupAt(x, y, mapIndex)
     if (group) creatures.deleteGroup(group, { mapIndex, x, y }, SoundMode.PlayIfPrioritized)
     if (mapIndex === party.mapIndex) {

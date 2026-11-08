@@ -14,6 +14,7 @@ import type { Champion } from '../party/champion.ts'
 export function registerPartySpellEvents(engine: TickEngine, party: Party): void {
   engine.timeline.on(EventType.Invisibility, () => party.invisibilityCount--)
   engine.timeline.on(EventType.ThievesEye, () => party.thievesEyeCount--)
+  engine.timeline.on(EventType.Footprints, () => party.footprintsCount--)
   engine.timeline.on(EventType.PartyShield, ({ payload }) => (party.shieldDefense -= payload.defense))
   engine.timeline.on(EventType.SpellShield, ({ payload }) => (party.spellShieldDefense -= payload.defense))
   engine.timeline.on(EventType.FireShield, ({ payload }) => (party.fireShieldDefense -= payload.defense))
@@ -39,6 +40,18 @@ export function castThievesEye(engine: TickEngine, party: Party, spellPower: num
   party.thievesEyeCount++
   spellPower >>= 1
   engine.schedule(spellPower * spellPower, EventType.ThievesEye, {})
+}
+
+/**
+ * F0412 C6_SPELL_TYPE_OTHER_FOOTPRINTS: for spell power squared ticks the
+ * squares the party steps on show footprints (from the next scent on; with
+ * a power rune below Um, the footprint range starts empty).
+ */
+export function castFootprints(engine: TickEngine, party: Party, powerOrdinal: number, spellPower: number): void {
+  party.footprintsCount++
+  party.firstScentIndex = party.scents.length
+  party.lastScentIndex = powerOrdinal < 3 ? party.firstScentIndex : 0
+  engine.schedule(spellPower * spellPower, EventType.Footprints, {})
 }
 
 /** F0412 C4_SPELL_TYPE_OTHER_PARTY_SHIELD: the spell power as defense (a quarter of it above 50), for power squared ticks. */

@@ -16,6 +16,7 @@
  * fixed here (F0094 / F0095 load set n from 78 + 2n and 86 + 40n).
  */
 
+import { hasFootprints } from '../../party/scents.ts'
 import type { A36MData } from '../../data/a36m.ts'
 import { type IndexedBitmap as Bitmap, shrinkBitmap } from '../../data/graphicsDat.ts'
 import { type Door, isDoorFacing } from '../../dungeon/doors.ts'
@@ -29,6 +30,7 @@ import {
   getInscription,
   getSquareAttributes,
   getSquareAspectType,
+  getSquareType,
   getStairs,
   getWallOrnament,
 } from '../../dungeon/mockMap.ts'
@@ -127,6 +129,8 @@ const NEG = {
 /** M615 / M616 / M617 / M634 / M648 / M649 / C026: ornament graphics (2 per wall ornament, 6 per floor ornament). */
 const FIRST_WALL_ORNAMENT_GRAPHIC = 259
 const FIRST_FLOOR_ORNAMENT_GRAPHIC = 385
+/** M639_GRAPHIC_FLOOR_ORNAMENT_15_D3L_FOOTPRINTS: the footprints' first graphic (floor ornament 15, coordinate set 0). */
+const FOOTPRINTS_GRAPHIC = 379
 const FIRST_DOOR_ORNAMENT_GRAPHIC = 441
 const DOOR_BUTTON_GRAPHIC = 453
 const INSCRIPTION_FONT_GRAPHIC = 258
@@ -520,6 +524,9 @@ export class ViewportA36M {
   readonly pixels = new Uint8Array(VIEWPORT_WIDTH * VIEWPORT_HEIGHT)
   /** G0407_s_Party.Event73Count_ThievesEye while drawing: the view shows through the wall or door ahead. */
   private thievesEye = false
+  /** The party being drawn for (its scents give footprints), and G0076_B_UseFlippedWallAndFootprintsBitmaps. */
+  private party: Party | null = null
+  private flipped = false
   private readonly data: A36MData
   private readonly colors = new WeakMap<DungeonMap, MapColors>()
   /** The current map's colours, for the creatures drawn by things.ts. */
@@ -538,6 +545,8 @@ export class ViewportA36M {
     const { direction, x, y } = party
     const flipped = ((x + y + direction) & 1) === 1
     this.thievesEye = party.thievesEyeCount > 0
+    this.party = party
+    this.flipped = flipped
     this.frontOrnamentBox = null
     this.frontOrnament = null
     this.objectGrabBoxes.fill(null)
@@ -655,7 +664,7 @@ export class ViewportA36M {
       }
       if (visibleArea) this.copyRect(visibleArea, 0, 0, THIEVES_EYE_AREA.x, THIEVES_EYE_AREA.y, visibleArea.width, visibleArea.height, COLOR_GOLD)
     } else if (door) {
-      this.drawFloorOrnament(map, x, y, square.viewFloor)
+      this.drawFloorOrnament(map, x, y, square.viewFloor, true)
       if (isDoorFacing(door, direction)) {
         if (on === 'floorOrDoorSide') ceilingPit = false
         if (square.doorOrders) things(square.doorOrders[0])
@@ -679,7 +688,12 @@ export class ViewportA36M {
         const pit = attributes & SquareMask.PitInvisible ? square.pit.invisible : square.pit.visible
         if (pit) this.drawSource(pit, square.pit.zone)
       }
-      this.drawFloorOrnament(map, x, y, square.viewFloor) // drawn over open pits too (BUG0_64)
+      // F0172: footprints show but on open pits that aren't imaginary, and on open fake walls that allow them.
+      const footprintsAllowed =
+        getSquareType(map, x, y) === Element.FakeWall
+          ? (attributes & SquareMask.FakeWallFootprintsAllowed) !== 0
+          : type !== Element.Pit || !(attributes & SquareMask.PitOpen) || (attributes & SquareMask.PitImaginary) !== 0
+      this.drawFloorOrnament(map, x, y, square.viewFloor, footprintsAllowed) // drawn over open pits too (BUG0_64)
       if (ceilingPit) this.drawCeilingPit(square, x, y, contents)
       ceilingPit = false
       things(square.floorOrder)
@@ -849,13 +863,22 @@ export class ViewportA36M {
    * F0108_DUNGEONVIEW_DrawFloorOrnament (no footprints yet): one of the
    * ornament's 6 graphics per view floor, mirrored on the right-hand squares.
    */
-  private drawFloorOrnament(map: DungeonMap, x: number, y: number, view: number | undefined): void {
+  private drawFloorOrnament(map: DungeonMap, x: number, y: number, view: number | undefined, footprintsAllowed = false): void {
     if (view === undefined) return
     const ornament = getFloorOrnament(map, x, y)
-    if (ornament === null) return
-    const graphic = FIRST_FLOOR_ORNAMENT_GRAPHIC + ornament * 6 + FLOOR_ORNAMENT_GRAPHIC_INCREMENT[view]
-    const flip = view === 10 || view === 7 || view === 4 || view === 1
-    this.blit(flip ? this.data.flippedBitmap(graphic) : this.data.bitmap(graphic), ZONE_FLOOR_ORNAMENT + view, COLOR_FLESH)
+    // F0172's MASK0x8000_FOOTPRINTS: Magic Footprints on a square the party stepped on since.
+    const footprints = footprintsAllowed && this.party !== null && hasFootprints(this.party, map.index, x, y)
+    const rightView = view === 10 || view === 7 || view === 4 || view === 1
+    if (ornament !== null) {
+      const graphic = FIRST_FLOOR_ORNAMENT_GRAPHIC + ornament * 6 + FLOOR_ORNAMENT_GRAPHIC_INCREMENT[view]
+      this.blit(rightView ? this.data.flippedBitmap(graphic) : this.data.bitmap(graphic), ZONE_FLOOR_ORNAMENT + view, COLOR_FLESH)
+    }
+    if (footprints) {
+      // F0108 with C15_FLOOR_ORNAMENT_FOOTPRINTS: mirrored on the right, and in the middle when the view is.
+      const graphic = FOOTPRINTS_GRAPHIC + FLOOR_ORNAMENT_GRAPHIC_INCREMENT[view]
+      const flip = rightView || (this.flipped && (view === 9 || view === 6 || view === 3))
+      this.blit(flip ? this.data.flippedBitmap(graphic) : this.data.bitmap(graphic), ZONE_FLOOR_ORNAMENT + view, COLOR_FLESH)
+    }
   }
 
   /**

@@ -8,6 +8,7 @@ import type { ObjectPool } from '../items/objectPool.ts'
 import { type Champion, Skill, Slot, Statistic, equip, getSkillLevel } from './champion.ts'
 import { USE_SHARP_DEFENSE, getWoundDefense, statisticAdjustedAttack } from './championStats.ts'
 import { unpoisonChampion } from './poison.ts'
+import { fadeScents } from './scents.ts'
 import { isPartyResting, wakeUp } from './rest.ts'
 import { setLeader } from './partyActions.ts'
 
@@ -249,9 +250,11 @@ export const isPartyDead = (party: Party) => party.champions.length > 0 && party
  * champions stay turned toward their attackers.
  *
  * Recent practice (temporary experience) fades by one point per skill.
- * Not modelled: scents, the Ekkhard Cross.
+ * First, the party's scents fade (scents.ts). Not modelled: the Ekkhard Cross.
  */
 export function applyTimeEffects(party: Party, gameTime: number): void {
+  if (!party.champions.length) return
+  fadeScents(party)
   const timeCriteria = ((gameTime & 0x0080) + ((gameTime & 0x0100) >> 2) + ((gameTime & 0x0040) << 2)) >> 2
   for (const [index, champion] of party.champions.entries()) {
     // The candidate on trial is left out.

@@ -57,6 +57,8 @@ export const EventType = {
   Invisibility: 71,
   /** C73_EVENT_THIEVES_EYE: one Thieves Eye (spell or Window action) wears off. */
   ThievesEye: 73,
+  /** C79_EVENT_FOOTPRINTS: one Magic Footprints wears off. */
+  Footprints: 79,
   /** C74_EVENT_PARTY_SHIELD / C77_EVENT_SPELLSHIELD / C78_EVENT_FIRESHIELD: a party shield wearing off. */
   PartyShield: 74,
   SpellShield: 77,
@@ -135,6 +137,7 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
   [EventType.Light]: { readonly lightPower: number }
   [EventType.Invisibility]: Record<string, never>
   [EventType.ThievesEye]: Record<string, never>
+  [EventType.Footprints]: Record<string, never>
   /** EVENT.B.Defense. */
   [EventType.PartyShield]: { readonly defense: number }
   [EventType.SpellShield]: { readonly defense: number }

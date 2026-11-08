@@ -27,6 +27,7 @@ import { getDexterity, getStrength, isLucky, statisticAdjustedAttack } from '../
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
 import { poisonChampion } from '../party/poison.ts'
+import { getScentOrdinal } from '../party/scents.ts'
 import { CREATURE_FIXED_POSSESSIONS, ORDERED_CELLS_TO_ATTACK, WOUND_MASKS } from '../data/tables.ts'
 import { wakeUp } from '../party/rest.ts'
 import {
@@ -650,9 +651,11 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * F0201_GROUP_GetSmelledPartyPrimaryDirectionOrdinal, without scents (the
-   * party leaves none yet): a creature smells a party within half its smell
-   * range unless walls are in the way.
+   * F0201_GROUP_GetSmelledPartyPrimaryDirectionOrdinal: a creature smells
+   * a party within half its smell range unless walls are in the way; or,
+   * on a square the party left a fresh enough scent on (stronger, with a
+   * random 0-3, than 30 less twice its smell range), it heads for the
+   * square the party went to next (F0228).
    */
   private smelledPartyDirectionOrdinal(group: Group): number {
     const range = smellRange(creatureInfo(group.type))
@@ -661,6 +664,15 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     if ((range + 1) >> 1 >= ctx.distanceToParty && distanceBetweenUnblockedSquares(group.x, group.y, party.x, party.y, this.isSmellBlocked)) {
       ctx.secondary = ctx.secondaryToParty
       return ctx.primaryToParty + 1
+    }
+    const ordinal = getScentOrdinal(party, group.mapIndex, group.x, group.y)
+    if (ordinal && party.scentStrengths[ordinal - 1] + random(4) > 30 - (range << 1)) {
+      // Scents[ordinal]: the next one (3.6 reads past the newest scent; here there is nothing to follow then).
+      const next = party.scents[ordinal]
+      if (!next) return 0
+      const toward = directionsToward(group.x, group.y, next.x, next.y)
+      ctx.secondary = toward.secondary
+      return toward.primary + 1
     }
     return 0
   }

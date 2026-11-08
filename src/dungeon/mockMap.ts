@@ -42,6 +42,8 @@ export const SquareMask = {
   FakeWallImaginary: 0x0001,
   /** MASK0x0004_FAKEWALL_OPEN. */
   FakeWallOpen: 0x0004,
+  /** MASK0x0008_FAKEWALL_RANDOM_ORNAMENT_OR_FOOTPRINTS_ALLOWED: an open fake wall shows footprints (F0172). */
+  FakeWallFootprintsAllowed: 0x0008,
 } as const
 
 /** TELEPORTER.A.Scope bits: who it teleports (0 means objects only). */

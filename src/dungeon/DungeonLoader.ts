@@ -781,7 +781,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
       } else if (element === Element.FakeWall) {
         // Open and imaginary bits. F0172: open, it shows the random floor ornament of a corridor;
         // closed it is drawn as wall but gets no random wall ornaments (F0171 is skipped for fake walls).
-        attribute = square & (SquareMask.FakeWallOpen | SquareMask.FakeWallImaginary)
+        attribute = square & (SquareMask.FakeWallOpen | SquareMask.FakeWallImaginary | SquareMask.FakeWallFootprintsAllowed)
         const floor = randomFloorOrnament(dat, m, x, y, square)
         if (floor !== null) randomFloor.set(key, floor)
       } else if (element === Element.Wall) {

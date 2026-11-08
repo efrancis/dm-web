@@ -1,5 +1,6 @@
 import type { Item } from '../items/items.ts'
 import type { Champion } from '../party/champion.ts'
+import type { Scent } from '../party/scents.ts'
 
 /**
  * Party state and DM's relative-movement maths.
@@ -57,6 +58,14 @@ export interface Party {
   fireShieldDefense: number
   /** G0407_s_Party.Event71Count_Invisibility: pending C71 events; the party is invisible while not 0. */
   invisibilityCount: number
+  /** G0407_s_Party.Scents / ScentStrengths: the last 24 squares stepped on, oldest first (party/scents.ts). */
+  scents: Scent[]
+  scentStrengths: number[]
+  /** G0407_s_Party.FirstScentIndex / LastScentIndex: the scents Magic Footprints shows. */
+  firstScentIndex: number
+  lastScentIndex: number
+  /** G0407_s_Party.Event79Count_Footprints: pending C79 events; new scents get footprints while not 0. */
+  footprintsCount: number
   /** G0407_s_Party.Event73Count_ThievesEye: pending C73 events; the party sees through the wall or door ahead while not 0. */
   thievesEyeCount: number
   /** G0310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
