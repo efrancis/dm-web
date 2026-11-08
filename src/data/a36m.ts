@@ -16,6 +16,26 @@ const FONT_GRAPHIC = 695
 const FIRST_OBJECT_ICONS_GRAPHIC = 42
 const OBJECT_ICON_SIZE = 16
 
+/** Font rows, 1 byte per character each; G0255 turns '!' and '?' in messages and scrolls into 'y' and 'x'. */
+const FONT_ROWS = 6
+const FONT_ROW_BYTES = 128
+const EXCLAMATION_MARK = '!'.charCodeAt(0)
+const EXCLAMATION_MARK_ESCAPE = 'y'.charCodeAt(0)
+
+/**
+ * The font with an exclamation mark at 'y'. 3.6's messages and scrolls
+ * write '!' as 'y' (G0255, where the font has '?' at 'x'), but in this
+ * Graphics.DAT the 'y' glyph is blank, so 3.6 shows nothing there. A
+ * deliberate fix (not 3.6): when 'y' is blank it gets the font's own '!'.
+ */
+function withExclamationMark(font: Uint8Array): Uint8Array {
+  const rows = Array.from({ length: FONT_ROWS }, (_, row) => row * FONT_ROW_BYTES)
+  if (rows.some((row) => font[row + EXCLAMATION_MARK_ESCAPE])) return font
+  const fixed = font.slice()
+  for (const row of rows) fixed[row + EXCLAMATION_MARK_ESCAPE] = font[row + EXCLAMATION_MARK]
+  return fixed
+}
+
 export class A36MData {
   readonly dat: GraphicsDat
   readonly layout: ZoneLayout
@@ -28,7 +48,7 @@ export class A36MData {
   constructor(bytes: Uint8Array) {
     this.dat = new GraphicsDat(bytes)
     this.layout = new ZoneLayout(this.dat.raw(LAYOUT_GRAPHIC))
-    this.font = this.dat.raw(FONT_GRAPHIC)
+    this.font = withExclamationMark(this.dat.raw(FONT_GRAPHIC))
   }
 
   /** A surface to draw on with this layout and font (the screen, the viewport). */
