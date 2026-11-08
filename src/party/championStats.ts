@@ -1,12 +1,12 @@
 import { random, scaledProduct } from '../core/random.ts'
-import { itemWeight, weaponInfo } from '../items/items.ts'
+import { ARMOUR_INFO } from '../data/tables.ts'
+import { type Item, ThingType, itemWeight, weaponInfo } from '../items/items.ts'
 import { isPartyResting } from './rest.ts'
 import { type Champion, Slot, Statistic, getSkillLevel } from './champion.ts'
 
 /**
  * Champion statistics as the game uses them in combat and movement
  * (CHAMPION.C F0306-F0313), ported from Dungeon Master for Amiga 3.6.
- * Armour and shields are not modelled yet.
  */
 
 /** Port of F0306_CHAMPION_GetStaminaAdjustedValue: below half stamina, values shrink towards half. */
@@ -131,18 +131,52 @@ export function getStrength(champion: Champion, slot: number): number {
 /** MASK0x8000_USE_SHARP_DEFENSE, or'ed into F0313's wound index. */
 export const USE_SHARP_DEFENSE = 0x8000
 
+/** G0050_auc_Graphic562_WoundDefenseFactor: how much a shield in hand protects each body part (ready hand .. feet). */
+const WOUND_DEFENSE_FACTORS = [5, 5, 4, 6, 3, 1]
+/** ARMOUR_INFO.Attributes: MASK0x0007_SHARP_DEFENSE and MASK0x0080_IS_A_SHIELD. */
+const ARMOUR_SHARP_DEFENSE = 0x0007
+const ARMOUR_IS_A_SHIELD = 0x0080
+
+/** The ARMOUR_INFO of an object if it is armour (or a shield). */
+function armourInfo(item: Item | null): (typeof ARMOUR_INFO)[number] | null {
+  return item?.thingType === ThingType.Armour ? ARMOUR_INFO[item.type] : null
+}
+
 /**
- * Port of F0313_CHAMPION_GetWoundDefense without armour, shields or the
- * party shield: a random share of vitality (halved against sharp attacks)
- * plus the defense of the action being recovered from (Parry, Block...),
- * less if that body part is already wounded, halved into 0-100.
+ * Port of F0143_DUNGEON_GetArmourDefense: against sharp attacks an armour
+ * protects (4 + its sharp defense, 0-7) / 8 as well.
+ */
+function armourDefense(info: (typeof ARMOUR_INFO)[number], sharp: boolean): number {
+  return sharp ? scaledProduct(info.defense, 3, (info.attributes & ARMOUR_SHARP_DEFENSE) + 4) : info.defense
+}
+
+/**
+ * Port of F0313_CHAMPION_GetWoundDefense, without the party shield (not
+ * modelled yet): shields in either hand protect every body part, by the
+ * strength of the hand holding them plus their defense, a part-specific
+ * share (twice as much for the hand holding it); then a random share of
+ * vitality (halved against sharp attacks), the defense of the action
+ * being recovered from (Parry, Block...), a Ya potion's shield and the
+ * armour worn on that body part; less if it is already wounded, halved
+ * into 0-100.
  */
 export function getWoundDefense(champion: Champion, woundIndex: number): number {
   const sharp = (woundIndex & USE_SHARP_DEFENSE) !== 0
   woundIndex &= ~USE_SHARP_DEFENSE
+  let armourShieldDefense = 0
+  for (const slot of [Slot.ReadyHand, Slot.ActionHand]) {
+    const info = armourInfo(champion.slots[slot])
+    if (info && info.attributes & ARMOUR_IS_A_SHIELD) {
+      armourShieldDefense += ((getStrength(champion, slot) + armourDefense(info, sharp)) * WOUND_DEFENSE_FACTORS[woundIndex]) >> (slot === woundIndex ? 4 : 5)
+    }
+  }
   let defense = random((champion.statistics[Statistic.Vitality].current >> 3) + 1)
   if (sharp) defense >>= 1
-  defense += champion.actionDefense + champion.shieldDefense
+  defense += champion.actionDefense + champion.shieldDefense + armourShieldDefense
+  if (woundIndex > Slot.ActionHand) {
+    const info = armourInfo(champion.slots[woundIndex])
+    if (info) defense += armourDefense(info, sharp)
+  }
   if (champion.wounds & (1 << woundIndex)) defense -= 8 + random(4)
   if (isPartyResting()) defense >>= 1
   return Math.min(Math.max(defense >> 1, 0), 100)
