@@ -1,8 +1,12 @@
 import type { TickEngine } from '../core/tickEngine.ts'
 import type { Party } from '../dungeon/party.ts'
+import type { Dungeon } from '../dungeon/mockMap.ts'
+import type { Mover } from '../dungeon/move.ts'
+import type { ObjectPool } from '../items/objectPool.ts'
+import { castPartyShield, castSpellOrFireShield } from './partySpells.ts'
 import type { ExplosionType, Projectiles } from '../dungeon/projectiles.ts'
-import { type Champion, Slot, Statistic, getSkillLevel } from '../party/champion.ts'
-import { iconIndex, itemWeight } from '../items/items.ts'
+import { type Champion, Slot, Statistic, equip, getSkillLevel } from '../party/champion.ts'
+import { type Item, ThingType, iconIndex, itemWeight } from '../items/items.ts'
 import { disableAction } from '../party/championActions.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
 import { SPELLS, SYMBOL_BASE_MANA_COST, SYMBOL_MANA_COST_MULTIPLIER, TEXTS } from '../data/tables.ts'
@@ -98,7 +102,14 @@ export interface MagicContext {
   readonly projectiles: Projectiles
   readonly messages: MessageArea
   readonly experience: ExperienceContext
+  /** For Zokathra: the junk record it takes (F0166), and the floor it may fall on (F0267). */
+  readonly dungeon: Dungeon
+  readonly objects: ObjectPool
+  readonly mover: Mover
 }
+
+/** C51_JUNK_ZOKATHRA. */
+const JUNK_ZOKATHRA = 51
 
 /**
  * F0399's mana cost for rune `index` of the champion's current symbol step:
@@ -235,7 +246,7 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
       castProjectileSpell(ctx, champion, spell.type as ExplosionType, clamp(21, (powerOrdinal + 2) * (4 + (skillLevel << 1)), 255))
       break
     case SpellKind.Other:
-      castOtherSpell(ctx, spell.type, (powerOrdinal + 1) << 2)
+      castOtherSpell(ctx, championIndex, spell.type, (powerOrdinal + 1) << 2)
   }
   addSkillExperience(ctx.experience, championIndex, spell.skillIndex, experience)
   disableAction(ctx.engine, party, championIndex, spell.duration)
@@ -263,10 +274,29 @@ function castProjectileSpell(ctx: MagicContext, champion: Champion, type: Explos
   party.lastProjectileDisabledMovementDirection = direction
 }
 
-/** F0412, C3_SPELL_KIND_OTHER: light and darkness. */
-function castOtherSpell(ctx: MagicContext, type: number, spellPower: number): void {
+/**
+ * F0412, C3_SPELL_KIND_OTHER: light and darkness; the party shield; the
+ * fire shield, of power squared + 100 ticks (F0403, no mana); Zokathra,
+ * an object that goes in an empty hand, or else falls at the party's feet.
+ */
+function castOtherSpell(ctx: MagicContext, championIndex: number, type: number, spellPower: number): void {
   const { party, engine } = ctx
+  const champion = party.champions[championIndex]
   switch (type) {
+    case OtherSpellType.PartyShield:
+      castPartyShield(engine, party, spellPower)
+      break
+    case OtherSpellType.FireShield:
+      castSpellOrFireShield(engine, party, champion, false, spellPower * spellPower + 100, false)
+      break
+    case OtherSpellType.Zokathra: {
+      if (!ctx.objects.getUnusedThing(ThingType.Junk, ctx.dungeon, party)) break
+      const zokathra: Item = { thingType: ThingType.Junk, type: JUNK_ZOKATHRA }
+      const slot = !champion.slots[Slot.ReadyHand] ? Slot.ReadyHand : !champion.slots[Slot.ActionHand] ? Slot.ActionHand : null
+      if (slot !== null) party.magicalLightAmount += equip(champion, slot, zokathra, itemWeight)
+      else ctx.mover.placeObject(zokathra, party.mapIndex, party.x, party.y, 0)
+      break
+    }
     case OtherSpellType.Light: {
       const lightPower = (spellPower >> 1) - 1
       party.magicalLightAmount += lightAmount(lightPower)

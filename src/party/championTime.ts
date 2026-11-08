@@ -34,13 +34,20 @@ export const AttackType = {
   Lightning: 7,
 } as const
 
+/** The party whose shields (G0407_s_Party) protect the champions F0321 hurts: set once by the game. */
+let shieldingParty: Pick<Party, 'shieldDefense' | 'spellShieldDefense' | 'fireShieldDefense'> = { shieldDefense: 0, spellShieldDefense: 0, fireShieldDefense: 0 }
+export function setShieldingParty(party: Party): void {
+  shieldingParty = party
+}
+
 /**
  * Port of F0321_CHAMPION_AddPendingDamageAndWounds_GetDamage. Normal attacks
  * land as they are. Other attacks are reduced by the average defense of the
- * body parts they may wound (`allowedWounds`, bit n = slot n), and strong
- * blows may wound one or more of those parts. Damage and wounds are applied
- * at the end of the tick (applyPendingDamage). Any damage but a Normal
- * attack's wakes the party. Party, spell and fire shields don't exist yet.
+ * body parts they may wound (`allowedWounds`, bit n = slot n; the party
+ * shield helps), and strong blows may wound one or more of those parts; the
+ * spell shield takes its defense off magic attacks, the fire shield off fire
+ * attacks. Damage and wounds are applied at the end of the tick
+ * (applyPendingDamage). Any damage but a Normal attack's wakes the party.
  */
 export function addPendingDamage(champion: Champion, attack: number, allowedWounds = 0, attackType: number = AttackType.Normal): number {
   if (attack <= 0 || !champion.currentHealth) return 0
@@ -50,7 +57,7 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
     for (let wound = 0; wound <= 5; wound++) {
       if (!(allowedWounds & (1 << wound))) continue
       woundCount++
-      defense += getWoundDefense(champion, wound | (attackType === AttackType.Sharp ? USE_SHARP_DEFENSE : 0))
+      defense += getWoundDefense(champion, wound | (attackType === AttackType.Sharp ? USE_SHARP_DEFENSE : 0), shieldingParty.shieldDefense)
     }
     if (woundCount) defense = Math.trunc(defense / woundCount)
     switch (attackType) {
@@ -60,10 +67,10 @@ export function addPendingDamage(champion: Champion, attack: number, allowedWoun
         break
       }
       case AttackType.Magic:
-        attack = statisticAdjustedAttack(champion, Statistic.AntiMagic, attack)
+        attack = statisticAdjustedAttack(champion, Statistic.AntiMagic, attack) - shieldingParty.spellShieldDefense
         break
       case AttackType.Fire:
-        attack = statisticAdjustedAttack(champion, Statistic.AntiFire, attack)
+        attack = statisticAdjustedAttack(champion, Statistic.AntiFire, attack) - shieldingParty.fireShieldDefense
         attack = scaledProduct(attack, 6, 130 - defense)
         break
       case AttackType.Self:

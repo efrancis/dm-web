@@ -51,6 +51,10 @@ export interface Party {
   magicCasterIndex: number
   /** G0407_s_Party.MagicalLightAmount: light added by spells, decaying over time. */
   magicalLightAmount: number
+  /** G0407_s_Party.ShieldDefense / SpellShieldDefense / FireShieldDefense: the party's shields (magic/partySpells.ts). */
+  shieldDefense: number
+  spellShieldDefense: number
+  fireShieldDefense: number
   /** G0310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
   disabledMovementTicks: number
   /**

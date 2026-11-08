@@ -23,10 +23,11 @@ import { Skill, Slot, getSkillLevel } from './party/champion.ts'
 import { registerChampionActionEvents } from './party/championActions.ts'
 import { registerPotionEvents } from './party/eating.ts'
 import { registerPoisonEvents } from './party/poison.ts'
+import { registerPartySpellEvents } from './magic/partySpells.ts'
 import { toggleInventory } from './party/partyActions.ts'
 import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
-import { AttackType, type DeathContext, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
+import { AttackType, type DeathContext, setShieldingParty, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
 import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
@@ -147,6 +148,8 @@ for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(
 registerChampionActionEvents(engine, party)
 registerPotionEvents(engine, party)
 registerPoisonEvents(engine, party)
+registerPartySpellEvents(engine, party)
+setShieldingParty(party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
 const experience: ExperienceContext = {
@@ -218,7 +221,7 @@ const pointer = new SoftwarePointer(a36m)
 // then the secondary lists (movement arrows, or the inventory when open).
 // A hand in a status box: takes its object, puts the held one there, or swaps them (F0302).
 const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, slot) => clickOnSlot(party, championIndex, slot))
-const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience })
+const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience, dungeon, objects, mover })
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
 // Dragging a status box onto another swaps the two champions (not in 3.6).

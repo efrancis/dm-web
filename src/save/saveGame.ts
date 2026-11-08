@@ -133,6 +133,10 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   engine.gameTime = state.gameTime
   engine.timeline.restore(state.timeline)
   Object.assign(party, state.party)
+  // Saves from before the party's spells have none going.
+  party.shieldDefense ??= 0
+  party.spellShieldDefense ??= 0
+  party.fireShieldDefense ??= 0
   // F0462 starts with the dungeon view: no inventory open, nobody on trial.
   party.inventoryIndex = NO_CHAMPION
   party.candidateIndex = NO_CHAMPION

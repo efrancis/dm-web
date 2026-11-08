@@ -53,6 +53,10 @@ export const EventType = {
   MoveProjectile: 49,
   /** C60_EVENT_MOVE_GROUP_SILENT / C61_EVENT_MOVE_GROUP_AUDIBLE: a group waiting to arrive on a square tries again (F0265, F0252). */
   MoveGroup: 60,
+  /** C74_EVENT_PARTY_SHIELD / C77_EVENT_SPELLSHIELD / C78_EVENT_FIRESHIELD: a party shield wearing off. */
+  PartyShield: 74,
+  SpellShield: 77,
+  FireShield: 78,
   /** C72_EVENT_CHAMPION_SHIELD: a Ya potion's shield wearing off. */
   ChampionShield: 72,
   /** C65_EVENT_ENABLE_GROUP_GENERATOR: a group generator that waits after generating works again. */
@@ -125,6 +129,10 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly audible: boolean
   }
   [EventType.Light]: { readonly lightPower: number }
+  /** EVENT.B.Defense. */
+  [EventType.PartyShield]: { readonly defense: number }
+  [EventType.SpellShield]: { readonly defense: number }
+  [EventType.FireShield]: { readonly defense: number }
   [EventType.DoorDestruction]: { readonly mapIndex: number; readonly x: number; readonly y: number }
   /** EVENT.B.Location, on the map EVENT.Map_Time names. */
   [EventType.EnableGroupGenerator]: { readonly mapIndex: number; readonly x: number; readonly y: number }

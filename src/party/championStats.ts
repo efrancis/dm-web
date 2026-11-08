@@ -151,16 +151,15 @@ function armourDefense(info: (typeof ARMOUR_INFO)[number], sharp: boolean): numb
 }
 
 /**
- * Port of F0313_CHAMPION_GetWoundDefense, without the party shield (not
- * modelled yet): shields in either hand protect every body part, by the
+ * Port of F0313_CHAMPION_GetWoundDefense: shields in either hand protect every body part, by the
  * strength of the hand holding them plus their defense, a part-specific
  * share (twice as much for the hand holding it); then a random share of
  * vitality (halved against sharp attacks), the defense of the action
- * being recovered from (Parry, Block...), a Ya potion's shield and the
- * armour worn on that body part; less if it is already wounded, halved
+ * being recovered from (Parry, Block...), a Ya potion's shield, the
+ * party's shield (Ya Ir) and the armour worn on that body part; less if it is already wounded, halved
  * into 0-100.
  */
-export function getWoundDefense(champion: Champion, woundIndex: number): number {
+export function getWoundDefense(champion: Champion, woundIndex: number, partyShieldDefense = 0): number {
   const sharp = (woundIndex & USE_SHARP_DEFENSE) !== 0
   woundIndex &= ~USE_SHARP_DEFENSE
   let armourShieldDefense = 0
@@ -172,7 +171,7 @@ export function getWoundDefense(champion: Champion, woundIndex: number): number 
   }
   let defense = random((champion.statistics[Statistic.Vitality].current >> 3) + 1)
   if (sharp) defense >>= 1
-  defense += champion.actionDefense + champion.shieldDefense + armourShieldDefense
+  defense += champion.actionDefense + champion.shieldDefense + partyShieldDefense + armourShieldDefense
   if (woundIndex > Slot.ActionHand) {
     const info = armourInfo(champion.slots[woundIndex])
     if (info) defense += armourDefense(info, sharp)
