@@ -6,9 +6,10 @@ import { type Item, ThingType, itemWeight, weaponInfo } from '../items/items.ts'
 import { isDoorPassable } from './doors.ts'
 import { type Dungeon, Element, getDoor, getSquareType } from './mockMap.ts'
 import type { Mover } from './move.ts'
-import { type Direction, type Party, relativeSquare } from './party.ts'
+import { type Direction, type Party, isCandidate, relativeSquare } from './party.ts'
 import { Effect } from './sensors.ts'
-import { AttackType, damageAllChampions } from '../party/championTime.ts'
+import { AttackType, addPendingDamage, damageAllChampions } from '../party/championTime.ts'
+import { poisonChampion } from '../party/poison.ts'
 
 /**
  * Explosion things a spell projectile carries: C0xFF80_THING_FIRST_EXPLOSION
@@ -54,6 +55,12 @@ export interface Projectile {
 /** F0217: the potions that explode when thrown, by POTION.Type: Ven (3) and Ful bomb (19). */
 const POTION_EXPLOSIONS: Partial<Record<number, ExplosionType>> = { 3: ExplosionType.PoisonCloud, 19: ExplosionType.Fireball }
 
+/** F0217: a projectile hits a champion's head or torso (MASK0x0004_WOUND_HEAD | MASK0x0008_WOUND_TORSO). */
+const WOUND_HEAD = 0x0004
+const WOUND_TORSO = 0x0008
+/** F0213: a blast on the party's square may wound any part of the body (MASK0x0001 .. MASK0x0020). */
+const ALL_WOUNDS = 0x003f
+
 /** C0xFF_SINGLE_CENTERED_CREATURE: an explosion in the middle of its square. */
 export const CENTERED_CELL = 255
 
@@ -83,10 +90,14 @@ export interface ProjectileTargets {
   poisonCloudDamage(mapIndex: number, x: number, y: number, attack: number): void
 }
 
-/** What F0216 returns, and the poison it leaves in G0366_i_ProjectilePoisonAttack (slime and poison bolts). */
+/**
+ * What F0216 returns, and what it leaves in G0366_i_ProjectilePoisonAttack
+ * (slime and poison bolts poison) and G0367_i_ProjectileAttackType.
+ */
 export interface ImpactAttack {
   readonly attack: number
   readonly poisonAttack: number
+  readonly attackType: number
 }
 
 /**
@@ -110,11 +121,12 @@ function playExplosionSound(e: Explosion): void {
 export function getImpactAttack(p: Projectile): ImpactAttack {
   let attack: number
   let poisonAttack = 0
+  let attackType: number = AttackType.Blunt
   if (p.item) {
     // A thrown object: a weapon's kinetic energy (or 0-3), plus its weight.
     const info = weaponInfo(p.item)
     attack = (info ? info.kineticEnergy : random(4)) + itemWeight(p.item)
-    return { attack: finishImpactAttack(p, attack), poisonAttack }
+    return { attack: finishImpactAttack(p, attack), poisonAttack, attackType }
   }
   switch (p.type) {
     case ExplosionType.Slime:
@@ -123,16 +135,20 @@ export function getImpactAttack(p: Projectile): ImpactAttack {
       attack += random(32)
       break
     case ExplosionType.PoisonBolt:
-      return { attack: (p.kineticEnergy >> 4) + 1, poisonAttack: p.kineticEnergy }
+      return { attack: (p.kineticEnergy >> 4) + 1, poisonAttack: p.kineticEnergy, attackType: AttackType.Magic }
     case ExplosionType.HarmNonMaterial:
     case ExplosionType.OpenDoor:
     case ExplosionType.PoisonCloud:
-      return { attack: 0, poisonAttack }
+      return { attack: 0, poisonAttack, attackType: AttackType.Magic }
     default:
+      attackType = AttackType.Fire
       attack = random(16) + random(16) + 10
-      if (p.type === ExplosionType.LightningBolt) attack = (attack << 4) + p.kineticEnergy
+      if (p.type === ExplosionType.LightningBolt) {
+        attackType = AttackType.Lightning
+        attack = (attack << 4) + p.kineticEnergy
+      }
   }
-  return { attack: finishImpactAttack(p, attack), poisonAttack }
+  return { attack: finishImpactAttack(p, attack), poisonAttack, attackType }
 }
 
 /** The end of F0216: combine with kinetic energy, randomise, and weaken with distance flown. */
@@ -144,9 +160,8 @@ function finishImpactAttack(p: Projectile, attack: number): number {
 
 /**
  * Projectiles and explosions, on any map (PROJEXPL.C). Projectiles fly
- * until they hit a creature, a wall or a closed door, or run out of
- * kinetic energy; teleporters send them on. Hitting champions is not
- * modelled yet.
+ * until they hit a champion, a creature, a wall or a closed door, or run
+ * out of kinetic energy; teleporters send them on.
  */
 export class Projectiles {
   readonly projectiles: Projectile[] = []
@@ -173,7 +188,7 @@ export class Projectiles {
     timeline.on(EventType.Explosion, ({ payload }) => this.processExplosion(payload.explosion))
   }
 
-  /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions). */
+  /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions and creatures). */
   create(
     type: ExplosionType | Item,
     mapIndex: number,
@@ -206,7 +221,8 @@ export class Projectiles {
   /** Port of F0219_PROJECTILE_ProcessEvents48To49_Projectile. */
   private move(p: Projectile, ignoreImpacts: boolean): void {
     if (!ignoreImpacts) {
-      // F0217 for a creature in the projectile's cell (the party can't be hit yet).
+      // F0217 for a champion, then a creature, in the projectile's cell.
+      if (p.mapIndex === this.party.mapIndex && p.x === this.party.x && p.y === this.party.y && this.hitsChampion(p)) return
       if (this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))) {
         this.impact(p, p.x, p.y, p.cell, true)
         return
@@ -246,6 +262,26 @@ export class Projectiles {
     }
     // F0219: away from the party's map projectiles move every 3 ticks.
     this.engine.schedule(p.mapIndex === this.party.mapIndex ? 1 : 3, EventType.MoveProjectile, { projectile: p })
+  }
+
+  /**
+   * F0217_PROJECTILE_HasImpactOccured, champion case: a projectile in a
+   * living champion's cell hits them (an empty cell lets it fly on): they
+   * take the impact in the head or torso, and half the time the poison of
+   * slime or a poison bolt. Then the projectile explodes (a fireball's
+   * blast hurts the whole party, see explode).
+   */
+  private hitsChampion(p: Projectile): boolean {
+    const { party } = this
+    // F0285_CHAMPION_GetIndexInCell.
+    const championIndex = party.champions.findIndex((c) => c.cell === p.cell && c.currentHealth)
+    if (championIndex < 0) return false
+    const impact = getImpactAttack(p)
+    const champion = party.champions[championIndex]
+    const damage = isCandidate(party, championIndex) ? 0 : addPendingDamage(champion, impact.attack, WOUND_HEAD | WOUND_TORSO, impact.attackType)
+    if (damage && impact.poisonAttack && random(2)) poisonChampion(this.engine, party, championIndex, impact.poisonAttack)
+    this.impact(p, p.x, p.y, p.cell, true)
+    return true
   }
 
   /**
@@ -293,7 +329,7 @@ export class Projectiles {
     this.explode(p.mapIndex, x, y, cell, p.type!, attack, damagesSquare)
   }
 
-  /** F0213_EXPLOSION_Create where a projectile hit: poison clouds centre; fireball and lightning explosions burn the target square's creatures. */
+  /** F0213_EXPLOSION_Create where a projectile hit: poison clouds centre; fireball and lightning explosions burn the target square's party or creatures. */
   private explode(mapIndex: number, x: number, y: number, cell: number, type: ExplosionType, attack: number, damagesSquare: boolean): void {
     const explosionCell = type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
     const explosion: Explosion = { mapIndex, x, y, cell: explosionCell, type, attack }
@@ -303,7 +339,12 @@ export class Projectiles {
     if (damagesSquare && (type === ExplosionType.Fireball || type === ExplosionType.LightningBolt)) {
       let areaAttack = (attack >> 1) + 1
       areaAttack += random(areaAttack) + 1
-      if (type === ExplosionType.Fireball || (areaAttack >>= 1)) this.targets?.explosionDamage(mapIndex, x, y, areaAttack)
+      if (type === ExplosionType.Fireball || (areaAttack >>= 1)) {
+        const { party } = this
+        // On the party's square the blast burns every champion, anywhere on the body.
+        if (mapIndex === party.mapIndex && x === party.x && y === party.y) damageAllChampions(party, areaAttack, ALL_WOUNDS, AttackType.Fire)
+        else this.targets?.explosionDamage(mapIndex, x, y, areaAttack)
+      }
     }
   }
 

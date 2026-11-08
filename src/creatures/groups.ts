@@ -70,6 +70,8 @@ function resistanceAdjustedPoisonAttack(creatureType: number, poisonAttack: numb
   if (resistance === IMMUNE_TO_POISON) return 0
   return Math.trunc(((poisonAttack + random(4)) << 3) / (resistance + 1))
 }
+/** F0207: a creature's spell loses 8 kinetic energy per cell it flies. */
+const SPELL_STEP_ENERGY = 8
 /** C07_SKILL_PARRY. */
 const SKILL_PARRY = 7
 /** Weapon icons F0231 treats specially. */
@@ -833,10 +835,11 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
-   * Port of F0207_GROUP_IsCreatureAttacking for melee attacks: the creature
-   * hits the champion in front of it (or a random one, for creatures that
-   * attack any champion). Spellcasting creatures (attack range > 1) and the
-   * Giggler's stealing are not modelled yet.
+   * Port of F0207_GROUP_IsCreatureAttacking. Spellcasting creatures (attack
+   * range > 1) cast at the party from afar, and half the time from next to
+   * it (castSpell); the others hit the champion in front of them (or a
+   * random one, for creatures that attack any champion). The Giggler's
+   * stealing is not modelled yet.
    */
   private isCreatureAttacking(group: Group, creatureIndex: number): boolean {
     const info = creatureInfo(group.type)
@@ -845,7 +848,10 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const primary = ctx.primaryToParty
     let targetCell = group.centered ? random(2) : ((group.creatures[creatureIndex].cell + 5 - primary) & 2) >> 1
     targetCell = (targetCell + primary) & 3
-    if (attackRange(info) > 1 && (ctx.distanceToParty > 1 || random(2))) return false
+    if (attackRange(info) > 1 && (ctx.distanceToParty > 1 || random(2))) {
+      this.castSpell(group, targetCell)
+      return true
+    }
     let championIndex: number
     if (hasAttribute(info, CreatureAttribute.AttackAnyChampion)) {
       championIndex = random(4)
@@ -869,6 +875,43 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     }
     requestPlaySound(creatureAttackSound(group.type), group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
     return true
+  }
+
+  /**
+   * F0207's spellcasting: the creature launches its spell from its square
+   * toward the party (F0212), from the target cell on the party's side, as
+   * strong as a quarter of its attack plus random bonuses (20 to 255),
+   * aimed with its dexterity. Most cast fireballs; Swamp Slimes spit
+   * slime; Wizard Eyes cast lightning, now and then Open Door; Vexirks and
+   * Lord Chaos half the time cast another spell; a Materializer half the
+   * time a poison cloud. Creatures without an attack sound make the spell
+   * sound, except slime.
+   */
+  private castSpell(group: Group, targetCell: number): void {
+    const info = creatureInfo(group.type)
+    let type: ExplosionType = ExplosionType.Fireball
+    switch (group.type) {
+      case CreatureType.Vexirk:
+      case CreatureType.LordChaos:
+        if (!random(2)) type = ([ExplosionType.HarmNonMaterial, ExplosionType.LightningBolt, ExplosionType.PoisonCloud, ExplosionType.OpenDoor] as const)[random(4)]
+        break
+      case CreatureType.SwampSlime:
+        type = ExplosionType.Slime
+        break
+      case CreatureType.WizardEye:
+        type = random(8) ? ExplosionType.LightningBolt : ExplosionType.OpenDoor
+        break
+      case CreatureType.Materializer:
+        if (random(2)) type = ExplosionType.PoisonCloud
+        break
+    }
+    let kineticEnergy = (info.attack >> 2) + 1
+    kineticEnergy += random(kineticEnergy)
+    kineticEnergy += random(kineticEnergy)
+    const direction = this.ctx.primaryToParty
+    this.projectiles.create(type, group.mapIndex, group.x, group.y, targetCell, direction, Math.min(Math.max(kineticEnergy, 20), 255), info.dexterity, SPELL_STEP_ENERGY)
+    const sound = creatureAttackSound(group.type)
+    requestPlaySound(sound !== Sound.None || type === ExplosionType.Slime ? sound : Sound.Spell, group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
   }
 
   /**
