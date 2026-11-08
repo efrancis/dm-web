@@ -32,7 +32,7 @@ const ZONE_THROW = 745
 /** M640_ZONE: the same, narrower, between the frame of a door ahead. */
 const ZONE_THROW_DOOR = 748
 
-export type ViewportClickResult = 'doorButton' | 'wallOrnament' | 'grabbed' | 'dropped' | 'thrown' | null
+export type ViewportClickResult = 'doorButton' | 'wallOrnament' | 'grabbed' | 'dropped' | 'thrown' | 'knocked' | null
 
 /** What clicking in the view needs besides the map and party. */
 export interface ViewportClickContext extends ThrowContext {
@@ -63,7 +63,8 @@ export interface ViewportClickContext extends ThrowContext {
  *     a creature), or from the alcove ahead;
  *   - touches the wall ahead by clicking its ornament (F0372): its sensors
  *     react (F0275), e.g. a lever or button works a door; at a fountain the
- *     leader drinks their fill.
+ *     leader drinks their fill;
+ *   - knocks on the wall ahead elsewhere in the middle of the view (F0664).
  *
  * With an object in hand, the leader throws it by clicking the middle rows
  * of the view (F0375, left or right half), or drops it on the pile area
@@ -77,6 +78,8 @@ export class ViewportClicks {
   private readonly party: Party
   private readonly ctx: ViewportClickContext
   private readonly onResult: (result: ViewportClickResult) => void
+  /** G2152_B_PressingClosedImaginaryFakeWall: the hand is in a wall that isn't there; the pointer hides. */
+  private pressingImaginaryWall = false
 
   constructor(
     input: PointerInput,
@@ -97,6 +100,25 @@ export class ViewportClicks {
       enabled,
       onPress: (p) => this.onResult(this.click(p.x - v.x, p.y - v.y)),
     })
+    // C254_COMMAND_STOP_PRESSING_EYE_MOUTH_WALL.
+    input.onRelease(() => (this.pressingImaginaryWall = false))
+  }
+
+  /**
+   * Whether the leader's hand is pressing a closed imaginary fake wall (the
+   * pointer is hidden meanwhile). It stops when the button is released,
+   * when the square ahead is no longer one (F0002, after turning or
+   * moving, or the wall opening), and when the leader dies (F0319).
+   */
+  get isPressingImaginaryWall(): boolean {
+    if (!this.pressingImaginaryWall) return false
+    const { party } = this
+    const map = this.dungeon.maps[party.mapIndex]
+    const ahead = relativeSquare(party.direction, 1, 0, party.x, party.y)
+    if (!isClosedFakeWall(map, ahead.x, ahead.y) || isSolidFakeWall(map, ahead.x, ahead.y) || !party.champions[party.leaderIndex]?.currentHealth) {
+      this.pressingImaginaryWall = false
+    }
+    return this.pressingImaginaryWall
   }
 
   private onFrontOrnament(x: number, y: number): boolean {
@@ -146,6 +168,10 @@ export class ViewportClicks {
           requestPlaySound(Sound.Swallow, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
         }
         if (ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.touchFrontWall(ahead.x, ahead.y)
+      }
+      // F0664 takes the same two halves of the view as throwing.
+      if (type === Element.Wall && (ctx.layout.contains(ZONE_THROW, x, y) || ctx.layout.contains(ZONE_THROW + 1, x, y))) {
+        return this.knockOnFrontWall(closedImaginaryFakeWall, ahead.x, ahead.y)
       }
       return null
     }
@@ -240,6 +266,24 @@ export class ViewportClicks {
   }
 
   /** F0372_COMMAND_ProcessType80_ClickInDungeonView_TouchFrontWallSensor: the sensors on the wall side facing the party. */
+  /**
+   * Port of F0664_COMMAND_ProcessType80_ClickInDungeonView_KnockOnFrontWall:
+   * a wooden thud from the wall; a closed imaginary fake wall makes no
+   * sound, the hand goes into it and the pointer hides while the button is
+   * held.
+   */
+  private knockOnFrontWall(closedImaginaryFakeWall: boolean, x: number, y: number): ViewportClickResult {
+    const { party, ctx } = this
+    if (closedImaginaryFakeWall) {
+      if (this.pressingImaginaryWall) return null
+      this.pressingImaginaryWall = true
+    } else {
+      requestPlaySound(Sound.WoodenThud, party.mapIndex, x, y, SoundMode.PlayImmediately)
+    }
+    ctx.engine.stopWaitingForInput()
+    return 'knocked'
+  }
+
   private touchFrontWall(x: number, y: number): ViewportClickResult {
     const { party } = this
     if (!this.ctx.sensors.isTriggeredByClickOnWall(party.mapIndex, x, y, normalizeDirection(party.direction + 2))) return null

@@ -217,7 +217,7 @@ const movementArrows = new MovementArrows(input, screen, a36m, runCommand, movem
 /** The Hall of Champions' mirrors (REVIVE.C). */
 const revive: ReviveContext = { party, dungeon, engine, mirrors: loaded.mirrors, messages, clearActingChampion: () => actionArea.clearActingChampion() }
 const inventory = new InventoryView(input, screen, viewportBitmap, a36m, party, revive)
-new ViewportClicks(
+const viewportClicks = new ViewportClicks(
   input,
   dungeon,
   party,
@@ -587,8 +587,8 @@ startLoop((dtMs) => {
   screen.present(ctx, topAndBottomPalette, MIDDLE_ROWS.last)
   if (showDebug && !inventory.isOpen) drawMinimap(ctx, map, party, onMap(projectiles.projectiles), onMap(projectiles.explosions), creatures.groups)
   layoutOverlay?.draw(ctx)
-  // F0444 hides the mouse pointer (M522).
-  if (!endgame.active) {
+  // F0444 hides the mouse pointer (M522), and so does a hand pressing a wall that isn't there (F0664).
+  if (!endgame.active && !viewportClicks.isPressingImaginaryWall) {
     statusPanel.updateCarriedChampion(input.position)
     pointer.draw(ctx, input.position, party, statusPanel.carriedChampionIcon)
   }
