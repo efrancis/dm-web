@@ -16,7 +16,7 @@
  * fixed here (F0094 / F0095 load set n from 78 + 2n and 86 + 40n).
  */
 
-import { hasFootprints } from '../../party/scents.ts'
+import { type FootprintsView, hasFootprints } from '../../party/scents.ts'
 import type { A36MData } from '../../data/a36m.ts'
 import { type IndexedBitmap as Bitmap, shrinkBitmap } from '../../data/graphicsDat.ts'
 import { type Door, isDoorFacing } from '../../dungeon/doors.ts'
@@ -502,6 +502,9 @@ const DOOR_STATE_CLOSED = 4
 const ZONE_DOOR_RIGHT_HALF = 6
 const ZONE_DOOR_LEFT_HALF = 3
 
+/** What drawing the view needs of the party: where it stands and looks, Thieves Eye, and its footprints. */
+export type ViewParty = Pick<Party, 'x' | 'y' | 'direction' | 'thievesEyeCount'> & FootprintsView
+
 export interface ViewContentsA36M {
   /** G0304_i_DungeonViewPaletteIndex: 0 brightest .. 5 darkest. */
   readonly paletteIndex: number
@@ -525,7 +528,7 @@ export class ViewportA36M {
   /** G0407_s_Party.Event73Count_ThievesEye while drawing: the view shows through the wall or door ahead. */
   private thievesEye = false
   /** The party being drawn for (its scents give footprints), and G0076_B_UseFlippedWallAndFootprintsBitmaps. */
-  private party: Party | null = null
+  private party: ViewParty | null = null
   private flipped = false
   private readonly data: A36MData
   private readonly colors = new WeakMap<DungeonMap, MapColors>()
@@ -541,7 +544,7 @@ export class ViewportA36M {
    * F0128_DUNGEONVIEW_Draw_CPSF into `pixels`. The screen shows them with
    * palette(paletteIndex) (F0097_DUNGEONVIEW_DrawViewport).
    */
-  draw(map: DungeonMap, party: Party, contents: ViewContentsA36M): void {
+  draw(map: DungeonMap, party: ViewParty, contents: ViewContentsA36M): void {
     const { direction, x, y } = party
     const flipped = ((x + y + direction) & 1) === 1
     this.thievesEye = party.thievesEyeCount > 0

@@ -3,7 +3,6 @@ import { VERTICAL_BLANK_HZ } from '../core/tickEngine.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../core/constants.ts'
 import type { A36MData } from '../data/a36m.ts'
 import { ENTRANCE_VIEW, buildEntranceMicroDungeon } from '../dungeon/mockMap.ts'
-import type { Party } from '../dungeon/party.ts'
 import type { ViewportA36M } from '../render/a36m/viewport.ts'
 import { FADE_STEPS, fadeStep } from '../render/fade.ts'
 import { type Surface, amigaRgb } from '../render/surface.ts'
@@ -167,7 +166,7 @@ export class Entrance {
     }
     if (this.phase === 'opening') {
       // F0797: the corridor behind the doors.
-      this.viewport.draw(buildEntranceMicroDungeon(), { ...ENTRANCE_VIEW } as Party, {
+      this.viewport.draw(buildEntranceMicroDungeon(), { ...ENTRANCE_VIEW, thievesEyeCount: 0, scents: [], firstScentIndex: 0, lastScentIndex: 0 }, {
         paletteIndex: 0,
         gameTime: 0,
         ceilingPitAt: () => false,

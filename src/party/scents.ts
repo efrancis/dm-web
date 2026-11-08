@@ -25,7 +25,7 @@ const NEW_SCENT_STRENGTH = 24
 const isScentAt = (scent: Scent, mapIndex: number, x: number, y: number) => scent.mapIndex === mapIndex && scent.x === x && scent.y === y
 
 /** Port of F0315_CHAMPION_GetScentOrdinal: the newest scent on a square, as an ordinal (index + 1); 0 if none. */
-export function getScentOrdinal(party: Party, mapIndex: number, x: number, y: number): number {
+export function getScentOrdinal(party: Pick<Party, 'scents'>, mapIndex: number, x: number, y: number): number {
   for (let index = party.scents.length - 1; index >= 0; index--) if (isScentAt(party.scents[index], mapIndex, x, y)) return index + 1
   return 0
 }
@@ -93,8 +93,11 @@ export function fadeScents(party: Party): void {
   }
 }
 
+/** What F0172 needs of the party to show footprints. */
+export type FootprintsView = Pick<Party, 'scents' | 'firstScentIndex' | 'lastScentIndex'>
+
 /** F0172: whether the footprints of Magic Footprints show on a square (one of the scents laid since it was cast). */
-export function hasFootprints(party: Party, mapIndex: number, x: number, y: number): boolean {
+export function hasFootprints(party: FootprintsView, mapIndex: number, x: number, y: number): boolean {
   const ordinal = getScentOrdinal(party, mapIndex, x, y)
   return ordinal > 0 && ordinal - 1 >= party.firstScentIndex && ordinal - 1 < party.lastScentIndex
 }
