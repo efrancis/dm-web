@@ -55,6 +55,8 @@ export interface Party {
   shieldDefense: number
   spellShieldDefense: number
   fireShieldDefense: number
+  /** G0407_s_Party.Event71Count_Invisibility: pending C71 events; the party is invisible while not 0. */
+  invisibilityCount: number
   /** G0310_i_DisabledMovementTicks: ticks until the party may step again (turning is always allowed). */
   disabledMovementTicks: number
   /**

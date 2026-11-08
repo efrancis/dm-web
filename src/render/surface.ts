@@ -140,6 +140,14 @@ export class Surface {
     }
   }
 
+  /** F0662_ApplyPaletteChanges on an area: each pixel's colour becomes `changes[colour]`. */
+  remap(area: Area | null, changes: readonly number[]): void {
+    if (!area) return
+    for (let y = Math.max(0, area.y); y < Math.min(this.height, area.y + area.height); y++) {
+      for (let x = Math.max(0, area.x); x < Math.min(this.width, area.x + area.width); x++) this.pixels[y * this.width + x] = changes[this.pixels[y * this.width + x]]
+    }
+  }
+
   /** F0136_VIDEO_HatchScreenBox: every other pixel (x + y even) set to `color`. */
   shade(area: Area | null, color: number): void {
     if (!area) return

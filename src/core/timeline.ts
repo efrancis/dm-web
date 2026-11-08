@@ -53,6 +53,8 @@ export const EventType = {
   MoveProjectile: 49,
   /** C60_EVENT_MOVE_GROUP_SILENT / C61_EVENT_MOVE_GROUP_AUDIBLE: a group waiting to arrive on a square tries again (F0265, F0252). */
   MoveGroup: 60,
+  /** C71_EVENT_INVISIBILITY: one casting of invisibility wears off. */
+  Invisibility: 71,
   /** C74_EVENT_PARTY_SHIELD / C77_EVENT_SPELLSHIELD / C78_EVENT_FIRESHIELD: a party shield wearing off. */
   PartyShield: 74,
   SpellShield: 77,
@@ -129,6 +131,7 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly audible: boolean
   }
   [EventType.Light]: { readonly lightPower: number }
+  [EventType.Invisibility]: Record<string, never>
   /** EVENT.B.Defense. */
   [EventType.PartyShield]: { readonly defense: number }
   [EventType.SpellShield]: { readonly defense: number }

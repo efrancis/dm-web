@@ -1,6 +1,6 @@
 import type { A36MData } from '../data/a36m.ts'
 import type { IndexedBitmap } from '../data/graphicsDat.ts'
-import { ARROW_POINTER, HAND_POINTER, POINTER_PALETTE, POINTER_SCREEN_REGIONS } from '../data/tables.ts'
+import { ARROW_POINTER, HAND_POINTER, INVISIBILITY_PALETTE_CHANGES, POINTER_PALETTE, POINTER_SCREEN_REGIONS } from '../data/tables.ts'
 import type { Party } from '../dungeon/party.ts'
 import { iconIndex } from '../items/items.ts'
 import { amigaRgb } from '../render/surface.ts'
@@ -67,7 +67,7 @@ function objectPointerBitmap(icon: IndexedBitmap): IndexedBitmap {
  * (F0622: their colour, the arrow of their facing) over its shadow 2
  * pixels down and right (G3100), colours 0 and 12 swapped (G3101).
  */
-function championIconPointerBitmap(arrows: IndexedBitmap, color: number, facing: number): IndexedBitmap {
+function championIconPointerBitmap(arrows: IndexedBitmap, color: number, facing: number, invisible: boolean): IndexedBitmap {
   const w = CHAMPION_ICON_WIDTH
   const h = CHAMPION_ICON_HEIGHT
   const icon = new Uint8Array(w * h).fill(color)
@@ -77,6 +77,8 @@ function championIconPointerBitmap(arrows: IndexedBitmap, color: number, facing:
       if (c !== COLOR_DARKEST_GRAY) icon[y * w + x] = c
     }
   }
+  // F0622: an invisible party's icon has its palette changes (G2362).
+  if (invisible) for (let i = 0; i < icon.length; i++) icon[i] = INVISIBILITY_PALETTE_CHANGES[icon[i]]
   const width = w + SHADOW_OFFSET
   const height = h + SHADOW_OFFSET
   const pixels = new Uint8Array(width * height).fill(COLOR_DARKEST_GRAY)
@@ -129,13 +131,13 @@ export class SoftwarePointer {
    * `carriedChampion`: a champion icon on the pointer (C3_POINTER_CHAMPION_ICON,
    * F0070), in their colour and facing (view-relative); it replaces any other pointer.
    */
-  draw(ctx: Ctx2D, point: ScreenPoint | null, party: Party, carriedChampion: { color: number; facing: number } | null = null): void {
+  draw(ctx: Ctx2D, point: ScreenPoint | null, party: Party, carriedChampion: { color: number; facing: number; invisible: boolean } | null = null): void {
     if (!point) return
     if (carriedChampion) {
-      const key = `${carriedChampion.color},${carriedChampion.facing}`
+      const key = `${carriedChampion.color},${carriedChampion.facing},${carriedChampion.invisible}`
       let canvas = this.championIcons.get(key)
       if (!canvas) {
-        canvas = toCanvas(championIconPointerBitmap(this.data.bitmap(GRAPHIC_CHAMPION_ICONS), carriedChampion.color, carriedChampion.facing))
+        canvas = toCanvas(championIconPointerBitmap(this.data.bitmap(GRAPHIC_CHAMPION_ICONS), carriedChampion.color, carriedChampion.facing, carriedChampion.invisible))
         this.championIcons.set(key, canvas)
       }
       ctx.drawImage(canvas, point.x - CHAMPION_ICON_HOTSPOT.x, point.y - CHAMPION_ICON_HOTSPOT.y)

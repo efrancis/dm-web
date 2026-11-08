@@ -1,6 +1,6 @@
 import { boxContains } from '../core/geometry.ts'
 import type { A36MData } from '../data/a36m.ts'
-import { CHAMPION_COLORS } from '../data/tables.ts'
+import { CHAMPION_COLORS, INVISIBILITY_PALETTE_CHANGES } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import { type Champion, Slot } from '../party/champion.ts'
 import { clickInStatusBox, toggleInventory } from '../party/partyActions.ts'
@@ -37,6 +37,7 @@ const CHAMPION_ICON_HEIGHT = 14
 const COLOR_BLACK = 0
 const COLOR_FLESH = 10
 const COLOR_DARK_GRAY = 1
+
 const COLOR_GOLD = 9
 const COLOR_DARKEST_GRAY = 12
 const COLOR_LIGHTEST_GRAY = 13
@@ -125,11 +126,12 @@ export class StatusPanel {
   }
 
   /** The champion icon on the mouse pointer, if any: the champion's colour and view-relative facing. */
-  get carriedChampionIcon(): { color: number; facing: number } | null {
+  get carriedChampionIcon(): { color: number; facing: number; invisible: boolean } | null {
     if (this.carriedIconIndex === NO_CHAMPION) return null
     const champion = this.championInCell(this.carriedIconIndex)
     if (!champion) return null
-    return { color: CHAMPION_COLORS[this.party.champions.indexOf(champion)], facing: viewRelative(champion.direction, this.party.direction) }
+    const invisible = this.party.invisibilityCount > 0
+    return { color: invisible ? COLOR_DARK_GRAY : CHAMPION_COLORS[this.party.champions.indexOf(champion)], facing: viewRelative(champion.direction, this.party.direction), invisible }
   }
 
   /** F0285_CHAMPION_GetIndexInCell for a view-relative formation spot: the living champion there. */
@@ -241,6 +243,8 @@ export class StatusPanel {
       // F0354_INVENTORY_DrawStatusBoxPortrait.
       const p = champion.portraitIndex
       screen.blit(data.bitmap(Graphic.ChampionPortraits), screen.zone(Zone.Portrait + index)!, (p & 7) * PORTRAIT_WIDTH, (p >> 3) * PORTRAIT_HEIGHT)
+      // F0136: the portrait of an invisible party is hatched.
+      if (party.invisibilityCount) screen.shade(screen.zone(Zone.Portrait + index), COLOR_DARKEST_GRAY)
     } else {
       screen.fillZone(Zone.Name + index, COLOR_DARK_GRAY)
       screen.printZone(Zone.NameText + index, index === party.leaderIndex ? COLOR_GOLD : COLOR_LIGHTEST_GRAY, COLOR_DARK_GRAY, champion.name)
@@ -286,8 +290,12 @@ export class StatusPanel {
     const area = this.screen.zone(zone)
     if (!area) return
     this.screen.fill(area, COLOR_BLACK)
-    this.screen.fill({ ...area, width: CHAMPION_ICON_WIDTH, height: CHAMPION_ICON_HEIGHT }, CHAMPION_COLORS[index])
+    const invisible = this.party.invisibilityCount > 0
+    const iconArea = { ...area, width: CHAMPION_ICON_WIDTH, height: CHAMPION_ICON_HEIGHT }
+    // F0622: an invisible party's icons are dark grey, their arrows dimmed (G2362).
+    this.screen.fill(iconArea, invisible ? COLOR_DARK_GRAY : CHAMPION_COLORS[index])
     const facing = viewRelative(champion.direction, this.party.direction)
-    this.screen.blit(this.data.bitmap(Graphic.ChampionIcons), { ...area, width: CHAMPION_ICON_WIDTH, height: CHAMPION_ICON_HEIGHT }, facing * CHAMPION_ICON_WIDTH, 0, COLOR_DARKEST_GRAY)
+    this.screen.blit(this.data.bitmap(Graphic.ChampionIcons), iconArea, facing * CHAMPION_ICON_WIDTH, 0, COLOR_DARKEST_GRAY)
+    if (invisible) this.screen.remap(iconArea, INVISIBILITY_PALETTE_CHANGES)
   }
 }

@@ -10,11 +10,23 @@ import type { Champion } from '../party/champion.ts'
  * event takes it back.
  */
 
-/** C74 / C77 / C78 events wear off: their defense goes. */
+/** C74 / C77 / C78 events wear off: their defense goes; C71: one invisibility less. */
 export function registerPartySpellEvents(engine: TickEngine, party: Party): void {
+  engine.timeline.on(EventType.Invisibility, () => party.invisibilityCount--)
   engine.timeline.on(EventType.PartyShield, ({ payload }) => (party.shieldDefense -= payload.defense))
   engine.timeline.on(EventType.SpellShield, ({ payload }) => (party.spellShieldDefense -= payload.defense))
   engine.timeline.on(EventType.FireShield, ({ payload }) => (party.fireShieldDefense -= payload.defense))
+}
+
+/**
+ * F0412 C3_SPELL_TYPE_OTHER_INVISIBILITY: the party is invisible for the
+ * spell power x 8 ticks: creatures without SEE_INVISIBLE can't see it
+ * (F0200) and aim worse (F0230); the champion icons and the open
+ * inventory's portrait show it.
+ */
+export function castInvisibility(engine: TickEngine, party: Party, spellPower: number): void {
+  party.invisibilityCount++
+  engine.schedule(spellPower << 3, EventType.Invisibility, {})
 }
 
 /** F0412 C4_SPELL_TYPE_OTHER_PARTY_SHIELD: the spell power as defense (a quarter of it above 50), for power squared ticks. */

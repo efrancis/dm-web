@@ -14,6 +14,8 @@ export const INTERFACE_PALETTE: readonly number[] = [0x000, 0x666, 0x888, 0x620,
 export const POINTER_PALETTE: readonly number[] = [0x000, 0x666, 0x888, 0x620, 0x0cc, 0x840, 0x080, 0x0c0, 0xf00, 0xfa0, 0xc86, 0xff0, 0x000, 0xaaa, 0x00f, 0xfff]
 /** G0046_auc_Graphic562_ChampionColor: light green, yellow, red, blue. */
 export const CHAMPION_COLORS: readonly number[] = [7, 11, 8, 14]
+/** G2362_auc_PaletteChanges_Invisibility (CHAMDRAW.C): an invisible party's champion icons (F0622); colours 3, 5 and 10 become black. */
+export const INVISIBILITY_PALETTE_CHANGES: readonly number[] = [0, 1, 2, 0, 4, 0, 6, 7, 8, 9, 0, 11, 12, 13, 14, 15]
 /** G0498_auc_Graphic560_PaletteChanges_ActionAreaObjectIcon: action icons are black silhouettes on cyan. */
 export const ACTION_AREA_ICON_PALETTE: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0]
 /**

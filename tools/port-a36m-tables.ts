@@ -136,6 +136,8 @@ export const INTERFACE_PALETTE: readonly number[] = ${list(flat('PALETTE.C', 'G3
 export const POINTER_PALETTE: readonly number[] = ${list(flat('PALETTE.C', 'G3197_pui_ColorPalette').map((v) => hex(v, 3)))}
 /** G0046_auc_Graphic562_ChampionColor: light green, yellow, red, blue. */
 export const CHAMPION_COLORS: readonly number[] = ${list(flat('DATA.C', 'G0046_auc_Graphic562_ChampionColor'))}
+/** G2362_auc_PaletteChanges_Invisibility (CHAMDRAW.C): an invisible party's champion icons (F0622); colours 3, 5 and 10 become black. */
+export const INVISIBILITY_PALETTE_CHANGES: readonly number[] = ${list(flat('CHAMDRAW.C', 'G2362_auc_PaletteChanges_Invisibility'))}
 /** G0498_auc_Graphic560_PaletteChanges_ActionAreaObjectIcon: action icons are black silhouettes on cyan. */
 export const ACTION_AREA_ICON_PALETTE: readonly number[] = ${list(flat('ACTIDRAW.C', 'G0498_auc_Graphic560_PaletteChanges_ActionAreaObjectIcon'))}
 /**

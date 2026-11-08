@@ -636,7 +636,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         : [group.creatures[creatureIndex].direction]
     if (directions && !directions.some((d) => isDestinationVisibleFromSource(d, group.x, group.y, party.x, party.y))) return 0
     let range = sightRange(info)
-    if (!hasAttribute(info, CreatureAttribute.NightVision)) range -= this.paletteIndex() >> 1
+    // An invisible party can't be seen, but by creatures that see the invisible.
+    if (party.invisibilityCount && !hasAttribute(info, CreatureAttribute.SeeInvisible)) range = -10
+    else if (!hasAttribute(info, CreatureAttribute.NightVision)) range -= this.paletteIndex() >> 1
     if (ctx.distanceToParty > range) {
       if (ctx.distanceToParty === 1) {
         range += random(((info.ranges >> 4) & 0x000f) + 1) + random(smellRange(info) + 1)
@@ -876,7 +878,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const info = creatureInfo(group.type)
     addSkillExperience(this.experience, championIndex, SKILL_PARRY, creatureExperience(info.properties))
     // Darkness makes the party harder to hit (unless the creature has night vision); a dexterity of 255 always hits.
-    const darkness = hasAttribute(info, CreatureAttribute.NightVision) ? 0 : this.paletteIndex() << 1
+    // An invisible party is hard to hit; so is one in the dark, for creatures without night vision.
+    const darkness =
+      this.party.invisibilityCount && !hasAttribute(info, CreatureAttribute.SeeInvisible) ? 16 : hasAttribute(info, CreatureAttribute.NightVision) ? 0 : this.paletteIndex() << 1
     const hits = info.dexterity === ALWAYS_HITS || ((getDexterity(champion) < random(32) + info.dexterity + doubledMapDifficulty + darkness - 16 || !random(4)) && !isLucky(champion, 60))
     if (!hits) return 0
     let woundTest = random(65536)

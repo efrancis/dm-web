@@ -72,6 +72,7 @@ function emptyParty(start: PartyStart): Omit<Party, 'leaderIndex' | 'magicCaster
     shieldDefense: 0,
     spellShieldDefense: 0,
     fireShieldDefense: 0,
+    invisibilityCount: 0,
     disabledMovementTicks: 0,
     projectileDisabledMovementTicks: 0,
     lastProjectileDisabledMovementDirection: direction,
