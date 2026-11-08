@@ -17,7 +17,7 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  * 3.6 a save holds everything that can change in the whole dungeon, not
  * only where the party has been: the party and champions with everything
  * they carry, the clock and every pending timeline event, every map's
- * square states (doors, pits, teleporters, fake walls), sensors, objects
+ * square states (doors, pits, teleporters, fake walls), sensors, floor texts shown or hidden, objects
  * and creature groups, the projectiles and explosions in flight, and the
  * object records in use. What never changes (walls, ornaments, texts,
  * teleporter targets...) comes from DUNGEON.DAT again when loading.
@@ -27,7 +27,7 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  */
 
 /** Bump when the saved state changes shape; older saves are refused. */
-export const SAVE_FORMAT_VERSION = 4
+export const SAVE_FORMAT_VERSION = 5
 const FORMAT = 'dm-web saved game'
 /** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
 const DUNGEON = 'A36M'
@@ -60,6 +60,8 @@ interface SavedMap {
   readonly doors: [string, Pick<Door, 'closed' | 'target' | 'waitTicks'>][]
   readonly sensors: Map<string, Sensor[]>
   readonly floorItems: ({ x: number; y: number } & FloorItem)[]
+  /** Whether each floor text is visible, by square, in the map's order. */
+  readonly floorTextsVisible: [string, boolean[]][]
 }
 
 interface SavedState {
@@ -90,6 +92,7 @@ export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
       doors: [...map.doors].map(([key, door]) => [key, { closed: door.closed, target: door.target, waitTicks: door.waitTicks ?? 0 }]),
       sensors: map.sensors as Map<string, Sensor[]>,
       floorItems: [...map.floorItems.all()],
+      floorTextsVisible: [...map.floorTexts].map(([key, texts]) => [key, texts.map((t) => t.visible)]),
     })),
   }
   return {
@@ -149,6 +152,7 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
     for (const [key, list] of saved.sensors) sensors.set(key, list)
     map.floorItems.clear()
     for (const { x, y, cell, item } of saved.floorItems) map.floorItems.add(x, y, cell, item)
+    for (const [key, visible] of saved.floorTextsVisible) map.floorTexts.get(key)?.forEach((text, i) => (text.visible = visible[i]))
   })
   ctx.creatures.restore(state.groups)
   ctx.projectiles.projectiles.splice(0, Infinity, ...state.projectiles)

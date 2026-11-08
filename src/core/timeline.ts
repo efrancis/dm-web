@@ -53,6 +53,8 @@ export const EventType = {
   MoveGroup: 60,
   /** C72_EVENT_CHAMPION_SHIELD: a Ya potion's shield wearing off. */
   ChampionShield: 72,
+  /** C65_EVENT_ENABLE_GROUP_GENERATOR: a group generator that waits after generating works again. */
+  EnableGroupGenerator: 65,
   /** C70_EVENT_LIGHT: one step of a light spell wearing off. */
   Light: 70,
   /** C75_EVENT_POISON_CHAMPION: the next dose of a champion's poison (F0322). */
@@ -121,6 +123,8 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
     readonly audible: boolean
   }
   [EventType.Light]: { readonly lightPower: number }
+  /** EVENT.B.Location, on the map EVENT.Map_Time names. */
+  [EventType.EnableGroupGenerator]: { readonly mapIndex: number; readonly x: number; readonly y: number }
   /** EVENT.A.A.Priority and EVENT.B.Defense. */
   [EventType.ChampionShield]: { readonly championIndex: number; readonly defense: number }
   /** EVENT.A.A.Priority and EVENT.B.Attack. */

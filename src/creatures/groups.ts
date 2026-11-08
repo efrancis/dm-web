@@ -75,6 +75,9 @@ function resistanceAdjustedPoisonAttack(creatureType: number, poisonAttack: numb
 /** F0217: the thrown weapons creatures with MASK0x0400_KEEP_THROWN_SHARP_WEAPONS keep. */
 const KEPT_THROWN_WEAPONS: readonly number[] = [WeaponType.Dagger, WeaponType.Arrow, WeaponType.Slayer, WeaponType.PoisonDart, WeaponType.ThrowingStar]
 
+/** G0376_ui_MaximumActiveGroupCount (GROUP.C F0196). */
+const MAXIMUM_ACTIVE_GROUP_COUNT = 110
+
 /** F0207: a creature's spell loses 8 kinetic energy per cell it flies. */
 const SPELL_STEP_ENERGY = 8
 /** C07_SKILL_PARRY. */
@@ -337,6 +340,50 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       cell = (cell + (creatureSize(info) === CreatureSize.Half ? 2 : 1)) & 3
     }
     return this.place({ type, mapIndex, x, y, direction, behavior: Behavior.Wander, centered: count === 1, creatures })
+  }
+
+  /**
+   * Port of F0185_GROUP_GetGenerated: a group generator's new group of
+   * `count` + 1 creatures, all facing `direction`. Each creature, last
+   * first, gets base health x `healthMultiplier` plus up to a quarter more;
+   * several creatures take consecutive cells from a random one (every
+   * other cell for half-square creatures), a lone one the middle of the
+   * square. It arrives like a moving group (F0267 from nowhere: pits,
+   * teleporters and floor sensors act, and it waits while the party is
+   * there) and buzzes when it does. None is made on the party's map
+   * when 105 groups are already active there.
+   */
+  generateGroup(type: CreatureType, healthMultiplier: number, count: number, direction: Direction, mapIndex: number, x: number, y: number): void {
+    if (mapIndex === this.party.mapIndex && this.groups.length >= MAXIMUM_ACTIVE_GROUP_COUNT - 5) return
+    const info = creatureInfo(type)
+    const centered = count === 0
+    let cell = centered ? 0 : random(4)
+    const creatures: Creature[] = new Array(count + 1)
+    for (let index = count; index >= 0; index--) {
+      const health = info.baseHealth * healthMultiplier + random((info.baseHealth >> 2) + 1)
+      creatures[index] = { health, cell: centered ? 0 : cell, direction, aspect: { attacking: false, flip: false, horizontalOffset: 0, verticalOffset: 0 } }
+      if (!centered) cell = (cell + (creatureSize(info) === CreatureSize.Half ? 2 : 1)) & 3
+    }
+    const group: Group = {
+      type,
+      mapIndex,
+      x: -1,
+      y: -1,
+      creatures,
+      centered,
+      behavior: Behavior.Wander,
+      possessions: [],
+      lastMoveTime: 0,
+      delayFleeingFromTarget: 0,
+      targetX: x,
+      targetY: y,
+      priorX: x,
+      priorY: y,
+      homeX: x,
+      homeY: y,
+    }
+    this.allGroups.push(group)
+    if (!this.mover.moveGroup(group, null, x, y)) requestPlaySound(Sound.Buzz, mapIndex, x, y, SoundMode.PlayIfPrioritized)
   }
 
   /** For loading: replace every group (their events come with the timeline). */

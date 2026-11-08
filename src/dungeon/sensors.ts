@@ -1,4 +1,5 @@
 import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
+import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type SquareEventType } from '../core/timeline.ts'
 import { ICON_CHEST_CLOSED, type Item, itemFromObjectType, objectType } from '../items/items.ts'
@@ -6,8 +7,8 @@ import type { ObjectPool } from '../items/objectPool.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import type { ExperienceContext } from '../party/experience.ts'
 import { addSkillExperience } from '../party/experience.ts'
-import { type Dungeon, type DungeonMap, Element, getSensors, getSquareType } from './mockMap.ts'
-import { NO_CHAMPION, type Party } from './party.ts'
+import { type Dungeon, type DungeonMap, Element, getSensors, getSquareType, squareKey } from './mockMap.ts'
+import { type Direction, NO_CHAMPION, type Party } from './party.ts'
 
 /**
  * Sensors (MOVESENS.C): the switches of DM's dungeons. A floor sensor
@@ -34,6 +35,8 @@ export const SensorType = {
   FloorParty: 3,
   /** C004_SENSOR_FLOOR_OBJECT: the first object of type `data`. */
   FloorObject: 4,
+  /** C006_SENSOR_FLOOR_GROUP_GENERATOR: makes a group when a corridor event arrives (F0245); things on the square don't trigger it. */
+  FloorGroupGenerator: 6,
   /** C007_SENSOR_FLOOR_CREATURE: a creature. */
   FloorCreature: 7,
   /** C008_SENSOR_FLOOR_PARTY_POSSESSION: the party arrives (or leaves) carrying an object of type `data`. */
@@ -95,6 +98,12 @@ export interface Sensor {
   readonly delay: number
   /** M049_LOCAL_EFFECT, when SENSOR.A.LocalEffect is set: Clear / Toggle rotate the cell's sensors, AddExperience teaches stealing. */
   readonly localEffect: Effect | null
+  /**
+   * SENSOR.B (Local.Multiple), raw: for group generators the health
+   * multiplier (bits 0-3, M045) and the ticks before it works again (bits
+   * 4-11, M046).
+   */
+  readonly multiple: number
   /** SENSOR.B.A: the target square on the same map (the cell only matters for wall targets). */
   readonly target: { readonly x: number; readonly y: number; readonly cell: number }
   /**
@@ -120,7 +129,17 @@ export interface SensorContext {
   readonly addCandidateChampion: (portraitIndex: number) => void
   /** Whether a group stands on a square of a map. */
   readonly groupOn: (mapIndex: number, x: number, y: number) => boolean
+  /** F0047_TEXT_MESSAGEAREA_PrintMessage. */
+  readonly printMessage: (color: number, text: string) => void
+  /** F0185_GROUP_GetGenerated: `count` is GROUP.Count (one less than the creatures). */
+  readonly generateGroup: (type: number, healthMultiplier: number, count: number, direction: Direction, mapIndex: number, x: number, y: number) => void
 }
+
+/** SENSOR.A.Value of a group generator: MASK0x0007_GENERATED_CREATURE_COUNT, MASK0x0008_RANDOMIZE_GENERATED_CREATURE_COUNT. */
+const GENERATED_CREATURE_COUNT = 0x0007
+const RANDOMIZE_GENERATED_CREATURE_COUNT = 0x0008
+/** C15_COLOR_WHITE: floor texts are printed white. */
+const COLOR_WHITE = 15
 
 /**
  * G0059_auc_Graphic562_SquareTypeToEventType, for the square types that
@@ -157,8 +176,54 @@ export class Sensors {
     this.ctx = ctx
     const { timeline } = ctx.engine
     timeline.on(EventType.Wall, ({ payload }) => this.processWallEvent(payload.mapIndex, payload.x, payload.y, payload.cell, payload.effect))
-    // F0245_TIMELINE_ProcessEvent5_Square_Corridor: shows or hides texts and runs group generators, neither of which exist yet.
-    timeline.on(EventType.Corridor, () => {})
+    timeline.on(EventType.Corridor, ({ payload }) => this.processCorridorEvent(payload.mapIndex, payload.x, payload.y, payload.effect))
+    timeline.on(EventType.EnableGroupGenerator, ({ payload }) => this.enableGroupGenerator(payload.mapIndex, payload.x, payload.y))
+  }
+
+  /**
+   * Port of F0245_TIMELINE_ProcessEvent5_Square_Corridor: an effect on a
+   * square that isn't a wall shows (SET), hides (CLEAR) or toggles its
+   * texts; one that appears where the party stands is printed. Its group
+   * generators make a group of their creature type (whatever the effect):
+   * of SENSOR.A.Value creatures (1-7), or 0 to value - 1 more than one
+   * when randomised (bit 3); with health x the sensor's multiplier, or the
+   * map's difficulty; facing a random way. An audible generator buzzes. A
+   * once-only generator is disabled; one with ticks waits that long (or
+   * (ticks - 126) x 64 above 127) before working again (C65).
+   */
+  private processCorridorEvent(mapIndex: number, x: number, y: number, effect: Effect): void {
+    const { dungeon, party, engine } = this.ctx
+    const map = dungeon.maps[mapIndex]
+    const key = squareKey(x, y)
+    for (const text of map.floorTexts.get(key) ?? []) {
+      const wasVisible = text.visible
+      text.visible = effect === Effect.Toggle ? !wasVisible : effect === Effect.Set
+      if (!wasVisible && text.visible && mapIndex === party.mapIndex && x === party.x && y === party.y) this.ctx.printMessage(COLOR_WHITE, text.text)
+    }
+    for (const sensor of getSensors(map, x, y)) {
+      if (sensor.type !== SensorType.FloorGroupGenerator) continue
+      let count = sensor.delay
+      count = count & RANDOMIZE_GENERATED_CREATURE_COUNT ? random(count & GENERATED_CREATURE_COUNT) : count - 1
+      const healthMultiplier = sensor.multiple & 0x000f || map.difficulty
+      this.ctx.generateGroup(sensor.data, healthMultiplier, count, random(4) as Direction, mapIndex, x, y)
+      if (sensor.audible) requestPlaySound(Sound.Buzz, mapIndex, x, y, SoundMode.PlayIfPrioritized)
+      if (sensor.onceOnly) {
+        sensor.type = SensorType.Disabled
+      } else {
+        let ticks = sensor.multiple >> 4
+        if (ticks) {
+          sensor.type = SensorType.Disabled
+          if (ticks > 127) ticks = (ticks - 126) << 6
+          engine.schedule(ticks, EventType.EnableGroupGenerator, { mapIndex, x, y })
+        }
+      }
+    }
+  }
+
+  /** Port of F0246_TIMELINE_ProcessEvent65_EnableGroupGenerator: the square's first disabled sensor becomes a group generator again. */
+  private enableGroupGenerator(mapIndex: number, x: number, y: number): void {
+    const sensor = getSensors(this.ctx.dungeon.maps[mapIndex], x, y).find((s) => s.type === SensorType.Disabled)
+    if (sensor) sensor.type = SensorType.FloorGroupGenerator
   }
 
   /**
@@ -455,6 +520,10 @@ export class Sensors {
       return
     }
     const { party } = this.ctx
+    // The party arriving (not turning on its square) reads the square's visible texts.
+    if (thing.kind === 'party' && add && !partySquare) {
+      for (const text of map.floorTexts.get(squareKey(x, y)) ?? []) if (text.visible) this.ctx.printMessage(COLOR_WHITE, text.text)
+    }
     const thingType = thing.kind === 'object' ? objectType(thing.item) : -1
     const objects = map.floorItems.at(x, y)
     const containsObject = objects.length > 0

@@ -168,7 +168,17 @@ const doorContext: DoorContext = {
   doorHit: (group) => creatures.doorHit(group),
   damageParty: () => damageAllChampions(party, DOOR_ATTACK, WOUND_HEAD, AttackType.Self),
 }
-const sensors = new Sensors({ dungeon, party, engine, experience, objects, groupOn: creatures.groupOn, addCandidateChampion: (portrait) => addCandidateChampionToParty(revive, portrait) })
+const sensors = new Sensors({
+  dungeon,
+  party,
+  engine,
+  experience,
+  objects,
+  groupOn: creatures.groupOn,
+  printMessage: (color, text) => messages.printMessage(color, text),
+  generateGroup: (type, healthMultiplier, count, direction, mapIndex, x, y) => creatures.generateGroup(type as CreatureType, healthMultiplier, count, direction, mapIndex, x, y),
+  addCandidateChampion: (portrait) => addCandidateChampionToParty(revive, portrait),
+})
 const mover = new Mover({ dungeon, party, engine, sensors, creatures, projectiles })
 creatures.mover = mover
 projectiles.mover = mover

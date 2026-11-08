@@ -60,6 +60,14 @@ export interface Teleporter {
   readonly audible: boolean
 }
 
+/** A TEXT thing on a square that isn't a wall. */
+export interface FloorText {
+  /** As F0168 decodes a message (C1_TEXT_TYPE_MESSAGE): a line feed first, line breaks as spaces. */
+  readonly text: string
+  /** TEXTSTRING.Visible: only visible texts are printed; corridor events show and hide them. */
+  visible: boolean
+}
+
 export interface DungeonMap {
   /** Index in Dungeon.maps (MAP index). */
   readonly index: number
@@ -88,6 +96,8 @@ export interface DungeonMap {
   readonly randomFloorOrnaments: ReadonlyMap<string, number>
   /** Visible TEXT things on wall squares, drawn as inscriptions. */
   readonly inscriptions: ReadonlyMap<string, readonly Inscription[]>
+  /** TEXT things on other squares: messages printed when the party arrives while they are visible (F0276, F0245). */
+  readonly floorTexts: ReadonlyMap<string, FloorText[]>
   /** Which way the Stairs squares go and face. */
   readonly stairs: ReadonlyMap<string, Stairs>
   /**
@@ -184,6 +194,7 @@ const OBJECT_TYPE_IRON_KEY = 176
 /** A sensor with DM's usual defaults. */
 const sensor = (spec: Partial<Sensor> & Pick<Sensor, 'type'>): Sensor => ({
   data: 0,
+  multiple: 0,
   cell: 0,
   effect: Effect.Set,
   onceOnly: false,
@@ -328,6 +339,7 @@ function buildMap(spec: LevelSpec, index: number): DungeonMap {
     randomWallOrnaments: new Map(),
     randomFloorOrnaments: new Map(),
     inscriptions: new Map(),
+    floorTexts: new Map(),
     stairs: new Map(),
     sensors: new Map(Object.entries(spec.sensors ?? {}).map(([key, list]) => [key, list.map((s) => ({ ...s }))])),
     floorItems: new FloorItems(),

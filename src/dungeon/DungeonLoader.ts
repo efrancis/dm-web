@@ -27,7 +27,7 @@ import type { Behavior } from '../creatures/groups.ts'
 import { FloorItems, type Item, ThingType } from '../items/items.ts'
 import { DOOR_INFO, ESCAPE_CHARACTERS, INSCRIPTION_ESCAPE_STRINGS, MESSAGE_ESCAPE_STRINGS } from '../data/tables.ts'
 import type { Door } from './doors.ts'
-import { type Dungeon, type DungeonMap, Element, type Inscription, SquareMask, type Stairs, type Teleporter, squareKey } from './mockMap.ts'
+import { type Dungeon, type DungeonMap, Element, type FloorText, type Inscription, SquareMask, type Stairs, type Teleporter, squareKey } from './mockMap.ts'
 import type { Direction } from './party.ts'
 import { type Effect, type Sensor, SensorType } from './sensors.ts'
 
@@ -502,11 +502,11 @@ export function datLinkedThings(dat: DungeonDat, first: number): ThingRef[] {
 /**
  * Port of F0168_DUNGEON_DecodeText, for any text (visible or not): three
  * 5-bit codes per word, high first. 0-25 are letters, 26 a space, 27 a
- * full stop, 28 the separator (here '\n'), 29 and 30 escapes and 31 the
+ * full stop, 28 the separator ('\n' for scrolls, ' ' for messages), 29 and 30 escapes and 31 the
  * end. Decodes as a message or scroll (C1 / C2); inscriptions, which F0168
  * leaves as wall font codes, aren't handled.
  */
-export function decodeText(dat: DungeonDat, textIndex: number): string {
+export function decodeText(dat: DungeonDat, textIndex: number, separator = '\n'): string {
   let out = ''
   let offset = dat.things.texts[textIndex].textDataWordOffset
   let escape = 0
@@ -520,7 +520,7 @@ export function decodeText(dat: DungeonDat, textIndex: number): string {
       } else if (code < 26) out += String.fromCharCode(65 + code)
       else if (code === 26) out += ' '
       else if (code === 27) out += '.'
-      else if (code === 28) out += '\n'
+      else if (code === 28) out += separator
       else if (code <= 30) escape = code
       else return out
     }
@@ -761,6 +761,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const randomWall = new Map<string, (number | null)[]>()
   const randomFloor = new Map<string, number>()
   const inscriptions = new Map<string, Inscription[]>()
+  const floorTexts = new Map<string, FloorText[]>()
   const stairs = new Map<string, Stairs>()
   const floorItems = new FloorItems()
   const left = { objects: 0, teleporters: 0 }
@@ -848,13 +849,19 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
             audible: s.audible,
             delay: s.value,
             localEffect: s.localEffect ? (s.multiple as Effect) : null,
+            multiple: s.multiple,
             target: { x: s.targetX, y: s.targetY, cell: s.targetCell },
             ornament: s.ornamentOrdinal ? ornaments[s.ornamentOrdinal - 1] : null,
           })
         } else if (thing.type === DatThingType.Text) {
-          // Visible texts on walls are inscriptions (on other squares they are messages, not shown yet).
-          if (element === Element.Wall && !stairs.has(key) && dat.things.texts[thing.index].visible) {
-            inscriptions.set(key, [...(inscriptions.get(key) ?? []), { cell: thing.cell, lines: decodeInscription(dat, thing.index) }])
+          // Visible texts on walls are inscriptions; on other squares they are messages.
+          if (element === Element.Wall) {
+            if (!stairs.has(key) && dat.things.texts[thing.index].visible) {
+              inscriptions.set(key, [...(inscriptions.get(key) ?? []), { cell: thing.cell, lines: decodeInscription(dat, thing.index) }])
+            }
+          } else {
+            const text = { text: `\n${decodeText(dat, thing.index, ' ')}`, visible: dat.things.texts[thing.index].visible }
+            floorTexts.set(key, [...(floorTexts.get(key) ?? []), text])
           }
         } else if (thing.type === DatThingType.Group) {
           const g = dat.things.groups[thing.index]
@@ -901,6 +908,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
     randomWallOrnaments: randomWall,
     randomFloorOrnaments: randomFloor,
     inscriptions,
+    floorTexts,
     stairs,
     sensors,
     floorItems,
