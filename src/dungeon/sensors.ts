@@ -2,13 +2,13 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type SquareEventType } from '../core/timeline.ts'
-import { ICON_CHEST_CLOSED, type Item, itemFromObjectType, objectType } from '../items/items.ts'
+import { ICON_CHEST_CLOSED, type Item, launcherObject, objectType } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
 import { putObjectInLeaderHand, removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import type { ExperienceContext } from '../party/experience.ts'
 import { addSkillExperience } from '../party/experience.ts'
 import { type Dungeon, type DungeonMap, Element, getSensors, getSquareType, squareKey } from './mockMap.ts'
-import { type Direction, NO_CHAMPION, type Party } from './party.ts'
+import { type Direction, NO_CHAMPION, type Party, relativeSquare } from './party.ts'
 
 /**
  * Sensors (MOVESENS.C): the switches of DM's dungeons. A floor sensor
@@ -67,6 +67,15 @@ export const SensorType = {
   WallObjectExchanger: 16,
   /** C017: as C004, and the sensor is removed (unless it is the cell's only one). */
   WallOrnamentClickWithSpecificObjectRemovedRemoveSensor: 17,
+  /** C007 / C009_SENSOR_WALL_SINGLE / DOUBLE_PROJECTILE_LAUNCHER_NEW_OBJECT: shoots a new object of type `data` (F0167). */
+  WallSingleProjectileLauncherNewObject: 7,
+  /** C008 / C010: shoots a spell, explosion type `data`. */
+  WallSingleProjectileLauncherExplosion: 8,
+  WallDoubleProjectileLauncherNewObject: 9,
+  WallDoubleProjectileLauncherExplosion: 10,
+  /** C014 / C015: shoots the first object(s) on its side of the wall square. */
+  WallSingleProjectileLauncherSquareObject: 14,
+  WallDoubleProjectileLauncherSquareObject: 15,
   /** C127_SENSOR_WALL_CHAMPION_PORTRAIT: a Hall of Champions mirror; data is the portrait index. */
   ChampionPortrait: 127,
 } as const
@@ -131,6 +140,8 @@ export interface SensorContext {
   readonly groupOn: (mapIndex: number, x: number, y: number) => boolean
   /** F0047_TEXT_MESSAGEAREA_PrintMessage. */
   readonly printMessage: (color: number, text: string) => void
+  /** F0212_PROJECTILE_Create for a launcher sensor: an explosion type (a spell) or an object, which can hit on its first move. */
+  readonly launchProjectile: (thing: number | Item, mapIndex: number, x: number, y: number, cell: number, direction: Direction, kineticEnergy: number, attack: number, stepEnergy: number) => void
   /** F0185_GROUP_GetGenerated: `count` is GROUP.Count (one less than the creatures). */
   readonly generateGroup: (type: number, healthMultiplier: number, count: number, direction: Direction, mapIndex: number, x: number, y: number) => void
 }
@@ -138,6 +149,11 @@ export interface SensorContext {
 /** SENSOR.A.Value of a group generator: MASK0x0007_GENERATED_CREATURE_COUNT, MASK0x0008_RANDOMIZE_GENERATED_CREATURE_COUNT. */
 const GENERATED_CREATURE_COUNT = 0x0007
 const RANDOMIZE_GENERATED_CREATURE_COUNT = 0x0008
+/** F0247: what launchers shoot is aimed with attack 100. */
+const LAUNCHER_ATTACK = 100
+/** The sensor types F0248 sends to F0247. */
+const LAUNCHER_TYPES: readonly number[] = [7, 8, 9, 10, 14, 15]
+
 /** C15_COLOR_WHITE: floor texts are printed white. */
 const COLOR_WHITE = 15
 
@@ -259,9 +275,67 @@ export class Sensors {
         const set = matches !== sensor.revertEffect
         if (sensor.effect === Effect.Hold) this.triggerEffect(map, sensor, set ? Effect.Set : Effect.Clear, x, y, cell)
         else if (set) this.triggerEffect(map, sensor, sensor.effect, x, y, cell)
+      } else if (LAUNCHER_TYPES.includes(sensor.type) && sensor.cell === cell) {
+        this.triggerProjectileLauncher(map, sensor, x, y, cell)
+        if (sensor.onceOnly) sensor.type = SensorType.Disabled
       }
     }
     this.processRotation()
+  }
+
+  /**
+   * Port of F0247_TIMELINE_TriggerProjectileLauncher: a launcher on side
+   * `cell` of a wall shoots into the square in front of that side, away
+   * from the wall, as strong and as fast-tiring as the sensor says (M047,
+   * M048; CHANGE8_01), attack 100. Explosion launchers shoot spells of
+   * type `data`; object launchers new objects of type `data` (F0167);
+   * square object launchers the first objects lying on that side of the
+   * wall square (or in the next cell), taken without sensor effects. A
+   * single launcher shoots from one of the two cells near the wall at
+   * random; a double one from both, unless it has only one object.
+   */
+  private triggerProjectileLauncher(map: DungeonMap, sensor: Sensor, x: number, y: number, cell: number): void {
+    const type = sensor.type
+    let single = type === SensorType.WallSingleProjectileLauncherNewObject || type === SensorType.WallSingleProjectileLauncherExplosion || type === SensorType.WallSingleProjectileLauncherSquareObject
+    let first: number | Item
+    let second: number | Item | null = null
+    if (type === SensorType.WallSingleProjectileLauncherExplosion || type === SensorType.WallDoubleProjectileLauncherExplosion) {
+      first = second = sensor.data
+    } else if (type === SensorType.WallSingleProjectileLauncherSquareObject || type === SensorType.WallDoubleProjectileLauncherSquareObject) {
+      // BUG0_19: 3.6 crashes with no object left; here nothing is shot.
+      const take = () => {
+        const found = map.floorItems.at(x, y).find((f) => f.cell === cell || f.cell === ((cell + 1) & 3))
+        if (found) map.floorItems.remove(x, y, found.item)
+        return found?.item ?? null
+      }
+      const item = take()
+      if (!item) return
+      first = item
+      if (!single) {
+        second = take()
+        if (!second) single = true
+      }
+    } else {
+      const { objects, dungeon, party } = this.ctx
+      const make = () => {
+        const item = launcherObject(sensor.data)
+        return item && objects.getUnusedThing(item.thingType, dungeon, party) ? item : null
+      }
+      const item = make()
+      if (!item) return
+      first = item
+      if (!single) {
+        second = make()
+        if (!second) single = true
+      }
+    }
+    let projectileCell = (cell + 2) & 3
+    if (single) projectileCell = (projectileCell + random(2)) & 3
+    const target = relativeSquare(cell as Direction, 1, 0, x, y)
+    const kineticEnergy = sensor.multiple & 0x00ff
+    const stepEnergy = sensor.multiple >> 8
+    this.ctx.launchProjectile(first, map.index, target.x, target.y, projectileCell, cell as Direction, kineticEnergy, LAUNCHER_ATTACK, stepEnergy)
+    if (!single && second !== null) this.ctx.launchProjectile(second, map.index, target.x, target.y, (projectileCell + 1) & 3, cell as Direction, kineticEnergy, LAUNCHER_ATTACK, stepEnergy)
   }
 
   /**
@@ -484,7 +558,7 @@ export class Sensors {
         removeObjectFromLeaderHand(party)
       } else if (emptyHanded && sensor.type === SensorType.WallObjectGeneratorRotateSensors) {
         // F0167_DUNGEON_GetObjectForProjectileLauncherOrObjectGenerator.
-        const item = itemFromObjectType(sensor.data)
+        const item = launcherObject(sensor.data)
         if (item && this.ctx.objects.getUnusedThing(item.thingType, this.ctx.dungeon, party)) putObjectInLeaderHand(party, item)
       }
       this.triggerEffect(map, sensor, effect, x, y, cell)

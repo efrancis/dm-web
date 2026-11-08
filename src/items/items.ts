@@ -40,7 +40,38 @@ export interface Item {
 }
 
 /** DEFS.H weapon types used so far. */
-export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23, Arrow: 27, Slayer: 28, PoisonDart: 31, ThrowingStar: 32 } as const
+export const WeaponType = { Torch: 2, Dagger: 8, Falchion: 9, Sword: 10, SamuraiSword: 13, Axe: 18, Club: 23, Arrow: 27, Slayer: 28, Rock: 30, PoisonDart: 31, ThrowingStar: 32 } as const
+/** C25_JUNK_BOULDER. */
+const JUNK_BOULDER = 25
+
+/**
+ * F0167_DUNGEON_GetObjectForProjectileLauncherOrObjectGenerator's choice
+ * for a launcher's object type (C054 rock, C128 boulder, C051 arrow, C052
+ * Slayer, C055 poison dart, C056 throwing star, C032 dagger, C004-C007
+ * torch); null for any other type. BUG0_65: a torch made so is unlit and
+ * has no charges.
+ */
+export function launcherObject(type: number): Item | null {
+  if (type >= ICON_TORCH_UNLIT && type <= ICON_TORCH_LIT) return weapon(WeaponType.Torch)
+  switch (type) {
+    case 54:
+      return weapon(WeaponType.Rock)
+    case 128:
+      return { thingType: ThingType.Junk, type: JUNK_BOULDER }
+    case 51:
+      return weapon(WeaponType.Arrow)
+    case 52:
+      return weapon(WeaponType.Slayer)
+    case 55:
+      return weapon(WeaponType.PoisonDart)
+    case 56:
+      return weapon(WeaponType.ThrowingStar)
+    case 32:
+      return weapon(WeaponType.Dagger)
+    default:
+      return null
+  }
+}
 
 /** C000 / C001 / C002 / C023 / C069 / C127_OBJECT_INFO_INDEX_FIRST_*. */
 const SCROLL_INFO_INDEX = 0

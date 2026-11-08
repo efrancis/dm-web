@@ -189,7 +189,7 @@ export class Projectiles {
     timeline.on(EventType.Explosion, ({ payload }) => this.processExplosion(payload.explosion))
   }
 
-  /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions and creatures). */
+  /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions, creatures and launcher sensors). */
   create(
     type: ExplosionType | Item,
     mapIndex: number,
@@ -200,6 +200,7 @@ export class Projectiles {
     kineticEnergy: number,
     attack: number,
     stepEnergy: number,
+    launcher = false,
   ): void {
     const item = typeof type === 'object' ? type : null
     const projectile: Projectile = {
@@ -215,8 +216,9 @@ export class Projectiles {
       stepEnergy,
     }
     this.projectiles.push(projectile)
-    // Projectiles launched by champions ignore impacts on their first move.
-    this.engine.schedule(1, EventType.MoveProjectileIgnoreImpacts, { projectile })
+    // Projectiles launched by champions or creatures ignore impacts on their first move; a launcher's can hit at once (G0365).
+    if (launcher) this.engine.schedule(1, EventType.MoveProjectile, { projectile })
+    else this.engine.schedule(1, EventType.MoveProjectileIgnoreImpacts, { projectile })
   }
 
   /** Port of F0219_PROJECTILE_ProcessEvents48To49_Projectile. */

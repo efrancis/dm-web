@@ -10,7 +10,7 @@ import { loadDungeon } from './dungeon/DungeonLoader.ts'
 import { Element, MOCK_DUNGEON, MOCK_FLOOR_ITEMS, MOCK_PARTY_START, SquareMask, getLocationAfterLevelChange, getSensors, getSquareAttributes, getSquareType, registerDoorEvents, stepDoors, type DoorContext } from './dungeon/mockMap.ts'
 import { Mover } from './dungeon/move.ts'
 import { DIRECTION_NAMES, Direction, NO_CHAMPION, relativeSquare } from './dungeon/party.ts'
-import { Projectiles } from './dungeon/projectiles.ts'
+import { type ExplosionType, Projectiles } from './dungeon/projectiles.ts'
 import { SensorType, Sensors } from './dungeon/sensors.ts'
 import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
@@ -176,6 +176,8 @@ const sensors = new Sensors({
   objects,
   groupOn: creatures.groupOn,
   printMessage: (color, text) => messages.printMessage(color, text),
+  launchProjectile: (thing, mapIndex, x, y, cell, direction, kineticEnergy, attack, stepEnergy) =>
+    projectiles.create(typeof thing === 'number' ? (thing as ExplosionType) : thing, mapIndex, x, y, cell, direction, kineticEnergy, attack, stepEnergy, true),
   generateGroup: (type, healthMultiplier, count, direction, mapIndex, x, y) => creatures.generateGroup(type as CreatureType, healthMultiplier, count, direction, mapIndex, x, y),
   addCandidateChampion: (portrait) => addCandidateChampionToParty(revive, portrait),
 })
