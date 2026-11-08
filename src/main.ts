@@ -6,11 +6,12 @@ import { CREATURE_NAMES, CreatureType } from './creatures/creatureInfo.ts'
 import { BEHAVIOR_NAMES, Creatures } from './creatures/groups.ts'
 import { Command, executeCommand, isStepDisabled } from './dungeon/commands.ts'
 import { doorStatus } from './dungeon/doors.ts'
-import { loadDungeon } from './dungeon/DungeonLoader.ts'
+import { DatThingType, datThingList, decodeText, loadDungeon } from './dungeon/DungeonLoader.ts'
+import { fluxcagesHidden, fuseAction, fusing } from './dungeon/fuse.ts'
 import { Element, MOCK_DUNGEON, MOCK_FLOOR_ITEMS, MOCK_PARTY_START, SquareMask, getLocationAfterLevelChange, getSensors, getSquareAttributes, getSquareType, registerDoorEvents, stepDoors, type DoorContext } from './dungeon/mockMap.ts'
 import { Mover } from './dungeon/move.ts'
 import { DIRECTION_NAMES, Direction, NO_CHAMPION, relativeSquare } from './dungeon/party.ts'
-import { type ExplosionType, Projectiles } from './dungeon/projectiles.ts'
+import { ExplosionType, Projectiles } from './dungeon/projectiles.ts'
 import { SensorType, Sensors } from './dungeon/sensors.ts'
 import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
@@ -208,11 +209,14 @@ if (useMockDungeon) {
 const input = new PointerInput(display)
 // F0666_endgame quits the game; here the page goes back to the entrance.
 const endgame = new Endgame(a36m, party, input, () => location.reload(), {
-  allowed: () => saveMenu.restartGameAllowed,
+  // G0524_B_RestartGameAllowed is cleared once the game is won.
+  allowed: () => saveMenu.restartGameAllowed && !party.gameWon,
   restart: () => restartGame(),
 })
 // G0450_as_Graphic561_PrimaryMouseInput_PartyResting: the only input while resting (C146_COMMAND_WAKE_UP).
 input.addExclusiveMode(isPartyResting)
+// F0446 takes no input while Lord Chaos is fused.
+input.addExclusiveMode(() => fusing)
 const ZONE_SCREEN = 2
 for (const [zone, buttons] of [[ZONE_VIEWPORT, MouseButton.Left], [ZONE_SCREEN, MouseButton.Right]] as const) {
   const z = screen.zone(zone)!
@@ -232,6 +236,29 @@ const actionTargets: MeleeTargets = {
   moveParty: (x, y, useRope) => mover.moveParty(x, y, useRope),
   releaseThing: (thingType) => objects.releaseThing(thingType),
   fluxcage: (x, y) => creatures.fluxcageAction(x, y),
+  fuse: (x, y) =>
+    fuseAction(
+      {
+        party,
+        dungeon,
+        engine,
+        creatures,
+        projectiles,
+        mover,
+        clearMessages: () => messages.clearAllRows(),
+        printMessage: (text) => messages.printMessage(COLOR_WHITE, text),
+        // F0446 decodes the texts of square (0, 0) as messages, even invisible ones.
+        textsAtOrigin: (mapIndex) =>
+          useMockDungeon
+            ? []
+            : datThingList(loaded.dat, loaded.dat.maps[mapIndex], 0, 0)
+                .filter((t) => t.type === DatThingType.Text)
+                .map((t) => `\n${decodeText(loaded.dat, t.index, ' ')}`),
+        endgame: () => endgame.start(),
+      },
+      x,
+      y,
+    ),
 }
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, actionTargets, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
@@ -367,7 +394,7 @@ if (sessionStorage.getItem(RESUME_KEY)) {
 } else {
   entrance.show()
 }
-if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext } })
+if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext, actionTargets, endgame } })
 
 /**
  * Single entry point for movement commands, shared by keyboard and mouse.
@@ -442,7 +469,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey)) return
   e.preventDefault()
   e.stopImmediatePropagation()
-  if (e.repeat || !gameStarted || endgame.active || entrance.isShown || inventory.isRenaming || isPartyResting() || isPartyDead(party)) return
+  if (e.repeat || !gameStarted || endgame.active || fusing || entrance.isShown || inventory.isRenaming || isPartyResting() || isPartyDead(party)) return
   void saveMenu.quickSave().then((saved) => {
     if (!saved) return
     messages.printLineFeed()
@@ -451,7 +478,7 @@ window.addEventListener('keydown', (e) => {
 })
 
 window.addEventListener('keydown', (e) => {
-  if (endgame.active) return
+  if (endgame.active || fusing) return
   if (entrance.isShown) {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
@@ -581,7 +608,8 @@ startLoop((dtMs) => {
       groupAt: (x, y) => creatures.groupAt(x, y),
       creatureOrdinalInCell: (group, cell) => creatures.creatureOrdinalInCell(group, cell),
       projectiles: onMap(projectiles.projectiles),
-      explosions: onMap(projectiles.explosions),
+      // G0077_B_DoNotDrawFluxcagesDuringEndgame.
+      explosions: onMap(projectiles.explosions).filter((e) => !fluxcagesHidden || e.type !== ExplosionType.Fluxcage),
     })
   }
   screen.blit(viewportBitmap, viewportZone)

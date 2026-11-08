@@ -127,7 +127,8 @@ export interface Creature {
 
 /** GROUP + ACTIVE_GROUP. */
 export interface Group {
-  readonly type: CreatureType
+  /** Changes only in the fuse sequence (Lord Chaos, Lord Order, Grey Lord, F0446). */
+  type: CreatureType
   /**
    * The map the group is on. Groups on the party's map are active
    * (ACTIVE_GROUP) and behave fully; the others only wander now and then (F0209).

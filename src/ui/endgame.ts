@@ -2,7 +2,8 @@ import { Sound, SoundMode, requestPlaySound } from '../audio/sound.ts'
 import type { A36MData } from '../data/a36m.ts'
 import type { Party } from '../dungeon/party.ts'
 import { type Area, CHARACTER_WIDTH, type Surface, amigaRgb } from '../render/surface.ts'
-import { TEXTS } from '../data/tables.ts'
+import { INTERFACE_PALETTE, TEXTS } from '../data/tables.ts'
+import { getSkillLevel } from '../party/champion.ts'
 import { MouseButton, type PointerInput } from './input.ts'
 import { FADE_STEPS, fadeStep } from '../render/fade.ts'
 import { VERTICAL_BLANK_HZ } from '../core/tickEngine.ts'
@@ -20,7 +21,18 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../core/constants.ts'
  */
 
 /** C005_GRAPHIC_CREDITS, C006_GRAPHIC_THE_END. */
-const Graphic = { Credits: 5, TheEnd: 6 } as const
+const Graphic = { Credits: 5, TheEnd: 6, ChampionPortraits: 26, ChampionMirror: 346 } as const
+/** C412 / C416_ZONE_ENDGAME_CHAMPION_MIRROR_0 / PORTRAIT_0. */
+const ZONE_CHAMPION_MIRROR = 412
+const ZONE_CHAMPION_PORTRAIT = 416
+/** M100 / M101 of a champion portrait in graphic 26 (8 to a row). */
+const PORTRAIT_WIDTH = 32
+const PORTRAIT_HEIGHT = 29
+/** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
+const SKILL_LEVEL_NAMES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+const BASE_SKILL_NAMES = [0, 1, 3, 2]
+/** G3088_aui_Palette_TopAndBottomScreen: the won screen's palette. */
+const PALETTE_INTERFACE = amigaRgb(INTERFACE_PALETTE)
 /** C005_ZONE_SCREEN_CENTERED_DIALOG, C437_ZONE_ENDGAME_RESTART_THIS_GAME, C438_ZONE_ENDGAME_QUIT. */
 const ZONE_SCREEN_CENTERED_DIALOG = 5
 const ZONE_RESTART_THIS_GAME = 437
@@ -31,7 +43,7 @@ const TEXT_QUIT = 103
 /** F1011_: the box around a button's text (G3043_ + G3045_, G3044_ + G3046_), then its inner black part (G3045_, G3046_). */
 const BUTTON_MARGIN = 5
 const BUTTON_BORDER = 2
-const Color = { Black: 0, DarkGray: 1, Cyan: 4 } as const
+const Color = { Black: 0, DarkGray: 1, Cyan: 4, Flesh: 10, Gold: 9, DarkestGray: 12, LightestGray: 13 } as const
 /** F0444: how long the restart buttons wait for a click. */
 const RESTART_CHOICE_VERTICAL_BLANKS = 900
 /** F0022_MAIN_Delay counts in vertical blanks. */
@@ -59,7 +71,9 @@ type Phase =
   | { readonly kind: 'scream' }
   /** The game screen fading to black (its two palettes, top/bottom and middle). */
   | { readonly kind: 'fadeOutGame' }
-  | { readonly kind: 'fade'; readonly from: Uint32Array; readonly to: Uint32Array; readonly image: 'theEnd' | 'credits' }
+  | { readonly kind: 'fade'; readonly from: Uint32Array; readonly to: Uint32Array; readonly image: 'won' | 'theEnd' | 'credits' }
+  /** The game is won: the champions in their mirrors, until a key or click. */
+  | { readonly kind: 'won' }
   /** THE END shown, waiting `delay` vertical blanks (300 the first time, none after the credits). */
   | { readonly kind: 'theEnd'; readonly delay: number }
   | { readonly kind: 'restartChoice' }
@@ -112,6 +126,10 @@ export class Endgame {
     // F0712_AnyKeyboardOrMouseInput, once the credits show.
     for (const type of ['keydown', 'pointerdown'] as const) {
       window.addEventListener(type, () => {
+        if (this.phase?.kind === 'won') {
+          this.enter({ kind: 'fade', from: PALETTE_INTERFACE, to: PALETTE_BLACK, image: 'won' })
+          return
+        }
         if (this.phase?.kind !== 'credits') return
         if (this.restart.allowed()) this.enter({ kind: 'fade', from: PALETTE_DARK_BLUE, to: PALETTE_THE_END, image: 'theEnd' })
         else this.quit()
@@ -142,10 +160,17 @@ export class Endgame {
     return this.phase !== null && this.phase.kind !== 'scream' && this.phase.kind !== 'fadeOutGame' && this.phase.kind !== 'restarting'
   }
 
-  /** F0444 with P0856_B_DoNotDrawCreditsOnly for a dead party: the scream. */
+  /**
+   * F0444 with P0856_B_DoNotDrawCreditsOnly: for a dead party the scream;
+   * once the game is won (G0302_B_GameWon), straight to the fade.
+   */
   start(): void {
     if (this.phase) return
     const { party } = this
+    if (party.gameWon) {
+      this.enter({ kind: 'fadeOutGame' })
+      return
+    }
     requestPlaySound(Sound.Scream, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
     this.enter({ kind: 'scream' })
   }
@@ -166,10 +191,17 @@ export class Endgame {
         if (verticalBlanks >= SCREAM_DELAY_VERTICAL_BLANKS) this.enter({ kind: 'fadeOutGame' })
         break
       case 'fadeOutGame':
-        if (verticalBlanks >= FADE_STEPS) this.enter({ kind: 'fade', from: PALETTE_BLACK, to: PALETTE_THE_END, image: 'theEnd' })
+        if (verticalBlanks < FADE_STEPS) break
+        if (this.party.gameWon) this.enter({ kind: 'fade', from: PALETTE_BLACK, to: PALETTE_INTERFACE, image: 'won' })
+        else this.enter({ kind: 'fade', from: PALETTE_BLACK, to: PALETTE_THE_END, image: 'theEnd' })
         break
       case 'fade':
         if (verticalBlanks < FADE_STEPS) break
+        // The won screen fades in and waits; faded out, THE END follows as for a dead party.
+        if (phase.image === 'won') {
+          this.enter(phase.to === PALETTE_INTERFACE ? { kind: 'won' } : { kind: 'fade', from: PALETTE_BLACK, to: PALETTE_THE_END, image: 'theEnd' })
+          break
+        }
         if (phase.image === 'credits') this.enter({ kind: 'credits' })
         // The first time THE END waits 300 vertical blanks; back from the credits it doesn't (CHANGE7_37).
         else if (phase.to === PALETTE_THE_END) this.enter({ kind: 'theEnd', delay: phase.from === PALETTE_BLACK ? THE_END_DELAY_VERTICAL_BLANKS : 0 })
@@ -185,6 +217,7 @@ export class Endgame {
         if (verticalBlanks >= RESTART_CHOICE_VERTICAL_BLANKS) this.enter({ kind: 'fade', from: PALETTE_RESTART, to: PALETTE_DARK_BLUE, image: 'theEnd' })
         break
       case 'credits':
+      case 'won':
         break
     }
   }
@@ -196,7 +229,10 @@ export class Endgame {
     const { surface, data } = this
     surface.pixels.fill(0)
     let palette: Uint32Array
-    if (phase.kind === 'credits' || (phase.kind === 'fade' && phase.image === 'credits')) {
+    if (phase.kind === 'won' || (phase.kind === 'fade' && phase.image === 'won')) {
+      this.drawWonScreen()
+      palette = phase.kind === 'fade' ? fadeStep(phase.from, phase.to, this.fadeStepIndex()) : PALETTE_INTERFACE
+    } else if (phase.kind === 'credits' || (phase.kind === 'fade' && phase.image === 'credits')) {
       // F0466_EXPAND_GraphicToBitmap: the credits cover the screen.
       surface.blit(data.bitmap(Graphic.Credits), { x: 0, y: 0, width: SCREEN_WIDTH, height: SCREEN_HEIGHT })
       palette = phase.kind === 'fade' ? fadeStep(phase.from, phase.to, this.fadeStepIndex()) : PALETTE_CREDITS
@@ -211,6 +247,32 @@ export class Endgame {
       }
     }
     surface.present(ctx, palette)
+  }
+
+  /**
+   * F0444's won screen: each champion in a Hall of Champions mirror, with
+   * their name and title in gold and their base skill levels (without
+   * object modifiers or recent practice) below, in the scroll font (F0443).
+   */
+  private drawWonScreen(): void {
+    const { surface, data, party } = this
+    surface.pixels.fill(Color.DarkestGray)
+    const print = (x: number, y: number, color: number, text: string) =>
+      surface.print(x, y, color, Color.DarkestGray, [...text].map((c) => (c >= 'A' && c <= 'Z' ? String.fromCharCode(c.charCodeAt(0) - 64) : c)).join(''))
+    party.champions.forEach((champion, index) => {
+      let y = index * 48
+      surface.blitZone(data.bitmap(Graphic.ChampionMirror), ZONE_CHAMPION_MIRROR + index, Color.Flesh)
+      const p = champion.portraitIndex
+      surface.blitZone(data.bitmap(Graphic.ChampionPortraits), ZONE_CHAMPION_PORTRAIT + index, Color.DarkGray, (p & 7) * PORTRAIT_WIDTH, (p >> 3) * PORTRAIT_HEIGHT, PORTRAIT_WIDTH, PORTRAIT_HEIGHT)
+      print(87, (y += 14), Color.Gold, champion.name)
+      const separator = ',;-'.includes(champion.title[0]) ? 0 : CHARACTER_WIDTH
+      print(87 + CHARACTER_WIDTH * champion.name.length + separator, y++, Color.Gold, champion.title)
+      for (let skill = 0; skill <= 3; skill++) {
+        const level = Math.min(16, getSkillLevel(champion, skill, true))
+        if (level === 1) continue
+        print(105, (y += 8), Color.LightestGray, `${TEXTS[SKILL_LEVEL_NAMES[level - 2]]} ${TEXTS[BASE_SKILL_NAMES[skill]]}`)
+      }
+    })
   }
 
   /** F1011_: the text in a black box framed in colour 1. Returns the box. */

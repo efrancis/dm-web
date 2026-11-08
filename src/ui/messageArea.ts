@@ -77,6 +77,14 @@ export class MessageArea {
     if (zone) this.screen.blit(this.rows, zone)
   }
 
+  /** F0043_TEXT_MESSAGEAREA_ClearAllRows: blank, the cursor at the start of the last row. */
+  clearAllRows(): void {
+    this.rows.pixels.fill(COLOR_BLACK)
+    this.cursorRow = ROW_COUNT - 1
+    this.cursorColumn = 0
+    this.expiration.fill(-1)
+  }
+
   /** F0045_TEXT_MESSAGEAREA_CreateNewRow: move down a row, scrolling up when on the last one. */
   private createNewRow(): void {
     if (this.cursorRow === ROW_COUNT - 1) {

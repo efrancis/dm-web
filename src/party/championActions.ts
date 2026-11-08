@@ -68,6 +68,7 @@ export const Action = {
   Window: 39,
   Spit: 40,
   Throw: 42,
+  Fuse: 43,
 } as const
 
 /** C16_SKILL_FIRE .. C19_SKILL_WATER, C03_SKILL_WIZARD: actions of these skills cost mana. */
@@ -211,6 +212,8 @@ export interface MeleeTargets {
   releaseThing(thingType: ThingType): void
   /** F0224_GROUP_FluxCageAction on a square of the party's map. */
   fluxcage(x: number, y: number): void
+  /** F0225_GROUP_FuseAction on a square of the party's map. */
+  fuse(x: number, y: number): void
 }
 
 /** F0407's result: whether it ends the tick, and what the action area shows (G0513_i_ActionDamage). */
@@ -345,6 +348,11 @@ export function performAction(
     // F0406, then a Fluxcage on the square ahead of the champion.
     champion.direction = party.direction
     targets.fluxcage(target.x, target.y)
+  } else if (action === Action.Fuse) {
+    // F0406, then the square ahead of the party (not of the champion).
+    champion.direction = party.direction
+    const ahead = relativeSquare(party.direction, 1, 0, party.x, party.y)
+    targets.fuse(ahead.x, ahead.y)
   } else if (action === Action.Flip) {
     const text = TEXTS[random(2) ? TEXT_HEADS : TEXT_TAILS].replace(/@p/g, ` ${champion.name} `)
     experience.messages.printMessage(COLOR_CYAN, `\n${text}`)
