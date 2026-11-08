@@ -6,11 +6,12 @@ import { type Party, normalizeDirection, relativeSquare } from '../dungeon/party
 import { ExplosionType, type Projectiles } from '../dungeon/projectiles.ts'
 import { createLightEvent, lightAmount } from '../magic/light.ts'
 import { castSpellOrFireShield } from '../magic/partySpells.ts'
-import { shootSpellProjectile } from '../magic/spells.ts'
+import { shootProjectile, shootSpellProjectile } from '../magic/spells.ts'
 import { random } from '../core/random.ts'
-import { ThingType, itemWeight, objectInfo } from '../items/items.ts'
+import { ThingType, itemWeight, objectInfo, weaponInfo } from '../items/items.ts'
 import { throwObject } from '../items/throwing.ts'
 import {
+  TEXTS,
   ACTION_DAMAGE_FACTOR,
   ACTION_DEFENSE,
   ACTION_DISABLED_TICKS,
@@ -48,6 +49,14 @@ export const Action = {
   Cleave: 29,
   Bash: 30,
   Stun: 31,
+  Flip: 5,
+  ClimbDown: 10,
+  FreezeLife: 11,
+  Confuse: 22,
+  Shoot: 32,
+  Heal: 36,
+  Calm: 37,
+  Brandish: 41,
   Fireball: 20,
   Dispell: 21,
   Lightning: 23,
@@ -82,6 +91,9 @@ const MELEE_ACTIONS: readonly number[] = [
   Action.Cleave,
   Action.Punch,
 ]
+
+/** F0407: actions that may frighten the group ahead (F0401). */
+const FRIGHTENING_ACTIONS: readonly number[] = [Action.Confuse, Action.WarCry, Action.Calm, Action.Brandish, Action.BlowHorn]
 
 /** F0407: actions that cast a projectile spell (F0327). */
 const SPELL_PROJECTILE_ACTIONS: readonly number[] = [Action.Lightning, Action.Dispell, Action.Fireball, Action.Spit, Action.Invoke]
@@ -188,13 +200,42 @@ export function getActionList(champion: Champion): number[] {
 /** What melee actions need from the creature system (F0402's target). */
 export interface MeleeTargets {
   meleeAttack(championIndex: number, hitProbability: number, damageFactor: number, skillIndex: number): number | 'cantReach' | null
+  /** F0401_MENUS_IsGroupFrightenedByAction for the group on (x, y) of the party's map. */
+  frightenGroup(championIndex: number, action: number, x: number, y: number): boolean
+  /** F0175: whether a group stands on a square of the party's map (Climb Down needs a pit without one). */
+  groupOn(x: number, y: number): boolean
+  /** F0267 for the party stepping onto a square; with the rope it climbs down a pit there (G0402). */
+  moveParty(x: number, y: number, useRope: boolean): void
+  /** An object used up leaves the dungeon (its record becomes unused). */
+  releaseThing(thingType: ThingType): void
 }
 
 /** F0407's result: whether it ends the tick, and what the action area shows (G0513_i_ActionDamage). */
 export interface ActionResult {
   readonly performed: boolean
-  readonly damage: number | 'cantReach' | null
+  readonly damage: number | 'cantReach' | 'needAmmo' | null
 }
+
+/** C042 / C043_JUNK_MAGICAL_BOX_BLUE / GREEN: used up by Freeze Life for 30 / 125 ticks. */
+const JUNK_MAGICAL_BOX_BLUE = 42
+const JUNK_MAGICAL_BOX_GREEN = 43
+/** G0407_s_Party.FreezeLifeTicks never goes above 200. */
+const MAXIMUM_FREEZE_LIFE_TICKS = 200
+/** C010 / C011_CLASS_BOW / SLING_AMMUNITION; C016-C031 bows, C032-C047 slings. */
+const CLASS_BOW_AMMUNITION = 10
+const CLASS_SLING_AMMUNITION = 11
+const CLASS_FIRST_BOW = 16
+const CLASS_LAST_BOW = 31
+const CLASS_FIRST_SLING = 32
+const CLASS_LAST_SLING = 47
+/** C11_SKILL_SHOOT, C13_SKILL_HEAL. */
+const SKILL_SHOOT = 11
+const SKILL_HEAL = 13
+/** C69_IT_COMES_UP_HEADS, C70_IT_COMES_UP_TAILS. */
+const TEXT_HEADS = 69
+const TEXT_TAILS = 70
+/** C04_COLOR_CYAN: F0381's messages. */
+const COLOR_CYAN = 4
 
 /**
  * Port of F0407_MENUS_IsActionPerformed for melee and empty-hand actions,
@@ -265,14 +306,73 @@ export function performAction(
       experienceGain >>= 1
       disabledTicks >>= 1
     }
-  } else if (action === Action.BlowHorn) {
-    requestPlaySound(Sound.BlowHorn, map.index, target.x, target.y, SoundMode.PlayImmediately)
-    // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
-    performed = false
-  } else if (action === Action.WarCry) {
-    requestPlaySound(Sound.WarCry, map.index, target.x, target.y, SoundMode.PlayImmediately)
-    // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
-    performed = false
+  } else if (FRIGHTENING_ACTIONS.includes(action)) {
+    // Confuse uses up a charge; War Cry and Blow Horn are heard. The group ahead may flee (F0401).
+    if (action === Action.Confuse) decrementCharges(champion)
+    if (action === Action.WarCry) requestPlaySound(Sound.WarCry, map.index, target.x, target.y, SoundMode.PlayImmediately)
+    if (action === Action.BlowHorn) requestPlaySound(Sound.BlowHorn, map.index, target.x, target.y, SoundMode.PlayImmediately)
+    performed = targets.frightenGroup(championIndex, action, target.x, target.y)
+  } else if (action === Action.Shoot) {
+    // A bow shoots bow ammunition, a sling sling ammunition, from the ready hand.
+    const readyHand = champion.slots[Slot.ReadyHand]
+    const bow = weaponInfo(champion.slots[Slot.ActionHand]!)
+    const ammunition = readyHand?.thingType === ThingType.Weapon ? weaponInfo(readyHand) : undefined
+    let stepEnergy = bow?.class ?? 0
+    let loaded = ammunition !== undefined && bow !== undefined
+    if (loaded && stepEnergy >= CLASS_FIRST_BOW && stepEnergy <= CLASS_LAST_BOW) {
+      loaded = ammunition!.class === CLASS_BOW_AMMUNITION
+      stepEnergy -= CLASS_FIRST_BOW
+    } else if (loaded && stepEnergy >= CLASS_FIRST_SLING && stepEnergy <= CLASS_LAST_SLING) {
+      loaded = ammunition!.class === CLASS_SLING_AMMUNITION
+      stepEnergy -= CLASS_FIRST_SLING
+    }
+    if (!loaded) {
+      damage = 'needAmmo'
+      experienceGain = 0
+      performed = false
+    } else {
+      // F0406, then F0300 takes the ammunition from the ready hand.
+      champion.direction = party.direction
+      equip(champion, Slot.ReadyHand, null, itemWeight)
+      requestPlaySound(Sound.CombatAttack, party.mapIndex, party.x, party.y, SoundMode.PlayIfPrioritized)
+      const attack = ((bow!.attributes & 0x00ff) + getSkillLevel(champion, SKILL_SHOOT)) << 1
+      shootProjectile(party, projectiles, champion, readyHand!, bow!.kineticEnergy + ammunition!.kineticEnergy, attack, stepEnergy)
+    }
+  } else if (action === Action.Flip) {
+    const text = TEXTS[random(2) ? TEXT_HEADS : TEXT_TAILS].replace(/@p/g, ` ${champion.name} `)
+    experience.messages.printMessage(COLOR_CYAN, `\n${text}`)
+  } else if (action === Action.Heal) {
+    // CHANGE2_17: heal 2 mana at a time, up to the healing skill level (at most 10) a time, until whole or out of mana.
+    let missingHealth = champion.maximumHealth - champion.currentHealth
+    if (missingHealth > 0 && champion.currentMana) {
+      const healingCapability = Math.min(10, getSkillLevel(champion, SKILL_HEAL))
+      experienceGain = 2
+      let healingAmount: number
+      do {
+        healingAmount = Math.min(missingHealth, healingCapability)
+        champion.currentHealth += healingAmount
+        experienceGain += 2
+      } while ((champion.currentMana -= 2) > 0 && (missingHealth -= healingAmount))
+      if (champion.currentMana < 0) champion.currentMana = 0
+    }
+  } else if (action === Action.ClimbDown) {
+    // With a rope, down a pit ahead that no group hovers over (BUG0_77: even a closed one); otherwise no cooldown (BUG0_79: stamina and experience still go).
+    const ahead = relativeSquare(party.direction, 1, 0, party.x, party.y)
+    if (getSquareType(map, ahead.x, ahead.y) === Element.Pit && !targets.groupOn(ahead.x, ahead.y)) targets.moveParty(ahead.x, ahead.y, true)
+    else disabledTicks = 0
+  } else if (action === Action.FreezeLife) {
+    // A magical box is used up (30 or 125 ticks), anything else loses a charge (70 ticks).
+    const item = champion.slots[Slot.ActionHand]!
+    let ticks: number
+    if (item.thingType === ThingType.Junk && (item.type === JUNK_MAGICAL_BOX_BLUE || item.type === JUNK_MAGICAL_BOX_GREEN)) {
+      ticks = item.type === JUNK_MAGICAL_BOX_BLUE ? 30 : 125
+      party.magicalLightAmount += equip(champion, Slot.ActionHand, null, itemWeight)
+      targets.releaseThing(item.thingType)
+    } else {
+      ticks = 70
+      decrementCharges(champion)
+    }
+    party.freezeLifeTicks = Math.min(MAXIMUM_FREEZE_LIFE_TICKS, party.freezeLifeTicks + ticks)
   } else if (SPELL_PROJECTILE_ACTIONS.includes(action)) {
     // Lightning, Dispell, Fireball, Spit, Invoke (a random spell, mostly fireballs).
     let kineticEnergy: number = action === Action.Lightning ? 180 : action === Action.Spit ? 250 : 150

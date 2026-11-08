@@ -81,6 +81,13 @@ const MAXIMUM_ACTIVE_GROUP_COUNT = 110
 
 /** F0207: a creature's spell loses 8 kinetic energy per cell it flies. */
 const SPELL_STEP_ENERGY = 8
+/** F0401: fright amount and influence experience by action (C004 Blow Horn, C008 War Cry, C022 Confuse, C037 Calm, C041 Brandish). */
+const FRIGHT_BY_ACTION: Readonly<Record<number, readonly [number, number]>> = { 4: [6, 20], 8: [3, 12], 22: [12, 45], 37: [7, 35], 41: [6, 30] }
+/** F0209: frozen creatures' events wait this long. */
+const FREEZE_LIFE_RETRY_TICKS = 4
+/** C14_SKILL_INFLUENCE; C15_IMMUNE_TO_FEAR. */
+const SKILL_INFLUENCE = 14
+const IMMUNE_TO_FEAR = 15
 /** C07_SKILL_PARRY. */
 const SKILL_PARRY = 7
 /** Weapon icons F0231 treats specially. */
@@ -1109,6 +1116,39 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   }
 
   /**
+   * Port of F0401_MENUS_IsGroupFrightenedByAction: War Cry (3), Calm (7),
+   * Brandish and Blow Horn (6) and Confuse (12), plus the champion's
+   * influence skill level, against the group ahead's fear resistance: a
+   * group that isn't immune and resists less than a random part of it stops
+   * attacking and flees for (16 - resistance) x 4 / its movement ticks.
+   * The champion learns influence, half as much when it fails.
+   */
+  frightenGroup(championIndex: number, action: number, x: number, y: number): boolean {
+    const group = this.groupAt(x, y)
+    if (!group) return false
+    const [fright, experience] = FRIGHT_BY_ACTION[action] ?? [0, 0]
+    const champion = this.party.champions[championIndex]
+    const frightAmount = fright + getSkillLevel(champion, SKILL_INFLUENCE)
+    const info = creatureInfo(group.type)
+    const resistance = fearResistance(info)
+    let frightened = false
+    let gained = experience
+    if (resistance > random(frightAmount) || resistance === IMMUNE_TO_FEAR) {
+      gained >>= 1
+    } else {
+      if (group.behavior === Behavior.Attack) {
+        this.stopAttacking(group, x, y)
+        this.startWandering(x, y, group.mapIndex)
+      }
+      group.behavior = Behavior.Flee
+      group.delayFleeingFromTarget = Math.trunc(((16 - resistance) << 2) / info.movementTicks)
+      frightened = true
+    }
+    addSkillExperience(this.experience, championIndex, SKILL_INFLUENCE, gained)
+    return frightened
+  }
+
+  /**
    * ProjectileTargets, F0220's Harm Non-Material case: non-material
    * creatures on the square take the attack, give or take an eighth
    * (F0191). A Materializer on the party's map can only be hurt while it
@@ -1348,6 +1388,13 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
 
     let ticksSinceLastMove = ((gameTime & 255) - group.lastMoveTime + 256) & 255
     let movementTicks = info.movementTicks === IMMOBILE ? 100 : info.movementTicks
+
+    // CHANGE3_04: while life is frozen, creatures but Lord Chaos ignore reactions and try their events again 4 ticks later.
+    if (party.freezeLifeTicks && !hasAttribute(info, CreatureAttribute.Archenemy)) {
+      if (eventType < 0) return
+      engine.timeline.add({ tickToExecute: gameTime + FREEZE_LIFE_RETRY_TICKS, eventType: eventType as GroupEventType, priority: nextEvent.priority, payload: { mapIndex, x, y, ticks } })
+      return
+    }
 
     if (eventType < 0) {
       // Create the reaction event: 1 tick, or slower for creatures that just moved.

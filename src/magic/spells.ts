@@ -271,9 +271,18 @@ export function shootSpellProjectile(party: Party, projectiles: Projectiles, cha
     kineticEnergy += 3
     stepEnergy--
   }
+  shootProjectile(party, projectiles, champion, type, kineticEnergy, 90, stepEnergy)
+}
+
+/**
+ * Port of F0326_CHAMPION_ShootProjectile: a spell or object leaves the
+ * front cell on the champion's side, the way the champion faces; the
+ * party then can't step that way for 4 ticks (CHANGE8_07_FIX).
+ */
+export function shootProjectile(party: Party, projectiles: Projectiles, champion: Champion, thing: ExplosionType | Item, kineticEnergy: number, attack: number, stepEnergy: number): void {
   const direction = champion.direction
   const cell = ((((champion.cell - direction + 1) & 2) >> 1) + direction) & 3
-  projectiles.create(type, party.mapIndex, party.x, party.y, cell, direction, kineticEnergy, 90, stepEnergy)
+  projectiles.create(thing, party.mapIndex, party.x, party.y, cell, direction, kineticEnergy, attack, stepEnergy)
   party.projectileDisabledMovementTicks = 4
   party.lastProjectileDisabledMovementDirection = direction
 }

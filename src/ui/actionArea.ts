@@ -41,6 +41,8 @@ const DAMAGE_SMALL = { width: 42, height: 37 }
 const EMPTY_HAND_ICON = 201
 /** C71_CANT_REACH. */
 const TEXT_CANT_REACH = 71
+/** C72_NEED_AMMO. */
+const TEXT_NEED_AMMO = 72
 /** C007_CHAMPION_NAME_MAXIMUM_LENGTH, C012_ACTION_NAME_MAXIMUM_LENGTH: F0768 pads with spaces. */
 const NAME_LENGTH = 7
 const ACTION_NAME_LENGTH = 12
@@ -65,7 +67,7 @@ export class ActionArea {
   private readonly projectiles: Projectiles
   private readonly experience: ExperienceContext
   /** G0513_i_ActionDamage: shown in place of the icons until the champion's action is ready again. */
-  private damage: { value: number | 'cantReach'; championIndex: number; untilTick: number } | null = null
+  private damage: { value: number | 'cantReach' | 'needAmmo'; championIndex: number; untilTick: number } | null = null
   private readonly screen: Surface
   private readonly data: A36MData
   /** The icons recoloured by G0498, by icon index. */
@@ -155,10 +157,10 @@ export class ActionArea {
   }
 
   /** Port of F0385_MENUS_DrawActionDamage: the splash sized for the damage (> 40, > 15, less) with the number on it. */
-  private drawDamage(damage: number | 'cantReach'): void {
+  private drawDamage(damage: number | 'cantReach' | 'needAmmo'): void {
     const { screen } = this
-    if (damage === 'cantReach') {
-      screen.printZone(Zone.ActionResult, COLOR_CYAN, COLOR_BLACK, TEXTS[TEXT_CANT_REACH])
+    if (damage === 'cantReach' || damage === 'needAmmo') {
+      screen.printZone(Zone.ActionResult, COLOR_CYAN, COLOR_BLACK, TEXTS[damage === 'cantReach' ? TEXT_CANT_REACH : TEXT_NEED_AMMO])
       return
     }
     screen.blitZone(this.damageSplashes[damage > 40 ? 2 : damage > 15 ? 1 : 0], Zone.ActionResult)

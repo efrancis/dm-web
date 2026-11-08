@@ -139,6 +139,7 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   party.fireShieldDefense ??= 0
   party.invisibilityCount ??= 0
   party.thievesEyeCount ??= 0
+  party.freezeLifeTicks ??= 0
   party.scents ??= []
   party.scentStrengths ??= []
   party.firstScentIndex ??= 0

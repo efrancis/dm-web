@@ -20,7 +20,7 @@ import { closeChest } from './items/chest.ts'
 import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
 import { Skill, Slot, getSkillLevel } from './party/champion.ts'
-import { registerChampionActionEvents } from './party/championActions.ts'
+import { type MeleeTargets, registerChampionActionEvents } from './party/championActions.ts'
 import { registerPotionEvents } from './party/eating.ts'
 import { registerPoisonEvents } from './party/poison.ts'
 import { registerPartySpellEvents } from './magic/partySpells.ts'
@@ -133,6 +133,8 @@ const engine = new TickEngine({
     if (isTimeEffectsTick(gameTime)) applyTimeEffects(party, gameTime)
     if (party.disabledMovementTicks) party.disabledMovementTicks--
     if (party.projectileDisabledMovementTicks) party.projectileDisabledMovementTicks--
+    // F0002: Freeze Life wears off a tick at a time.
+    if (party.freezeLifeTicks) party.freezeLifeTicks--
   },
 })
 initRest(engine)
@@ -222,7 +224,15 @@ const pointer = new SoftwarePointer(a36m)
 // A hand in a status box: takes its object, puts the held one there, or swaps them (F0302).
 const statusPanel = new StatusPanel(input, screen, a36m, party, (championIndex, slot) => clickOnSlot(party, championIndex, slot))
 const spellArea = new SpellArea(input, screen, a36m, { party, engine, projectiles, messages, experience, dungeon, objects, mover })
-const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, creatures, projectiles, experience)
+/** What champions' actions act on (F0407). */
+const actionTargets: MeleeTargets = {
+  meleeAttack: (championIndex, hitProbability, damageFactor, skillIndex) => creatures.meleeAttack(championIndex, hitProbability, damageFactor, skillIndex),
+  frightenGroup: (championIndex, action, x, y) => creatures.frightenGroup(championIndex, action, x, y),
+  groupOn: (x, y) => creatures.groupAt(x, y) !== undefined,
+  moveParty: (x, y, useRope) => mover.moveParty(x, y, useRope),
+  releaseThing: (thingType) => objects.releaseThing(thingType),
+}
+const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, actionTargets, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
 // Dragging a status box onto another swaps the two champions (not in 3.6).
 statusPanel.swapChampions = (a, b) => swapChampions({ party, dungeon, engine, projectiles, championsSwapped: (x, y) => actionArea.championsSwapped(x, y) }, a, b)

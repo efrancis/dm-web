@@ -5,7 +5,8 @@ import { CreatureAttribute, creatureInfo, hasAttribute } from '../creatures/crea
 import { Behavior, type Group } from '../creatures/groups.ts'
 import { type Scent, addPartyScent } from '../party/scents.ts'
 import type { Item } from '../items/items.ts'
-import { AttackType, damageAllChampions } from '../party/championTime.ts'
+import { AttackType, damageAllChampions, decrementStamina } from '../party/championTime.ts'
+import { getMaximumLoad } from '../party/championStats.ts'
 import {
   type Dungeon,
   type DungeonMap,
@@ -91,7 +92,8 @@ interface ChainResult {
 }
 
 type ChainThing =
-  | { readonly kind: 'party' }
+  /** `useRope` (G0402_B_UseRopeToClimbDownPit): the first pit is climbed down, not fallen into. */
+  | { readonly kind: 'party'; readonly useRope?: boolean }
   | { readonly kind: 'group'; readonly group: Group }
   | { readonly kind: 'object'; readonly cell: number; readonly ignoreTeleporterRotation: boolean }
   | { readonly kind: 'projectile'; readonly cell: number; readonly direction: Direction }
@@ -135,6 +137,7 @@ export class Mover {
    */
   private followChain(thing: ChainThing, mapIndex: number, x: number, y: number): ChainResult {
     const { dungeon, party, creatures } = this.ctx
+    let useRope = thing.kind === 'party' && thing.useRope === true
     const result: ChainResult = {
       mapIndex,
       x,
@@ -194,8 +197,14 @@ export class Mover {
         if (thing.kind === 'party') {
           party.x = result.x
           party.y = result.y
-          // F0324_CHAMPION_DamageAll_GetDamagedChampionCount: the party screams if anyone got hurt.
-          if (party.champions.length && damageAllChampions(party, 20, FALL_WOUNDS, AttackType.Self)) {
+          if (party.champions.length && useRope) {
+            // G0402: climbing down with the rope costs stamina by the load carried; further pits are falls.
+            for (const champion of party.champions) {
+              if (champion.currentHealth) decrementStamina(champion, Math.trunc((champion.load * 25) / getMaximumLoad(champion)) + 1)
+            }
+            useRope = false
+          } else if (party.champions.length && damageAllChampions(party, 20, FALL_WOUNDS, AttackType.Self)) {
+            // F0324_CHAMPION_DamageAll_GetDamagedChampionCount: the party screams if anyone got hurt.
             requestPlaySound(Sound.Scream, result.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
           }
         } else if (thing.kind === 'group') {
@@ -222,7 +231,7 @@ export class Mover {
    * on, and kills, a group on its destination square (F0188/F0189: only
    * possible by teleporting onto it).
    */
-  moveParty(destX: number, destY: number): void {
+  moveParty(destX: number, destY: number, useRope = false): void {
     const { party, sensors } = this.ctx
     const sourceMap = party.mapIndex
     const sourceX = party.x
@@ -230,7 +239,7 @@ export class Mover {
     const direction = party.direction
     party.x = destX
     party.y = destY
-    const end = this.followChain({ kind: 'party' }, sourceMap, destX, destY)
+    const end = this.followChain({ kind: 'party', useRope }, sourceMap, destX, destY)
     const partySquare = end.mapIndex === sourceMap && end.x === sourceX && end.y === sourceY
     if (partySquare && party.direction === direction) return
     sensors.processThingAdditionOrRemoval(sourceMap, sourceX, sourceY, { kind: 'party' }, partySquare, false)
