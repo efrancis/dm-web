@@ -20,9 +20,9 @@ import {
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
-import { type Item, ThingType, WeaponType, iconIndex, itemFromObjectInfoIndex } from '../items/items.ts'
+import { type Item, ThingType, WeaponType, iconIndex, itemFromObjectInfoIndex, itemWeight } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
-import { Slot, Statistic, getSkillLevel } from '../party/champion.ts'
+import { Slot, Statistic, equip, getSkillLevel } from '../party/champion.ts'
 import { getDexterity, getStrength, isLucky, statisticAdjustedAttack } from '../party/championStats.ts'
 import { addPendingDamage, decrementStamina } from '../party/championTime.ts'
 import { type ExperienceContext, addSkillExperience } from '../party/experience.ts'
@@ -83,6 +83,9 @@ const MAXIMUM_ACTIVE_GROUP_COUNT = 110
 const SPELL_STEP_ENERGY = 8
 /** F0401: fright amount and influence experience by action (C004 Blow Horn, C008 War Cry, C022 Confuse, C037 Calm, C041 Brandish). */
 const FRIGHT_BY_ACTION: Readonly<Record<number, readonly [number, number]>> = { 4: [6, 20], 8: [3, 12], 22: [12, 45], 37: [7, 35], 41: [6, 30] }
+/** G0025_auc_Graphic562_StealFromSlotIndices: the action hand, else the ready hand. */
+const STEAL_FROM_SLOTS: readonly number[] = [Slot.ActionHand, Slot.ReadyHand, Slot.ReadyHand, Slot.ReadyHand, Slot.ReadyHand, Slot.ReadyHand, Slot.ReadyHand, Slot.ReadyHand]
+
 /** F0209: frozen creatures' events wait this long. */
 const FREEZE_LIFE_RETRY_TICKS = 4
 /** C14_SKILL_INFLUENCE; C15_IMMUNE_TO_FEAR. */
@@ -996,8 +999,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * Port of F0207_GROUP_IsCreatureAttacking. Spellcasting creatures (attack
    * range > 1) cast at the party from afar, and half the time from next to
    * it (castSpell); the others hit the champion in front of them (or a
-   * random one, for creatures that attack any champion). The Giggler's
-   * stealing is not modelled yet.
+   * random one, for creatures that attack any champion). The Giggler
+   * steals instead (F0193).
    */
   private isCreatureAttacking(group: Group, creatureIndex: number): boolean {
     const info = creatureInfo(group.type)
@@ -1023,7 +1026,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       championIndex = this.targetChampionIndex(group.x, group.y, targetCell)
       if (championIndex < 0) return false
     }
-    if (group.type !== CreatureType.Giggler) {
+    if (group.type === CreatureType.Giggler) {
+      this.stealFromChampion(group, championIndex)
+    } else {
       const damage = this.championDamage(group, championIndex) + 1
       const champion = party.champions[championIndex]
       if (damage > champion.maximumDamageReceived) {
@@ -1070,6 +1075,38 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     this.projectiles.create(type, group.mapIndex, group.x, group.y, targetCell, direction, Math.min(Math.max(kineticEnergy, 20), 255), info.dexterity, SPELL_STEP_ENERGY)
     const sound = creatureAttackSound(group.type)
     requestPlaySound(sound !== Sound.None || type === ExplosionType.Slime ? sound : Sound.Spell, group.mapIndex, group.x, group.y, SoundMode.PlayIfPrioritized)
+  }
+
+  /**
+   * Port of F0193_GROUP_StealFromChampion: the Giggler tries, while 100 -
+   * the champion's dexterity (less 20 a try) stays above 0 and the champion
+   * isn't lucky, to take what is in the action hand (1 time in 8) or the
+   * ready hand; what it takes joins what it carries. Then, 1 time in 8, or
+   * half the time when it took something, it runs away for 20-83 ticks.
+   * (3.6's BUG0_12, cloned objects from chests, can't happen here.)
+   */
+  private stealFromChampion(group: Group, championIndex: number): void {
+    const { party } = this
+    const champion = party.champions[championIndex]
+    let stolen = false
+    let percentage = 100 - getDexterity(champion)
+    let counter = random(8)
+    while (percentage > 0 && !isLucky(champion, percentage)) {
+      const slot = STEAL_FROM_SLOTS[counter]
+      const item = champion.slots[slot]
+      if (item) {
+        stolen = true
+        // F0300_CHAMPION_GetObjectRemovedFromSlot.
+        party.magicalLightAmount += equip(champion, slot, null, itemWeight)
+        group.possessions.push(item)
+      }
+      counter = (counter + 1) & 7
+      percentage -= 20
+    }
+    if (!random(8) || (stolen && random(2))) {
+      group.delayFleeingFromTarget = random(64) + 20
+      group.behavior = Behavior.Flee
+    }
   }
 
   /**
