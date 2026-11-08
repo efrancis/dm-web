@@ -623,8 +623,8 @@ function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
       return { thingType: ThingType.Weapon, type, chargeCount, lit, doNotDiscard }
     }
     case DatThingType.Armour: {
-      const { type, doNotDiscard } = dat.things.armours[thing.index]
-      return { thingType: ThingType.Armour, type, doNotDiscard }
+      const { type, chargeCount, doNotDiscard } = dat.things.armours[thing.index]
+      return { thingType: ThingType.Armour, type, chargeCount, doNotDiscard }
     }
     case DatThingType.Junk: {
       const { type, chargeCount, doNotDiscard } = dat.things.junks[thing.index]

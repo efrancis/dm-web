@@ -261,7 +261,11 @@ export function castChampionSpell(ctx: MagicContext, championIndex: number): Spe
  * it doesn't run into it (CHANGE8_07_FIX).
  */
 function castProjectileSpell(ctx: MagicContext, champion: Champion, type: ExplosionType, kineticEnergy: number): void {
-  const { party } = ctx
+  shootSpellProjectile(ctx.party, ctx.projectiles, champion, type, kineticEnergy)
+}
+
+/** The launching part of F0327 + F0326, also for weapons' spell actions (F0407). */
+export function shootSpellProjectile(party: Party, projectiles: Projectiles, champion: Champion, type: ExplosionType, kineticEnergy: number): void {
   let stepEnergy = 10 - Math.min(8, champion.maximumMana >> 3)
   if (kineticEnergy < stepEnergy << 2) {
     kineticEnergy += 3
@@ -269,7 +273,7 @@ function castProjectileSpell(ctx: MagicContext, champion: Champion, type: Explos
   }
   const direction = champion.direction
   const cell = ((((champion.cell - direction + 1) & 2) >> 1) + direction) & 3
-  ctx.projectiles.create(type, party.mapIndex, party.x, party.y, cell, direction, kineticEnergy, 90, stepEnergy)
+  projectiles.create(type, party.mapIndex, party.x, party.y, cell, direction, kineticEnergy, 90, stepEnergy)
   party.projectileDisabledMovementTicks = 4
   party.lastProjectileDisabledMovementDirection = direction
 }

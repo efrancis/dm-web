@@ -3,7 +3,10 @@ import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { type DungeonMap, Element, getDoor, getSquareType, isDoorDestroyedByAttack } from '../dungeon/mockMap.ts'
 import { type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
-import type { Projectiles } from '../dungeon/projectiles.ts'
+import { ExplosionType, type Projectiles } from '../dungeon/projectiles.ts'
+import { createLightEvent, lightAmount } from '../magic/light.ts'
+import { castSpellOrFireShield } from '../magic/partySpells.ts'
+import { shootSpellProjectile } from '../magic/spells.ts'
 import { random } from '../core/random.ts'
 import { ThingType, itemWeight, objectInfo } from '../items/items.ts'
 import { throwObject } from '../items/throwing.ts'
@@ -45,8 +48,22 @@ export const Action = {
   Cleave: 29,
   Bash: 30,
   Stun: 31,
+  Fireball: 20,
+  Dispell: 21,
+  Lightning: 23,
+  Invoke: 27,
+  Spellshield: 33,
+  Fireshield: 34,
+  Light: 38,
+  Window: 39,
+  Spit: 40,
   Throw: 42,
 } as const
+
+/** C16_SKILL_FIRE .. C19_SKILL_WATER, C03_SKILL_WIZARD: actions of these skills cost mana. */
+const SKILL_FIRE = 16
+const SKILL_WATER = 19
+const SKILL_WIZARD = 3
 
 /** F0407: melee actions that bash a closed door ahead instead of attacking. */
 const DOOR_BASHING_ACTIONS: readonly number[] = [Action.Bash, Action.Hack, Action.Berzerk, Action.Kick, Action.Swing, Action.Chop]
@@ -65,6 +82,15 @@ const MELEE_ACTIONS: readonly number[] = [
   Action.Cleave,
   Action.Punch,
 ]
+
+/** F0407: actions that cast a projectile spell (F0327). */
+const SPELL_PROJECTILE_ACTIONS: readonly number[] = [Action.Lightning, Action.Dispell, Action.Fireball, Action.Spit, Action.Invoke]
+
+/** Port of F0405_MENUS_DecrementCharges: the action hand's weapon, armour or junk loses a charge, if it has any. */
+function decrementCharges(champion: Champion): void {
+  const item = champion.slots[Slot.ActionHand]
+  if (item && (item.thingType === ThingType.Weapon || item.thingType === ThingType.Armour || item.thingType === ThingType.Junk) && item.chargeCount) item.chargeCount--
+}
 
 /** C0xFF_ACTION_NONE. */
 const ACTION_NONE = 255
@@ -186,7 +212,12 @@ export interface ActionResult {
  *   - Throw turns the champion to face ahead and throws the action hand's
  *     object (F0328) from the party's side the champion stands on. Once the
  *     action is enabled again the hand is refilled from the quiver (F0259).
- *   - Other actions (Shoot, spell-like weapon actions...) only cost
+ *   - Lightning, Dispell, Fireball, Spit and Invoke cast a projectile
+ *     spell (F0327) for 7 - skill level mana (weaker with less mana);
+ *     Spellshield and Fireshield shield the party for 280 ticks (F0403,
+ *     4 mana); Window gives a short Thieves Eye; Light a magic light.
+ *     These use up a charge of the action hand's object (F0405).
+ *   - Other actions (Shoot, Heal, Freeze Life, Fluxcage...) only cost
  *     stamina and time for now.
  *
  * A performed action ends the tick early (F0371).
@@ -212,6 +243,9 @@ export function performAction(
   let experienceGain = ACTION_EXPERIENCE_GAIN[action]
   let performed = true
   let damage: ActionResult['damage'] = null
+
+  // Fire, air, earth, water and wizard actions cost 7 mana less the skill level (at least 1).
+  let requiredMana = (skill >= SKILL_FIRE && skill <= SKILL_WATER) || skill === SKILL_WIZARD ? 7 - Math.min(6, getSkillLevel(champion, skill)) : 0
 
   const bashesClosedDoor =
     DOOR_BASHING_ACTIONS.includes(action) &&
@@ -239,6 +273,47 @@ export function performAction(
     requestPlaySound(Sound.WarCry, map.index, target.x, target.y, SoundMode.PlayImmediately)
     // F0401_MENUS_IsGroupFrightenedByAction: not modelled yet.
     performed = false
+  } else if (SPELL_PROJECTILE_ACTIONS.includes(action)) {
+    // Lightning, Dispell, Fireball, Spit, Invoke (a random spell, mostly fireballs).
+    let kineticEnergy: number = action === Action.Lightning ? 180 : action === Action.Spit ? 250 : 150
+    let type: ExplosionType = action === Action.Lightning ? ExplosionType.LightningBolt : action === Action.Dispell ? ExplosionType.HarmNonMaterial : ExplosionType.Fireball
+    if (action === Action.Invoke) {
+      kineticEnergy = random(128) + 100
+      type = ([ExplosionType.PoisonBolt, ExplosionType.PoisonCloud, ExplosionType.HarmNonMaterial] as const)[random(6)] ?? ExplosionType.Fireball
+    }
+    // F0406_MENUS_SetChampionDirectionToPartyDirection.
+    champion.direction = party.direction
+    // Short of mana, the spell is weaker and takes what mana is left.
+    if (champion.currentMana < requiredMana) {
+      kineticEnergy = Math.max(2, Math.trunc((champion.currentMana * kineticEnergy) / requiredMana))
+      requiredMana = champion.currentMana
+    }
+    // F0327_CHAMPION_IsProjectileSpellCast.
+    if (champion.currentMana < requiredMana) {
+      performed = false
+      experienceGain >>= 1
+    } else {
+      champion.currentMana -= requiredMana
+      shootSpellProjectile(party, projectiles, champion, type, kineticEnergy)
+    }
+    decrementCharges(champion)
+  } else if (action === Action.Spellshield || action === Action.Fireshield) {
+    // F0403 with mana: 280 ticks of shield (half as long, and a failure, with under 4 mana).
+    if (!castSpellOrFireShield(engine, party, champion, action === Action.Spellshield, 280, true)) {
+      experienceGain >>= 2
+      disabledTicks >>= 1
+    } else {
+      decrementCharges(champion)
+    }
+  } else if (action === Action.Window) {
+    // A short Thieves Eye: 5 to 12 + skill level ticks.
+    party.thievesEyeCount++
+    engine.schedule(random(getSkillLevel(champion, skill) + 8) + 5, EventType.ThievesEye, {})
+    decrementCharges(champion)
+  } else if (action === Action.Light) {
+    party.magicalLightAmount += lightAmount(2)
+    createLightEvent(engine, -2, 2500)
+    decrementCharges(champion)
   } else if (action === Action.Throw) {
     // F0406_MENUS_SetChampionDirectionToPartyDirection.
     champion.direction = party.direction
