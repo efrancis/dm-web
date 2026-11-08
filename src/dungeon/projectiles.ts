@@ -26,6 +26,8 @@ export const ExplosionType = {
   PoisonCloud: 7,
   /** C040_EXPLOSION_SMOKE: left where a creature dies. Never carried by a projectile. */
   Smoke: 40,
+  /** C050_EXPLOSION_FLUXCAGE: a field that keeps Lord Chaos from moving onto its square (F0224); removed by a C24 event. */
+  Fluxcage: 50,
   /** C100 / C101_EXPLOSION_REBIRTH_STEP1 / 2: the flash over a Vi altar bringing a champion back (F0255). Step 1 becomes step 2 after 5 ticks. */
   RebirthStep1: 100,
   RebirthStep2: 101,
@@ -61,6 +63,9 @@ const DOOR_PROJECTILES_CAN_PASS_THROUGH = 0x0002
 const POUCH_AND_PASS_THROUGH_DOORS = 0x0100
 /** C176_ICON_JUNK_IRON_KEY .. C191_ICON_JUNK_MASTER_KEY. */
 const isKey = (item: Item) => item.thingType === ThingType.Junk && iconIndex(item) >= 176 && iconIndex(item) <= 191
+
+/** F0224: a Fluxcage lasts 100 ticks. */
+const FLUXCAGE_TICKS = 100
 
 /** F0217: a projectile hits a champion's head or torso (MASK0x0004_WOUND_HEAD | MASK0x0008_WOUND_TORSO). */
 const WOUND_HEAD = 0x0004
@@ -196,6 +201,10 @@ export class Projectiles {
     timeline.on(EventType.MoveProjectileIgnoreImpacts, ({ payload }) => this.move(payload.projectile, true))
     timeline.on(EventType.MoveProjectile, ({ payload }) => this.move(payload.projectile, false))
     timeline.on(EventType.Explosion, ({ payload }) => this.processExplosion(payload.explosion))
+    // C24_EVENT_REMOVE_FLUXCAGE (not once the game is won).
+    timeline.on(EventType.RemoveFluxcage, ({ payload }) => {
+      if (!this.party.gameWon) this.removeExplosion(payload.explosion)
+    })
   }
 
   /** Port of F0212_PROJECTILE_Create (for projectiles launched by champions, creatures and launcher sensors). */
@@ -379,6 +388,26 @@ export class Projectiles {
         else this.targets?.explosionDamage(mapIndex, x, y, areaAttack)
       }
     }
+  }
+
+  /** F0224's Fluxcage: a field on a square for 100 ticks (C24). */
+  createFluxcage(mapIndex: number, x: number, y: number): void {
+    const explosion: Explosion = { mapIndex, x, y, cell: CENTERED_CELL, type: ExplosionType.Fluxcage, attack: 0 }
+    this.explosions.push(explosion)
+    this.engine.schedule(FLUXCAGE_TICKS, EventType.RemoveFluxcage, { explosion })
+  }
+
+  /** Port of F0221_GROUP_IsFluxcageOnSquare: never on walls or stairs. */
+  isFluxcageOnSquare(mapIndex: number, x: number, y: number): boolean {
+    const type = getSquareType(this.dungeon.maps[mapIndex], x, y)
+    if (type === Element.Wall || type === Element.Stairs) return false
+    return this.explosions.some((e) => e.type === ExplosionType.Fluxcage && e.mapIndex === mapIndex && e.x === x && e.y === y)
+  }
+
+  /** An explosion leaves its square for good. */
+  removeExplosion(explosion: Explosion): void {
+    const index = this.explosions.indexOf(explosion)
+    if (index >= 0) this.explosions.splice(index, 1)
   }
 
   /** F0213_EXPLOSION_Create for an explosion not caused by a projectile (smoke). */

@@ -1,8 +1,9 @@
 import { Sound, SoundMode, creatureMovementSound, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType, type TimelineEvent } from '../core/timeline.ts'
-import { CreatureAttribute, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
+import { CreatureAttribute, CreatureType, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
 import { Behavior, type Group } from '../creatures/groups.ts'
+import { random } from '../core/random.ts'
 import { type Scent, addPartyScent } from '../party/scents.ts'
 import type { Item } from '../items/items.ts'
 import { AttackType, damageAllChampions, decrementStamina } from '../party/championTime.ts'
@@ -19,6 +20,7 @@ import {
   getSquareType,
   getStairs,
   getTeleporter,
+  isLordChaosAllowed,
   isOpenPit,
   setSquareAttribute,
   turn,
@@ -369,10 +371,23 @@ export class Mover {
    * tries again 5 ticks later.
    */
   private processMoveGroupEvent(group: Group, mapIndex: number, x: number, y: number, audible: boolean): void {
-    if (!this.isPartySquare(mapIndex, x, y) && !this.ctx.creatures.groupAt(x, y, mapIndex)) {
-      if (audible) requestPlaySound(Sound.Buzz, mapIndex, x, y, SoundMode.PlayIfPrioritized)
+    const free = (fx: number, fy: number) => !this.isPartySquare(mapIndex, fx, fy) && !this.ctx.creatures.groupAt(fx, fy, mapIndex)
+    let destX = x
+    let destY = y
+    // CHANGE2_07: Lord Chaos, 1 time in 4, tries a random square next to his destination instead (if he may stand there, F0223).
+    if (!free(x, y) && group.type === CreatureType.LordChaos && !random(4)) {
+      const side = random(4)
+      const nx = x + (side === 0 ? -1 : side === 1 ? 1 : 0)
+      const ny = y + (side === 2 ? -1 : side === 3 ? 1 : 0)
+      if (isLordChaosAllowed(this.ctx.dungeon.maps[mapIndex], nx, ny)) {
+        destX = nx
+        destY = ny
+      }
+    }
+    if (free(destX, destY)) {
+      if (audible) requestPlaySound(Sound.Buzz, mapIndex, destX, destY, SoundMode.PlayIfPrioritized)
       group.mapIndex = mapIndex
-      this.moveGroup(group, null, x, y)
+      this.moveGroup(group, null, destX, destY)
       return
     }
     this.ctx.engine.schedule(MOVE_GROUP_RETRY_TICKS, EventType.MoveGroup, { group, mapIndex, x, y, audible })

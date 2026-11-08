@@ -66,6 +66,8 @@ export interface Party {
   lastScentIndex: number
   /** G0407_s_Party.Event79Count_Footprints: pending C79 events; new scents get footprints while not 0. */
   footprintsCount: number
+  /** G0302_B_GameWon: Lord Chaos was fused (F0446); he no longer acts and fluxcages stay. */
+  gameWon: boolean
   /** G0407_s_Party.FreezeLifeTicks: while not 0 (counted down every tick, at most 200), creatures but Lord Chaos are frozen (F0209). */
   freezeLifeTicks: number
   /** G0407_s_Party.Event73Count_ThievesEye: pending C73 events; the party sees through the wall or door ahead while not 0. */

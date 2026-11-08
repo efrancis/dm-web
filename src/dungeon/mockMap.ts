@@ -403,6 +403,12 @@ export function getSquareAspectType(map: DungeonMap, x: number, y: number): Elem
   return getSquareAttributes(map, x, y) & SquareMask.FakeWallOpen ? Element.Corridor : Element.Wall
 }
 
+/** Port of F0223_GROUP_IsLordChaosAllowed: a corridor, teleporter, pit or door square. */
+export function isLordChaosAllowed(map: DungeonMap, x: number, y: number): boolean {
+  const type = getSquareType(map, x, y)
+  return type === Element.Corridor || type === Element.Teleporter || type === Element.Pit || type === Element.Door
+}
+
 /** An open pit things fall into (open and not imaginary). */
 export function isOpenPit(map: DungeonMap, x: number, y: number): boolean {
   return getSquareType(map, x, y) === Element.Pit && (getSquareAttributes(map, x, y) & (SquareMask.PitOpen | SquareMask.PitImaginary)) === SquareMask.PitOpen

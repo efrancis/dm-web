@@ -29,6 +29,8 @@ export const EventType = {
   ViAltarRebirth: 13,
   /** C20_EVENT_PLAY_SOUND: a sound requested to play some ticks later (F0064 with a mode above 1). */
   PlaySound: 20,
+  /** C24_EVENT_REMOVE_FLUXCAGE. */
+  RemoveFluxcage: 24,
   /** C25_EVENT_EXPLOSION. */
   Explosion: 25,
   /** C29-C31: a creature group reacts to danger on its square, a projectile hit, or the party bumping into it. */
@@ -124,6 +126,7 @@ export interface EventPayloads extends Record<GroupEventType, GroupEventPayload>
   }
   [EventType.PlaySound]: { readonly sound: number; readonly mapIndex: number; readonly x: number; readonly y: number }
   [EventType.Explosion]: { readonly explosion: Explosion }
+  [EventType.RemoveFluxcage]: { readonly explosion: Explosion }
   [EventType.MoveProjectileIgnoreImpacts]: { readonly projectile: Projectile }
   [EventType.MoveProjectile]: { readonly projectile: Projectile }
   [EventType.MoveGroup]: {

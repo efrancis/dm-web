@@ -231,6 +231,7 @@ const actionTargets: MeleeTargets = {
   groupOn: (x, y) => creatures.groupAt(x, y) !== undefined,
   moveParty: (x, y, useRope) => mover.moveParty(x, y, useRope),
   releaseThing: (thingType) => objects.releaseThing(thingType),
+  fluxcage: (x, y) => creatures.fluxcageAction(x, y),
 }
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, actionTargets, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion

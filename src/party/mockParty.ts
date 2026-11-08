@@ -75,6 +75,7 @@ function emptyParty(start: PartyStart): Omit<Party, 'leaderIndex' | 'magicCaster
     invisibilityCount: 0,
     thievesEyeCount: 0,
     freezeLifeTicks: 0,
+    gameWon: false,
     scents: [],
     scentStrengths: [],
     firstScentIndex: 0,

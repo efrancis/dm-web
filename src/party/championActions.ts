@@ -54,6 +54,7 @@ export const Action = {
   FreezeLife: 11,
   Confuse: 22,
   Shoot: 32,
+  Fluxcage: 35,
   Heal: 36,
   Calm: 37,
   Brandish: 41,
@@ -208,6 +209,8 @@ export interface MeleeTargets {
   moveParty(x: number, y: number, useRope: boolean): void
   /** An object used up leaves the dungeon (its record becomes unused). */
   releaseThing(thingType: ThingType): void
+  /** F0224_GROUP_FluxCageAction on a square of the party's map. */
+  fluxcage(x: number, y: number): void
 }
 
 /** F0407's result: whether it ends the tick, and what the action area shows (G0513_i_ActionDamage). */
@@ -338,6 +341,10 @@ export function performAction(
       const attack = ((bow!.attributes & 0x00ff) + getSkillLevel(champion, SKILL_SHOOT)) << 1
       shootProjectile(party, projectiles, champion, readyHand!, bow!.kineticEnergy + ammunition!.kineticEnergy, attack, stepEnergy)
     }
+  } else if (action === Action.Fluxcage) {
+    // F0406, then a Fluxcage on the square ahead of the champion.
+    champion.direction = party.direction
+    targets.fluxcage(target.x, target.y)
   } else if (action === Action.Flip) {
     const text = TEXTS[random(2) ? TEXT_HEADS : TEXT_TAILS].replace(/@p/g, ` ${champion.name} `)
     experience.messages.printMessage(COLOR_CYAN, `\n${text}`)

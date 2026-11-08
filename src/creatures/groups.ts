@@ -274,6 +274,9 @@ interface AiContext {
   secondary: Direction
   testedDirections: boolean[]
   blockedByParty: boolean
+  /** G0385_ac_FluxCages / G0386_ui_FluxCageCount: for Lord Chaos, the directions F0202 found a Fluxcage in, and how many. */
+  fluxCages: boolean[]
+  fluxCageCount: number
 }
 
 export class Creatures implements ProjectileTargets, MoveCreatures {
@@ -300,6 +303,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     secondary: 0,
     testedDirections: [false, false, false, false],
     blockedByParty: false,
+    fluxCages: [false, false, false, false],
+    fluxCageCount: 0,
   }
 
   constructor(engine: TickEngine, dungeon: Dungeon, party: Party, projectiles: Projectiles, paletteIndex: () => number, experience: ExperienceContext, objects: ObjectPool) {
@@ -714,6 +719,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     ) {
       return false
     }
+    // Lord Chaos can't step into a Fluxcage: the direction is noted (G0385, G0386).
+    if (hasAttribute(info, CreatureAttribute.Archenemy) && this.projectiles.isFluxcageOnSquare(group.mapIndex, dest.x, dest.y)) {
+      ctx.fluxCages[direction] = true
+      ctx.fluxCageCount++
+      return false
+    }
     if (type === Element.Teleporter && attributes & SquareMask.TeleporterOpen && wariness(info) >= 10) {
       const teleporter = getTeleporter(map, dest.x, dest.y)!
       if (teleporter.scope & TeleporterScope.Creatures && !this.isAllowedOnMap(group, teleporter.targetMapIndex)) return false
@@ -728,6 +739,49 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       if (state > (door.mechanism === 'vertical' ? creatureHeight(info) : 1) && !hasAttribute(info, CreatureAttribute.NonMaterial)) return false
     }
     return !this.groupAt(dest.x, dest.y, group.mapIndex)
+  }
+
+  /** Port of F0204_GROUP_IsArchenemyDoubleMovementPossible: not toward a Fluxcage found next to him, and the square two away free. */
+  private isArchenemyDoubleMovementPossible(group: Group, x: number, y: number, direction: number): boolean {
+    if (this.ctx.fluxCages[direction]) return false
+    const step = relativeSquare(direction as Direction, 1, 0, x, y)
+    return this.isMovementPossible(group, step.x, step.y, direction, false)
+  }
+
+  /** Port of F0222_GROUP_IsLordChaosOnSquare (on the party's map). */
+  lordChaosAt(x: number, y: number): Group | null {
+    const group = this.groupAt(x, y)
+    return group?.type === CreatureType.LordChaos ? group : null
+  }
+
+  /**
+   * Port of F0224_GROUP_FluxCageAction: a Fluxcage on the square ahead
+   * (not a wall or stairs). If it is beside Lord Chaos (checked north,
+   * east, west, south of it in that order) and makes 3 around him, he
+   * senses danger (C29).
+   */
+  fluxcageAction(x: number, y: number): void {
+    const { party, projectiles } = this
+    const mapIndex = party.mapIndex
+    const type = getSquareType(this.dungeon.maps[mapIndex], x, y)
+    if (type === Element.Wall || type === Element.Stairs) return
+    projectiles.createFluxcage(mapIndex, x, y)
+    const cage = (cx: number, cy: number) => (projectiles.isFluxcageOnSquare(mapIndex, cx, cy) ? 1 : 0)
+    let count = 0
+    if (this.lordChaosAt(x, y - 1)) {
+      y--
+      count = cage(x + 1, y) + cage(x, y - 1) + cage(x - 1, y)
+    } else if (this.lordChaosAt(x - 1, y)) {
+      x--
+      count = cage(x, y + 1) + cage(x, y - 1) + cage(x - 1, y)
+    } else if (this.lordChaosAt(x + 1, y)) {
+      x++
+      count = cage(x, y - 1) + cage(x, y + 1) + cage(x + 1, y)
+    } else if (this.lordChaosAt(x, y + 1)) {
+      y++
+      count = cage(x - 1, y) + cage(x, y + 1) + cage(x + 1, y)
+    }
+    if (count === 2) this.processEvent(Reaction.DangerOnSquare, x, y, 0)
   }
 
   /** F0203_GROUP_GetFirstPossibleMovementDirectionOrdinal, among directions not yet tried. */
@@ -1389,6 +1443,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     let ticksSinceLastMove = ((gameTime & 255) - group.lastMoveTime + 256) & 255
     let movementTicks = info.movementTicks === IMMOBILE ? 100 : info.movementTicks
 
+    // Lord Chaos does nothing once fused.
+    const archenemy = hasAttribute(info, CreatureAttribute.Archenemy)
+    if (archenemy && party.gameWon) return
     // CHANGE3_04: while life is frozen, creatures but Lord Chaos ignore reactions and try their events again 4 ticks later.
     if (party.freezeLifeTicks && !hasAttribute(info, CreatureAttribute.Archenemy)) {
       if (eventType < 0) return
@@ -1417,6 +1474,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       secondary: toParty.secondary,
       testedDirections: [false, false, false, false],
       blockedByParty: false,
+      fluxCages: [false, false, false, false],
+      fluxCageCount: 0,
     })
     /** Creatures with 255 attack ticks never attack (the Grey Lord). */
     const canAttack = info.attackTicks !== NEVER_ATTACKS
@@ -1452,6 +1511,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       | 'walkTowardTarget'
       | 'singleSquareMoveToward'
       | 'singleSquareMove'
+      | 'doubleSquareMove'
       | 'flee'
       | 'setWander'
       | 'endBehavior'
@@ -1708,6 +1768,13 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         }
 
         case 'afterMove':
+          // CHANGE7_19 / CHANGE2_03: Lord Chaos sensing danger (or 1 time in 4 when he didn't move) teleports two squares, from a random direction.
+          if (!newDirectionFound && ticksSinceLastMove !== -1 && archenemy && (eventType === Reaction.DangerOnSquare || !random(4))) {
+            primary = random(4) as Direction
+            ctx.secondary = next(primary) as Direction
+            label = 'doubleSquareMove'
+            break
+          }
           label =
             newDirectionFound || ((!random(4) || distanceToVisibleParty <= smellRange(info)) && eventType !== Reaction.DangerOnSquare)
               ? 'setDirectionGroup'
@@ -1773,6 +1840,30 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
             const dest = relativeSquare(direction as Direction, 1, 0, x, y)
             destX = dest.x
             destY = dest.y
+            label = 'moveGroup'
+            break
+          }
+          if (archenemy) {
+            label = 'doubleSquareMove'
+            break
+          }
+          this.setDirectionGroup(group, primary)
+          label = 'endBehavior'
+          break
+
+        case 'doubleSquareMove':
+          // T209_089: Lord Chaos teleports two squares (BUG0_00: over whatever is in between), not into a Fluxcage; with Fluxcages around he tries the other ways too.
+          this.firstPossibleMovementDirectionOrdinal(group)
+          if (
+            this.isArchenemyDoubleMovementPossible(group, x, y, (direction = primary)) ||
+            this.isArchenemyDoubleMovementPossible(group, x, y, (direction = ctx.secondary)) ||
+            (ctx.fluxCageCount && this.isArchenemyDoubleMovementPossible(group, x, y, (direction = opposite(direction)))) ||
+            (ctx.fluxCageCount >= 2 && this.isArchenemyDoubleMovementPossible(group, x, y, (direction = opposite(primary))))
+          ) {
+            const dest = relativeSquare(direction as Direction, 2, 0, x, y)
+            destX = dest.x
+            destY = dest.y
+            requestPlaySound(Sound.Buzz, group.mapIndex, destX, destY, SoundMode.PlayIfPrioritized)
             label = 'moveGroup'
             break
           }
