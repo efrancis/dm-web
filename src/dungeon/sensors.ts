@@ -132,6 +132,8 @@ function squareEventType(type: Element): SquareEventType {
       return EventType.Wall
     case Element.Pit:
       return EventType.Pit
+    case Element.FakeWall:
+      return EventType.FakeWall
     case Element.Door:
       return EventType.Door
     case Element.Teleporter:

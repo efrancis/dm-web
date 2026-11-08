@@ -26,7 +26,7 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  */
 
 /** Bump when the saved state changes shape; older saves are refused. */
-export const SAVE_FORMAT_VERSION = 1
+export const SAVE_FORMAT_VERSION = 2
 const FORMAT = 'dm-web saved game'
 /** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
 const DUNGEON = 'A36M'
@@ -126,11 +126,6 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   engine.gameTime = state.gameTime
   engine.timeline.restore(state.timeline)
   Object.assign(party, state.party)
-  // Saves from before Ya potions have no shield, from before poison no poison.
-  for (const champion of party.champions) {
-    champion.shieldDefense ??= 0
-    champion.poisonEventCount ??= 0
-  }
   // F0462 starts with the dungeon view: no inventory open, nobody on trial.
   party.inventoryIndex = NO_CHAMPION
   party.candidateIndex = NO_CHAMPION

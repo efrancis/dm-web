@@ -13,6 +13,8 @@ export const EventType = {
   Corridor: 5,
   /** C06_EVENT_WALL: a sensor's effect on a wall square (countdowns, and/or gates). */
   Wall: 6,
+  /** C07_EVENT_FAKEWALL: open or close a fake wall. */
+  FakeWall: 7,
   /** C08_EVENT_TELEPORTER: open or close a teleporter. */
   Teleporter: 8,
   /** C09_EVENT_PIT: open or close a pit. */
@@ -76,7 +78,7 @@ export interface GroupEventPayload {
 }
 
 /** The square event types F0272 sends sensor effects as (G0059_auc_Graphic562_SquareTypeToEventType). */
-export type SquareEventType = Extract<EventType, 5 | 6 | 8 | 9 | 10>
+export type SquareEventType = Extract<EventType, 5 | 6 | 7 | 8 | 9 | 10>
 
 /** EVENT.B.Location + EVENT.C.A of a square event, with the map EVENT.Map_Time names. */
 export interface SquareEventPayload {

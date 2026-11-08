@@ -706,25 +706,20 @@ export interface LoadedDungeon {
   readonly notes: readonly string[]
 }
 
-/** DEFS.H MASK0x0008_DOOR_NORTH_SOUTH_ORIENTATION, MASK0x0004 / 0x0001 fake wall bits, door state 5. */
+/** DEFS.H MASK0x0008_DOOR_NORTH_SOUTH_ORIENTATION, door state 5. */
 const DOOR_NORTH_SOUTH = 0x08
 /** MASK0x0008_STAIRS_NORTH_SOUTH_ORIENTATION and MASK0x0004_STAIRS_UP. */
 const STAIRS_NORTH_SOUTH = 0x08
 const STAIRS_UP = 0x04
-const FAKEWALL_OPEN = 0x04
-const FAKEWALL_IMAGINARY = 0x01
 const DOOR_STATE_DESTROYED = 5
 /** MASK0x0001_CREATURES_CAN_SEE_THROUGH and MASK0x0004_ANIMATED in DOOR_INFO.Attributes. */
 const DOOR_SEE_THROUGH = 0x01
 const DOOR_ANIMATED = 0x04
 
-/** DEFS.H C06_ELEMENT_FAKEWALL, which the game has no Element for yet. */
-const ELEMENT_FAKEWALL = 6
-
 /**
  * Convert maps 0 .. mapCount - 1 into the game's Dungeon (map indices must
  * stay those of the file, so only a leading run of maps can be loaded).
- * Fake walls become walls or corridor, teleporters to maps that
+ * Teleporters to maps that
  * aren't loaded are closed, and scrolls and containers are left
  * out; each is reported in `notes`.
  */
@@ -756,7 +751,7 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   const inscriptions = new Map<string, Inscription[]>()
   const stairs = new Map<string, Stairs>()
   const floorItems = new FloorItems()
-  const left = { fakeWalls: 0, imaginaryWalls: 0, objects: 0, possessions: 0, teleporters: 0 }
+  const left = { objects: 0, possessions: 0, teleporters: 0 }
 
   for (let y = 0; y < m.height; y++) {
     squares.push([])
@@ -770,18 +765,12 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
       let walls: (number | null)[] | null = null
       if (element === Element.Stairs) {
         stairs.set(key, { up: (square & STAIRS_UP) !== 0, northSouth: (square & STAIRS_NORTH_SOUTH) !== 0 })
-      } else if (element === ELEMENT_FAKEWALL) {
-        // F0172: an open fake wall looks like corridor; a closed one is drawn as wall.
-        left.fakeWalls++
-        if (!(square & FAKEWALL_OPEN) && square & FAKEWALL_IMAGINARY) left.imaginaryWalls++
-        if (square & FAKEWALL_OPEN) {
-          element = Element.Corridor
-          const floor = randomFloorOrnament(dat, m, x, y, square)
-          if (floor !== null) randomFloor.set(key, floor)
-        } else {
-          // Closed fake walls get no random ornaments (F0172 skips F0171 for them).
-          element = Element.Wall
-        }
+      } else if (element === Element.FakeWall) {
+        // Open and imaginary bits. F0172: open, it shows the random floor ornament of a corridor;
+        // closed it is drawn as wall but gets no random wall ornaments (F0171 is skipped for fake walls).
+        attribute = square & (SquareMask.FakeWallOpen | SquareMask.FakeWallImaginary)
+        const floor = randomFloorOrnament(dat, m, x, y, square)
+        if (floor !== null) randomFloor.set(key, floor)
       } else if (element === Element.Wall) {
         walls = randomWallOrnaments(dat, m, x, y, square)
       } else if (element === Element.Corridor) {
@@ -882,7 +871,6 @@ function convertMap(dat: DungeonDat, m: DatMap, mapCount: number, groups: GroupP
   }
 
   const where = `map ${m.index}`
-  if (left.fakeWalls) note(`${where}: ${left.fakeWalls} fake walls as wall or corridor${left.imaginaryWalls ? `, ${left.imaginaryWalls} of them walk-through` : ''}`)
   if (left.teleporters) note(`${where}: ${left.teleporters} teleporters to maps that aren't loaded closed`)
   if (left.objects) note(`${where}: ${left.objects} scrolls and containers left out`)
   if (left.possessions) note(`${where}: ${left.possessions} objects carried by creatures left out`)

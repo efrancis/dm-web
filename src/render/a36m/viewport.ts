@@ -28,7 +28,7 @@ import {
   getFloorOrnament,
   getInscription,
   getSquareAttributes,
-  getSquareType,
+  getSquareAspectType,
   getStairs,
   getWallOrnament,
 } from '../../dungeon/mockMap.ts'
@@ -609,7 +609,8 @@ export class ViewportA36M {
       things(square.always)
       return
     }
-    const type = getSquareType(map, x, y)
+    // F0172: a closed fake wall is drawn as wall, an open one as corridor.
+    const type = getSquareAspectType(map, x, y)
     const stairs = getStairs(map, x, y)
     const door = type === Element.Door ? getDoor(map, x, y) : undefined
     // Whether this aspect reaches F0112 (see ViewSquare.ceilingPitOn).

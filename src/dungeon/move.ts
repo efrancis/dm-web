@@ -1,6 +1,7 @@
 import { Sound, SoundMode, creatureMovementSound, requestPlaySound } from '../audio/sound.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
-import { EventType } from '../core/timeline.ts'
+import { EventType, type TimelineEvent } from '../core/timeline.ts'
+import { CreatureAttribute, creatureInfo, hasAttribute } from '../creatures/creatureInfo.ts'
 import { Behavior, type Group } from '../creatures/groups.ts'
 import type { Item } from '../items/items.ts'
 import { AttackType, damageAllChampions } from '../party/championTime.ts'
@@ -116,6 +117,7 @@ export class Mover {
     const { engine } = ctx
     engine.timeline.on(EventType.Pit, ({ payload }) => this.processPitEvent(payload.mapIndex, payload.x, payload.y, payload.effect))
     engine.timeline.on(EventType.Teleporter, ({ payload }) => this.processTeleporterEvent(payload.mapIndex, payload.x, payload.y, payload.effect))
+    engine.timeline.on(EventType.FakeWall, (event) => this.processFakeWallEvent(event))
     engine.timeline.on(EventType.MoveGroup, ({ payload }) => this.processMoveGroupEvent(payload.group, payload.mapIndex, payload.x, payload.y, payload.audible))
   }
 
@@ -435,6 +437,26 @@ export class Mover {
   /** Port of F0250_TIMELINE_ProcessEvent8_Square_Teleporter: open or close a teleporter; what is on an opened one goes. */
   private processTeleporterEvent(mapIndex: number, x: number, y: number, effect: Effect): void {
     this.processOpenCloseEvent(mapIndex, x, y, effect, SquareMask.TeleporterOpen)
+  }
+
+  /**
+   * Port of F0242_TIMELINE_ProcessEvent7_Square_FakeWall: open or close a
+   * fake wall. It can't close on the party or on material creatures: the
+   * event then waits a tick and tries again.
+   */
+  private processFakeWallEvent(event: TimelineEvent<typeof EventType.FakeWall>): void {
+    const { mapIndex, x, y } = event.payload
+    const map = this.ctx.dungeon.maps[mapIndex]
+    let effect = event.payload.effect
+    if (effect === Effect.Toggle) effect = getSquareAttributes(map, x, y) & SquareMask.FakeWallOpen ? Effect.Clear : Effect.Set
+    if (effect === Effect.Clear) {
+      const group = this.ctx.creatures.groupAt(x, y, mapIndex)
+      if (this.isPartySquare(mapIndex, x, y) || (group && !hasAttribute(creatureInfo(group.type), CreatureAttribute.NonMaterial))) {
+        this.ctx.engine.timeline.add({ ...event, tickToExecute: event.tickToExecute + 1 })
+        return
+      }
+    }
+    setSquareAttribute(map, x, y, SquareMask.FakeWallOpen, effect === Effect.Set)
   }
 
   private processOpenCloseEvent(mapIndex: number, x: number, y: number, effect: Effect, openMask: number): void {

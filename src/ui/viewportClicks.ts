@@ -3,7 +3,7 @@ import { type Box, boxContains } from '../core/geometry.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { isDoorFacing } from '../dungeon/doors.ts'
-import { type Dungeon, Element, getDoor, getSquareType } from '../dungeon/mockMap.ts'
+import { type Dungeon, Element, getDoor, getSquareAspectType, isClosedFakeWall, isSolidFakeWall } from '../dungeon/mockMap.ts'
 import type { Mover } from '../dungeon/move.ts'
 import { NO_CHAMPION, type Party, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { Effect, type Sensors } from '../dungeon/sensors.ts'
@@ -109,7 +109,10 @@ export class ViewportClicks {
     const { party, ctx } = this
     const map = this.dungeon.maps[party.mapIndex]
     const ahead = relativeSquare(party.direction, 1, 0, party.x, party.y)
-    const type = getSquareType(map, ahead.x, ahead.y)
+    // G0285_i_SquareAheadElement: what the square ahead looks like (a closed fake wall is a wall).
+    const type = getSquareAspectType(map, ahead.x, ahead.y)
+    // An object in hand goes through a closed imaginary fake wall: it can be thrown or dropped as if there were no wall.
+    const closedImaginaryFakeWall = isClosedFakeWall(map, ahead.x, ahead.y) && !isSolidFakeWall(map, ahead.x, ahead.y)
     if (party.leaderIndex === NO_CHAMPION) {
       // Without a leader (no champions yet) only a wall's sensors respond: a champion mirror (F0275).
       if (type !== Element.Wall || !this.onFrontOrnament(x, y)) return null
@@ -147,7 +150,7 @@ export class ViewportClicks {
       return null
     }
 
-    if (type === Element.Wall) {
+    if (type === Element.Wall && !closedImaginaryFakeWall) {
       for (let viewCell = 0; viewCell < 2; viewCell++) {
         if (this.inPile(viewCell, x, y)) return this.drop(viewCell)
       }

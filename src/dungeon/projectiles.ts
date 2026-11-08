@@ -4,7 +4,7 @@ import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { type Item, ThingType, itemWeight, weaponInfo } from '../items/items.ts'
 import { isDoorPassable } from './doors.ts'
-import { type Dungeon, Element, getDoor, getSquareType } from './mockMap.ts'
+import { type Dungeon, Element, getDoor, getSquareType, isSolidFakeWall } from './mockMap.ts'
 import type { Mover } from './move.ts'
 import { type Direction, type Party, isCandidate, relativeSquare } from './party.ts'
 import { Effect } from './sensors.ts'
@@ -242,8 +242,12 @@ export class Projectiles {
     const movesToOtherSquare = p.direction === p.cell || ((p.direction + 1) & 3) === p.cell
     const destination = movesToOtherSquare ? relativeSquare(p.direction, 1, 0, p.x, p.y) : { x: p.x, y: p.y }
     const destinationType = movesToOtherSquare ? getSquareType(map, destination.x, destination.y) : Element.Corridor
-    // Walls stop projectiles, and so do stairs entered from other stairs.
-    if (destinationType === Element.Wall || (destinationType === Element.Stairs && getSquareType(map, p.x, p.y) === Element.Stairs)) {
+    // Walls stop projectiles, and so do closed fake walls that aren't imaginary and stairs entered from other stairs.
+    if (
+      destinationType === Element.Wall ||
+      (destinationType === Element.FakeWall && isSolidFakeWall(map, destination.x, destination.y)) ||
+      (destinationType === Element.Stairs && getSquareType(map, p.x, p.y) === Element.Stairs)
+    ) {
       // The explosion shows on the projectile's square, but its target is the wall: no area damage.
       this.impact(p, p.x, p.y, p.cell, false)
       return

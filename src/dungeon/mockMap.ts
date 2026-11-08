@@ -8,7 +8,7 @@ import { CreatureAttribute, creatureHeight, creatureInfo, hasAttribute } from '.
 import { Direction, type Party, normalizeDirection, relativeSquare } from './party.ts'
 import { Effect, type Sensor, SensorType, WALL_ORNAMENT_INDICES } from './sensors.ts'
 
-/** Square element types, numbered as DM's C00_ELEMENT_WALL .. C05_ELEMENT_TELEPORTER (no fake walls yet). */
+/** Square element types, numbered as DM's C00_ELEMENT_WALL .. C06_ELEMENT_FAKEWALL. */
 export const Element = {
   Wall: 0,
   Corridor: 1,
@@ -16,6 +16,12 @@ export const Element = {
   Stairs: 3,
   Door: 4,
   Teleporter: 5,
+  /**
+   * A wall that can open (C07 events from sensors), and may be imaginary:
+   * the party and projectiles pass through it while it still looks like a
+   * wall. Open, it looks and acts like corridor.
+   */
+  FakeWall: 6,
 } as const
 export type Element = (typeof Element)[keyof typeof Element]
 
@@ -31,6 +37,10 @@ export const SquareMask = {
   TeleporterVisible: 0x0004,
   /** MASK0x0008_TELEPORTER_OPEN: closed teleporters do nothing. */
   TeleporterOpen: 0x0008,
+  /** MASK0x0001_FAKEWALL_IMAGINARY: the party, projectiles and (sometimes) creatures go through it while closed. */
+  FakeWallImaginary: 0x0001,
+  /** MASK0x0004_FAKEWALL_OPEN. */
+  FakeWallOpen: 0x0004,
 } as const
 
 /** TELEPORTER.A.Scope bits: who it teleports (0 means objects only). */
@@ -358,6 +368,26 @@ export function setSquareAttribute(map: DungeonMap, x: number, y: number, mask: 
   else map.attributes[y][x] &= ~mask
 }
 
+/** A fake wall that is closed (it looks like a wall, imaginary or not). */
+export function isClosedFakeWall(map: DungeonMap, x: number, y: number): boolean {
+  return getSquareType(map, x, y) === Element.FakeWall && !(getSquareAttributes(map, x, y) & SquareMask.FakeWallOpen)
+}
+
+/** A fake wall that is closed and not imaginary: it stops what a wall stops. */
+export function isSolidFakeWall(map: DungeonMap, x: number, y: number): boolean {
+  return getSquareType(map, x, y) === Element.FakeWall && !(getSquareAttributes(map, x, y) & (SquareMask.FakeWallOpen | SquareMask.FakeWallImaginary))
+}
+
+/**
+ * The element a square looks like (F0172's SquareAspect[C0_ELEMENT] for
+ * fake walls): a closed fake wall is drawn as wall, an open one as corridor.
+ */
+export function getSquareAspectType(map: DungeonMap, x: number, y: number): Element {
+  const type = getSquareType(map, x, y)
+  if (type !== Element.FakeWall) return type
+  return getSquareAttributes(map, x, y) & SquareMask.FakeWallOpen ? Element.Corridor : Element.Wall
+}
+
 /** An open pit things fall into (open and not imaginary). */
 export function isOpenPit(map: DungeonMap, x: number, y: number): boolean {
   return getSquareType(map, x, y) === Element.Pit && (getSquareAttributes(map, x, y) & (SquareMask.PitOpen | SquareMask.PitImaginary)) === SquareMask.PitOpen
@@ -451,10 +481,11 @@ export function getRelativeSquareType(
   return getSquareType(map, sq.x, sq.y)
 }
 
-/** Whether the party can enter a square (F0366: walls, and doors more than a quarter closed, block). */
+/** Whether the party can enter a square (F0366: walls, closed fake walls that aren't imaginary, and doors more than a quarter closed, block). */
 export function isPassable(map: DungeonMap, x: number, y: number): boolean {
   const type = getSquareType(map, x, y)
   if (type === Element.Wall) return false
+  if (type === Element.FakeWall) return !isSolidFakeWall(map, x, y)
   if (type === Element.Door) return isDoorPassable(getDoor(map, x, y)!)
   return true
 }

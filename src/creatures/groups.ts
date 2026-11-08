@@ -15,6 +15,8 @@ import {
   getSquareAttributes,
   getSquareType,
   getTeleporter,
+  isClosedFakeWall,
+  isSolidFakeWall,
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
 import { CENTERED_CELL, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
@@ -526,18 +528,18 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
 
   // --- Perception and movement ---------------------------------------------
 
-  /** F0197_GROUP_IsViewPartyBlocked: walls, and doors at least 3/4 closed that creatures can't see through. */
+  /** F0197_GROUP_IsViewPartyBlocked: walls, closed fake walls (imaginary too), and doors at least 3/4 closed that creatures can't see through. */
   private isViewBlocked = (x: number, y: number): boolean => {
     const type = getSquareType(this.map, x, y)
     if (type === Element.Door) {
       const door = getDoor(this.map, x, y)!
       return dmDoorState(door.closed) >= 3 && !door.seeThrough
     }
-    return type === Element.Wall
+    return type === Element.Wall || isClosedFakeWall(this.map, x, y)
   }
 
-  /** F0198_GROUP_IsSmellPartyBlocked: only walls stop smell. */
-  private isSmellBlocked = (x: number, y: number): boolean => getSquareType(this.map, x, y) === Element.Wall
+  /** F0198_GROUP_IsSmellPartyBlocked: only walls and closed fake walls that aren't imaginary stop smell. */
+  private isSmellBlocked = (x: number, y: number): boolean => getSquareType(this.map, x, y) === Element.Wall || isSolidFakeWall(this.map, x, y)
 
   /**
    * Port of F0200_GROUP_GetDistanceToVisibleParty: can the creature (or any
@@ -589,12 +591,13 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
   /**
    * Port of F0202_GROUP_IsMovementPossible: walls and the map edge block,
    * and so do open pits, unless the creature levitates or (when allowed,
-   * for fleeing creatures) the pit is imaginary; wary creatures avoid
+   * for fleeing creatures) the pit is imaginary, and closed fake walls,
+   * unless allowed and imaginary; wary creatures avoid
    * teleporters to maps they can't live on; the party's square blocks (and
    * is noted), a door blocks unless open enough (lower than the creature,
    * for a portcullis) or the creature is non-material, and other groups block.
    */
-  private isMovementPossible(group: Group, x: number, y: number, direction: number, allowImaginaryPits = false): boolean {
+  private isMovementPossible(group: Group, x: number, y: number, direction: number, allowImaginaryPitsAndFakeWalls = false): boolean {
     const info = creatureInfo(group.type)
     const { ctx, party } = this
     ctx.testedDirections[direction] = true
@@ -605,10 +608,12 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const type = getSquareType(map, dest.x, dest.y)
     if (type === Element.Wall || type === Element.Stairs) return false
     const attributes = getSquareAttributes(map, dest.x, dest.y)
+    // A closed fake wall stops creatures, unless it is imaginary and they may cross imaginary pits and fake walls.
+    if (type === Element.FakeWall && !(attributes & SquareMask.FakeWallOpen) && !(attributes & SquareMask.FakeWallImaginary && allowImaginaryPitsAndFakeWalls)) return false
     if (
       type === Element.Pit &&
       attributes & SquareMask.PitOpen &&
-      !(attributes & SquareMask.PitImaginary && allowImaginaryPits) &&
+      !(attributes & SquareMask.PitImaginary && allowImaginaryPitsAndFakeWalls) &&
       !hasAttribute(info, CreatureAttribute.Levitation)
     ) {
       return false
