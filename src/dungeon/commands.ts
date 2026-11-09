@@ -90,10 +90,7 @@ export function executeCommand(map: DungeonMap, party: Party, command: Command, 
   }
   const dest = relativeSquare(party.direction, STEP_FORWARD[arrow], STEP_RIGHT[arrow], party.x, party.y)
   if (getSquareType(map, dest.x, dest.y) === Element.Stairs) {
-    const from = { x: party.x, y: party.y }
-    party.x = dest.x
-    party.y = dest.y
-    mover.takeStairs(from)
+    mover.takeStairs(dest)
     return 'moved'
   }
   // With no champions F0366 doesn't check for groups: the party walks onto one and F0267 deletes it.

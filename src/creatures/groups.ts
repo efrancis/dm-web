@@ -19,7 +19,7 @@ import {
   isSolidFakeWall,
 } from '../dungeon/mockMap.ts'
 import { type Direction, type Party, isCandidate, normalizeDirection, relativeSquare } from '../dungeon/party.ts'
-import { CENTERED_CELL, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
+import { CENTERED_CELL, type CreatureHit, ExplosionType, type ImpactAttack, type Projectile, type ProjectileTargets, type Projectiles } from '../dungeon/projectiles.ts'
 import { type Item, ThingType, WeaponType, iconIndex, itemFromObjectInfoIndex, itemWeight } from '../items/items.ts'
 import type { ObjectPool } from '../items/objectPool.ts'
 import { Slot, Statistic, equip, getSkillLevel } from '../party/champion.ts'
@@ -162,6 +162,11 @@ export interface Group {
 /** C0..C2_OUTCOME of F0190. */
 export const Outcome = { KilledNone: 0, KilledSome: 1, KilledAll: 2 } as const
 export type Outcome = (typeof Outcome)[keyof typeof Outcome]
+
+/** GROUP.Cells (ACTIVE_GROUP.Cells): 2 bits per creature, or C0xFF_SINGLE_CENTERED_CREATURE. */
+function packedCells(group: Group): number {
+  return group.centered ? CENTERED_CELL : group.creatures.reduce((cells, c, i) => cells | (c.cell << (i << 1)), 0)
+}
 
 /** CM1..CM3_EVENT_CREATE_REACTION_EVENT_*: F0209 called directly to schedule a reaction. */
 const Reaction = { PartyIsAdjacent: -1, HitByProjectile: -2, DangerOnSquare: -3 } as const
@@ -1305,7 +1310,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
    * stars thrown at them if nobody died of it: the weapon joins the group's
    * possessions.
    */
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): 'hit' | 'kept' | null {
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): CreatureHit | null {
     const group = this.groupAt(x, y, projectile.mapIndex)
     if (!group) return null
     const ordinal = this.creatureOrdinalInCell(group, cell)
@@ -1313,7 +1318,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
     const info = creatureInfo(group.type)
     if (hasAttribute(info, CreatureAttribute.NonMaterial) && projectile.type !== ExplosionType.HarmNonMaterial) return null
     const attack = Math.trunc((impact.attack << 6) / info.defense)
-    if (!attack) return 'hit'
+    if (!attack) return 'killedNone'
     const outcome = this.damageCreature(group, ordinal - 1, attack + resistanceAdjustedPoisonAttack(group.type, impact.poisonAttack))
     if (outcome !== Outcome.KilledAll && group.mapIndex === this.party.mapIndex) this.processEvent(Reaction.HitByProjectile, x, y, 0)
     const item = projectile.item
@@ -1321,7 +1326,7 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       group.possessions.push(item)
       return 'kept'
     }
-    return 'hit'
+    return outcome === Outcome.KilledAll ? 'killedAll' : outcome === Outcome.KilledSome ? 'killedSome' : 'killedNone'
   }
 
   /**
@@ -1676,7 +1681,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
               if (criteria & 0x0038) group.centered = true
               else criteria = (group.creatures[0].cell + (criteria & 1 ? 1 : -1)) & 3
             }
+            // Moving within its square (not in front of the party) it may step into a projectile; otherwise it has dodged them.
             if (!(criteria & 0x0038) && distanceToVisibleParty !== 1 && size === CreatureSize.Quarter) {
+              if (this.projectiles.creatureImpacts(group.mapIndex, x, y, packedCells(group)) === 'killedAll') return
               group.centered = false
               group.creatures[0].cell = criteria & 3
             }
@@ -1700,7 +1707,9 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
                 } else {
                   let newCell = ((primary & 1) === (cell & 1) ? cell - 1 : cell + 1) & 3
                   if (!this.creatureOrdinalInCell(group, newCell) || (random(2) && !this.creatureOrdinalInCell(group, (newCell = opposite(newCell))))) {
-                    creature.cell = newCell
+                    const hit = this.projectiles.creatureImpacts(group.mapIndex, x, y, packedCells(group))
+                    if (hit === 'killedAll') return
+                    if (hit !== 'killedSome') creature.cell = newCell
                   }
                 }
                 nextEvent.time += Math.max(1, (info.movementTicks >> 1) + random(2))

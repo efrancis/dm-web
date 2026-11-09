@@ -59,6 +59,8 @@ export interface MoveCreatures {
   deleteGroup(group: Group, dropFixedPossessionsAt: { mapIndex: number; x: number; y: number } | null, soundMode?: SoundMode): void
   /** F0003_MAIN_ProcessNewPartyMap_CPSE: the groups of the old map are deactivated, those of the new one activated. */
   partyChangedMap(oldMapIndex: number): void
+  /** F0176_GROUP_GetCreatureOrdinalInCell: the creature in a cell of the group's square (1-based), or 0. */
+  creatureOrdinalInCell(group: Group, cell: number): number
 }
 
 export interface MoveContext {
@@ -239,6 +241,7 @@ export class Mover {
     const sourceX = party.x
     const sourceY = party.y
     const direction = party.direction
+    this.partyMeetsProjectiles(sourceX, sourceY, { x: destX, y: destY })
     party.x = destX
     party.y = destY
     const end = this.followChain({ kind: 'party', useRope }, sourceMap, destX, destY)
@@ -273,6 +276,18 @@ export class Mover {
     this.arriveParty(end.mapIndex, end.x, end.y, false)
   }
 
+  /**
+   * F0267's F0266 call for the party leaving (`sourceX`, `sourceY`) for
+   * `destination` (null: up or down stairs): its champions run into the
+   * projectiles there and on the way.
+   */
+  private partyMeetsProjectiles(sourceX: number, sourceY: number, destination: { x: number; y: number } | null): void {
+    const { party, projectiles } = this.ctx
+    // F0285_CHAMPION_GetIndexInCell: only living champions occupy a cell.
+    const occupied = [0, 1, 2, 3].map((cell) => party.champions.some((c) => c.cell === cell && c.currentHealth))
+    projectiles.impactsOnMove('champion', occupied, party.mapIndex, { x: sourceX, y: sourceY }, destination)
+  }
+
   /** F0189's F0267 call: a group leaving the dungeon from a square (it died); floor sensors notice. */
   groupLeftSquare(mapIndex: number, x: number, y: number): void {
     this.ctx.sensors.processThingAdditionOrRemoval(mapIndex, x, y, { kind: 'group' }, false, false)
@@ -283,13 +298,20 @@ export class Mover {
    * (F0267 to nowhere: its floor sensors see it go), comes out on the level
    * above or below, facing away from the wall there (F0155), and arrives on
    * the new map's stairs square (F0002 / F0003 then F0267 from nowhere).
-   * `fromX`, `fromY`: the square the party leaves when it steps onto the
-   * stairs from another square (its sensors see it go too).
+   * `onto`: the stairs square when the party steps onto stairs from another
+   * square (it leaves that square first: its sensors see it go too).
+   * Projectiles on each square it leaves hit it (F0266).
    */
-  takeStairs(from?: { x: number; y: number }): void {
+  takeStairs(onto?: { x: number; y: number }): void {
     const { party, sensors, dungeon } = this.ctx
     const mapIndex = party.mapIndex
-    if (from) sensors.processThingAdditionOrRemoval(mapIndex, from.x, from.y, { kind: 'party' }, false, false)
+    if (onto) {
+      this.partyMeetsProjectiles(party.x, party.y, null)
+      sensors.processThingAdditionOrRemoval(mapIndex, party.x, party.y, { kind: 'party' }, false, false)
+      party.x = onto.x
+      party.y = onto.y
+    }
+    this.partyMeetsProjectiles(party.x, party.y, null)
     sensors.processThingAdditionOrRemoval(mapIndex, party.x, party.y, { kind: 'party' }, false, false)
     const stairs = getStairs(dungeon.maps[mapIndex], party.x, party.y)!
     const dest = getLocationAfterLevelChange(dungeon, mapIndex, stairs.up ? -1 : 1, party.x, party.y)
@@ -321,8 +343,13 @@ export class Mover {
    * every 5 ticks, F0265/F0252).
    */
   moveGroup(group: Group, source: { x: number; y: number } | null, destX: number, destY: number): boolean {
-    const { creatures, sensors, party } = this.ctx
+    const { creatures, sensors, party, projectiles } = this.ctx
     const sourceMap = group.mapIndex
+    // F0266: on the party's map, a group leaving its square runs into the projectiles there and on the way.
+    if (source && sourceMap === party.mapIndex && group.creatures.some((c) => c.health)) {
+      const occupied = [0, 1, 2, 3].map((cell) => creatures.creatureOrdinalInCell(group, cell) > 0)
+      if (projectiles.impactsOnMove('creature', occupied, sourceMap, source, { x: destX, y: destY })) return true
+    }
     const levitates = creatures.isLevitating(group)
     const end = this.followChain({ kind: 'group', group }, sourceMap, destX, destY)
     if (end.killed) return true

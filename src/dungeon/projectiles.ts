@@ -53,7 +53,18 @@ export interface Projectile {
   kineticEnergy: number
   attack: number
   readonly stepEnergy: number
+  /** Its next move is a C48_EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS: the party and creatures moving into it aren't hit yet (F0266). */
+  ignoresImpacts?: boolean
 }
+
+/** A square an impact's explosion hurts (F0213's target): where the champion or creature that was hit stands. */
+interface Square {
+  readonly x: number
+  readonly y: number
+}
+
+/** What G0364_i_CreatureDamageOutcome holds after a projectile hit a creature; 'kept': no creature died, and it keeps the thrown weapon (F0215 with a group slot). */
+export type CreatureHit = 'killedNone' | 'killedSome' | 'killedAll' | 'kept'
 
 /** F0217: the potions that explode when thrown, by POTION.Type: Ven (3) and Ful bomb (19). */
 const POTION_EXPLOSIONS: Partial<Record<number, ExplosionType>> = { 3: ExplosionType.PoisonCloud, 19: ExplosionType.Fireball }
@@ -95,8 +106,8 @@ export interface Explosion {
 export interface ProjectileTargets {
   /** F0215_PROJECTILE_Delete for a thrown object: it falls to the floor where the projectile stopped. */
   objectLanded(item: Item, mapIndex: number, x: number, y: number, cell: number): void
-  /** null: no creature there to hit; 'kept': it was hit and keeps the thrown weapon (F0215 with a group slot). */
-  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): 'hit' | 'kept' | null
+  /** F0217's creature case for the creature in `cell` on (x, y): null if there is none there to hit. */
+  hitCreature(projectile: Projectile, x: number, y: number, cell: number, impact: ImpactAttack): CreatureHit | null
   /** F0213: a Fireball or Lightning Bolt explosion burns the creatures on the square it hit. */
   explosionDamage(mapIndex: number, x: number, y: number, attack: number): void
   /** F0220: a Harm Non-Material explosion hurts the non-material creatures on its square. */
@@ -232,6 +243,7 @@ export class Projectiles {
       kineticEnergy: Math.min(kineticEnergy, 255),
       attack,
       stepEnergy,
+      ignoresImpacts: !launcher,
     }
     this.projectiles.push(projectile)
     // Projectiles launched by champions or creatures ignore impacts on their first move; a launcher's can hit at once (G0365).
@@ -241,14 +253,11 @@ export class Projectiles {
 
   /** Port of F0219_PROJECTILE_ProcessEvents48To49_Projectile. */
   private move(p: Projectile, ignoreImpacts: boolean): void {
+    p.ignoresImpacts = false
     if (!ignoreImpacts) {
       // F0217 for a champion, then a creature, in the projectile's cell.
-      if (p.mapIndex === this.party.mapIndex && p.x === this.party.x && p.y === this.party.y && this.hitsChampion(p)) return
-      const hit = this.targets?.hitCreature(p, p.x, p.y, p.cell, getImpactAttack(p))
-      if (hit) {
-        this.impact(p, p.x, p.y, p.cell, true, hit === 'kept')
-        return
-      }
+      if (p.mapIndex === this.party.mapIndex && p.x === this.party.x && p.y === this.party.y && this.hitsChampion(p, p.cell, p)) return
+      if (this.hitsCreature(p, p.cell, p)) return
       if (p.kineticEnergy <= p.stepEnergy) {
         // F0215_PROJECTILE_Delete: a spent spell vanishes; a thrown object drops.
         this.remove(p)
@@ -270,13 +279,14 @@ export class Projectiles {
       (destinationType === Element.FakeWall && isSolidFakeWall(map, destination.x, destination.y)) ||
       (destinationType === Element.Stairs && getSquareType(map, p.x, p.y) === Element.Stairs)
     ) {
-      // The explosion shows on the projectile's square, but its target is the wall: no area damage.
-      this.impact(p, p.x, p.y, p.cell, false)
+      // F0217 with no target: it explodes on its own square.
+      this.impact(p, p.cell, p)
       return
     }
     const cell = ((p.direction & 1) === (p.cell & 1) ? p.cell - 1 : p.cell + 1) & 3
+    // Stopped by a door, it explodes in its new cell, but a thrown object falls in the cell it came from.
     if (!movesToOtherSquare && getSquareType(map, p.x, p.y) === Element.Door && this.hitsDoor(p)) {
-      this.impact(p, p.x, p.y, cell, true)
+      this.impact(p, cell, p)
       return
     }
     p.cell = cell
@@ -291,23 +301,107 @@ export class Projectiles {
   }
 
   /**
-   * F0217_PROJECTILE_HasImpactOccured, champion case: a projectile in a
-   * living champion's cell hits them (an empty cell lets it fly on): they
-   * take the impact in the head or torso, and half the time the poison of
+   * F0217_PROJECTILE_HasImpactOccured, champion case: a projectile hits the
+   * living champion in `cell` (an empty cell lets it fly on): they take
+   * the impact in the head or torso, and half the time the poison of
    * slime or a poison bolt. Then the projectile explodes (a fireball's
-   * blast hurts the whole party, see explode).
+   * blast hurts the whole party, see explode). `target` is the party's
+   * square: the projectile's own, or the one the party is leaving (F0266).
    */
-  private hitsChampion(p: Projectile): boolean {
+  private hitsChampion(p: Projectile, cell: number, target: Square): boolean {
     const { party } = this
     // F0285_CHAMPION_GetIndexInCell.
-    const championIndex = party.champions.findIndex((c) => c.cell === p.cell && c.currentHealth)
+    const championIndex = party.champions.findIndex((c) => c.cell === cell && c.currentHealth)
     if (championIndex < 0) return false
     const impact = getImpactAttack(p)
     const champion = party.champions[championIndex]
     const damage = isCandidate(party, championIndex) ? 0 : addPendingDamage(champion, impact.attack, WOUND_HEAD | WOUND_TORSO, impact.attackType)
     if (damage && impact.poisonAttack && random(2)) poisonChampion(this.engine, party, championIndex, impact.poisonAttack)
-    this.impact(p, p.x, p.y, p.cell, true)
+    this.impact(p, cell, target)
     return true
+  }
+
+  /** F0217_PROJECTILE_HasImpactOccured, creature case: the creature in `cell` on `target` (see ProjectileTargets.hitCreature); then the projectile explodes. */
+  private hitsCreature(p: Projectile, cell: number, target: Square): CreatureHit | null {
+    const hit = this.targets?.hitCreature(p, target.x, target.y, cell, getImpactAttack(p)) ?? null
+    if (hit) this.impact(p, cell, target, hit === 'kept')
+    return hit
+  }
+
+  /**
+   * Port of F0266_MOVE_IsKilledByProjectileImpact: the party or a group
+   * (`occupied`: which cells of its square have a champion or creature)
+   * moving from `source` to `destination` (null: off the map, by stairs)
+   * runs into the projectiles on its square, except those just launched.
+   * Moving to an adjacent square, those in its front cells also hit what
+   * is behind them, and those in the destination's back cells what is
+   * in front of them, so nothing passes through a projectile. Returns
+   * whether the group was killed.
+   */
+  impactsOnMove(occupant: 'champion' | 'creature', occupied: readonly boolean[], mapIndex: number, source: Square, destination: Square | null): boolean {
+    // By projectile cell, the cell of the champion or creature it would hit (-1: none).
+    const cells = occupied.map((o, cell) => (o ? cell : -1))
+    let destinationCells: number[] | null = null
+    if (destination && Math.abs(source.x - destination.x) + Math.abs(source.y - destination.y) === 1) {
+      const primary = destination.y < source.y ? 0 : destination.x > source.x ? 1 : destination.y > source.y ? 2 : 3
+      const secondary = (primary + 1) & 3
+      destinationCells = [-1, -1, -1, -1]
+      destinationCells[(primary + 3) & 3] = cells[primary]
+      destinationCells[(secondary + 1) & 3] = cells[secondary]
+      if (destinationCells.every((c) => c < 0)) destinationCells = null
+      if (cells[primary] < 0) cells[primary] = cells[(primary + 3) & 3]
+      if (cells[secondary] < 0) cells[secondary] = cells[(secondary + 1) & 3]
+    }
+    // After each impact the square's projectiles are looked at again from the first.
+    const hitsOn = (square: Square, cellsHit: readonly number[]): boolean => {
+      let hit: CreatureHit | boolean | null
+      do {
+        hit = null
+        for (const p of this.projectiles) {
+          if (p.mapIndex !== mapIndex || p.x !== square.x || p.y !== square.y || p.ignoresImpacts || cellsHit[p.cell] < 0) continue
+          const cell = cellsHit[p.cell]
+          hit = occupant === 'champion' ? this.hitsChampion(p, cell, source) : this.hitsCreature(p, cell, source)
+          if (!hit) continue
+          this.deleteEvent(p)
+          if (hit === 'killedAll') return true
+          break
+        }
+      } while (hit)
+      return false
+    }
+    if (hitsOn(source, cells)) return true
+    return destinationCells !== null && hitsOn(destination!, destinationCells)
+  }
+
+  /**
+   * Port of F0218_PROJECTILE_GetImpactCount for a creature: the projectiles
+   * in `cell` on (x, y) hit the creature there, until one kills the whole
+   * group. Returns what the last impact did to the group (null: none hit).
+   * F0209 passes GROUP.Cells, which only matches a cell for a lone creature
+   * (BUG0_70).
+   */
+  creatureImpacts(mapIndex: number, x: number, y: number, cell: number): CreatureHit | null {
+    let last: CreatureHit | null = null
+    let hit: CreatureHit | null
+    do {
+      hit = null
+      for (const p of this.projectiles) {
+        if (p.mapIndex !== mapIndex || p.x !== x || p.y !== y || p.cell !== cell) continue
+        if (!(hit = this.hitsCreature(p, cell, p))) continue
+        this.deleteEvent(p)
+        last = hit
+        if (hit === 'killedAll') return last
+        break
+      }
+    } while (hit)
+    return last
+  }
+
+  /** F0214_PROJECTILE_DeleteEvent: a projectile stopped by something moving into it doesn't move again. */
+  private deleteEvent(p: Projectile): void {
+    this.engine.timeline.deleteWhere(
+      (e) => (e.eventType === EventType.MoveProjectile || e.eventType === EventType.MoveProjectileIgnoreImpacts) && (e.payload as { projectile: Projectile }).projectile === p,
+    )
   }
 
   /**
@@ -342,50 +436,51 @@ export class Projectiles {
 
   /**
    * F0217's impact: the projectile stops and F0213_EXPLOSION_Create puts an
-   * explosion where it hit, as strong as the projectile's remaining kinetic
-   * energy. Slime only hurts what it hits, with no explosion; lightning
-   * explodes at half strength, a poison bolt at a quarter, for one
-   * tick; poison clouds centre.
-   * Fireball and lightning explosions also burn the creatures on their
-   * target square (`damagesSquare`; not when the target was a wall).
+   * explosion in `cell` of its square, as strong as the projectile's
+   * remaining kinetic energy. Slime only hurts what it hits, with no
+   * explosion; lightning explodes at half strength, a poison bolt at a
+   * quarter, for one tick; poison clouds centre. Fireball and lightning
+   * explosions also burn the party or creatures on the `target` square.
+   * A thrown object falls in the projectile's own cell (F0215).
    */
-  private impact(p: Projectile, x: number, y: number, cell: number, damagesSquare: boolean, keptByCreature = false): void {
+  private impact(p: Projectile, cell: number, target: Square, keptByCreature = false): void {
     this.remove(p)
+    const { x, y } = p
     // A thrown Ven potion or Ful bomb explodes with its power (a poison cloud, a fireball); the flask is gone.
     const potionExplosion = p.item?.thingType === ThingType.Potion ? POTION_EXPLOSIONS[p.item.type] : undefined
     if (potionExplosion !== undefined) {
       this.releaseThing(ThingType.Potion)
-      this.explode(p.mapIndex, x, y, cell, potionExplosion, p.item!.power ?? 0, damagesSquare)
+      this.explode(p.mapIndex, x, y, cell, potionExplosion, p.item!.power ?? 0, target)
       return
     }
     if (p.item || p.type === ExplosionType.Slime) {
       // No explosion: a thud, metallic for weapons.
       const sound = p.item?.thingType === ThingType.Weapon ? Sound.MetallicThud : Sound.WoodenThud
       requestPlaySound(sound, p.mapIndex, p.x, p.y, SoundMode.PlayIfPrioritized)
-      if (p.item && !keptByCreature) this.targets?.objectLanded(p.item, p.mapIndex, x, y, cell)
+      if (p.item && !keptByCreature) this.targets?.objectLanded(p.item, p.mapIndex, x, y, p.cell)
       return
     }
     let attack = p.kineticEnergy
     if (p.type === ExplosionType.PoisonBolt && !(attack >>= 2)) return
     if (p.type === ExplosionType.LightningBolt && !(attack >>= 1)) return
-    this.explode(p.mapIndex, x, y, cell, p.type!, attack, damagesSquare)
+    this.explode(p.mapIndex, x, y, cell, p.type!, attack, target)
   }
 
   /** F0213_EXPLOSION_Create where a projectile hit: poison clouds centre; fireball and lightning explosions burn the target square's party or creatures. */
-  private explode(mapIndex: number, x: number, y: number, cell: number, type: ExplosionType, attack: number, damagesSquare: boolean): void {
+  private explode(mapIndex: number, x: number, y: number, cell: number, type: ExplosionType, attack: number, target: Square): void {
     const explosionCell = type === ExplosionType.PoisonCloud ? CENTERED_CELL : cell
     const explosion: Explosion = { mapIndex, x, y, cell: explosionCell, type, attack }
     this.explosions.push(explosion)
     this.engine.schedule(1, EventType.Explosion, { explosion })
     playExplosionSound(explosion)
-    if (damagesSquare && (type === ExplosionType.Fireball || type === ExplosionType.LightningBolt)) {
+    if (type === ExplosionType.Fireball || type === ExplosionType.LightningBolt) {
       let areaAttack = (attack >> 1) + 1
       areaAttack += random(areaAttack) + 1
       if (type === ExplosionType.Fireball || (areaAttack >>= 1)) {
         const { party } = this
         // On the party's square the blast burns every champion, anywhere on the body.
-        if (mapIndex === party.mapIndex && x === party.x && y === party.y) damageAllChampions(party, areaAttack, ALL_WOUNDS, AttackType.Fire)
-        else this.targets?.explosionDamage(mapIndex, x, y, areaAttack)
+        if (mapIndex === party.mapIndex && target.x === party.x && target.y === party.y) damageAllChampions(party, areaAttack, ALL_WOUNDS, AttackType.Fire)
+        else this.targets?.explosionDamage(mapIndex, target.x, target.y, areaAttack)
       }
     }
   }
