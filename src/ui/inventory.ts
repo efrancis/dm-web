@@ -2,7 +2,7 @@ import type { A36MData } from '../data/a36m.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { TEXTS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
-import { type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
+import { ICON_COMPASS_NORTH, ICON_COMPASS_WEST, type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
 import { clickOnSlot } from '../items/leaderHand.ts'
 import { type Champion, SLOT_COUNT, Skill, Slot, Statistic, getSkillLevel } from '../party/champion.ts'
 import { CHEST_SLOT_COUNT, FIRST_CHEST_SLOT, closeChest, getChestSlot, getOpenChest, openAndFillChest } from '../items/chest.ts'
@@ -80,7 +80,10 @@ const Graphic = {
   PanelResurrectReincarnate: 40,
 } as const
 /** Text indices (DEFS.H C<nn>_). */
-const Text = { Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, KilogramWithPeriod: 39, Kilogram: 40, FirstStatisticName: 41, Health: 48 } as const
+/** G2013_ai_DirectionNames: the text of each direction (NORTH, EAST, SOUTH, WEST). */
+const DIRECTION_TEXTS = [22, 24, 23, 25] as const
+
+const Text = { PartyFacing: 21, Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, KilogramWithPeriod: 39, Kilogram: 40, FirstStatisticName: 41, Health: 48 } as const
 /** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
 const SKILL_LEVEL_NAMES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
 const BASE_SKILL_NAMES = [0, 1, 3, 2]
@@ -475,7 +478,8 @@ export class InventoryView {
       name = `${String.fromCharCode(FIRST_POWER_SYMBOL_CHARACTER + Math.trunc((item.power ?? 0) / 40))} ${name}`
     }
     v.printZone(Zone.ObjectName, COLOR_LIGHTEST_GRAY, COLOR_DARKEST_GRAY, name)
-    drawIconInZone(v, data, Zone.ObjectDescriptionIcon, iconIndex(item))
+    const icon = iconIndex(item)
+    drawIconInZone(v, data, Zone.ObjectDescriptionIcon, icon)
     const { x } = topLeft(v, Zone.ObjectDescription)
     let y = OBJECT_ATTRIBUTES_Y
     const describe = (text: string) => {
@@ -484,8 +488,10 @@ export class InventoryView {
         y += LINE_HEIGHT
       }
     }
+    // A compass tells where the party faces (the icon is C000 + the direction).
+    if (icon >= ICON_COMPASS_NORTH && icon <= ICON_COMPASS_WEST) describe(TEXTS[Text.PartyFacing] + TEXTS[DIRECTION_TEXTS[icon - ICON_COMPASS_NORTH]])
     // MASK0x0001_DESCRIPTION_CONSUMABLE: food and drinkable potions have bit 0 of their allowed slots set (F0336).
-    if ((item.thingType === ThingType.Junk || item.thingType === ThingType.Potion) && objectInfo(item).allowedSlots & 0x0001) describe(`(${TEXTS[Text.Consumable]})`)
+    else if ((item.thingType === ThingType.Junk || item.thingType === ThingType.Potion) && objectInfo(item).allowedSlots & 0x0001) describe(`(${TEXTS[Text.Consumable]})`)
     const weight = itemWeight(item)
     const kilos = Math.trunc(weight / 10)
     describe(TEXTS[Text.Weighs] + kilos + TEXTS[Text.DecimalSeparator] + (weight - kilos * 10) + TEXTS[Text.KilogramWithPeriod])

@@ -124,6 +124,16 @@ export function itemFromObjectType(type: number): Item | null {
   return null
 }
 
+/** C000_ICON_JUNK_COMPASS_NORTH .. C003_ICON_JUNK_COMPASS_WEST: + the party direction. */
+export const ICON_COMPASS_NORTH = 0
+export const ICON_COMPASS_WEST = 3
+
+/** G0308_i_PartyDirection, which the compass shows: set once by the game. */
+let compassParty: { readonly direction: number } = { direction: 0 }
+export function setCompassParty(party: { readonly direction: number }): void {
+  compassParty = party
+}
+
 /** C030_ICON_SCROLL_SCROLL_OPEN: + 1 for a closed scroll. */
 export const ICON_SCROLL_OPEN = 30
 /** C144_ICON_CONTAINER_CHEST_CLOSED: + 1 is the open chest. */
@@ -149,11 +159,13 @@ export const isTorch = (item: Item | null): item is Item => {
 /**
  * F0033_OBJECT_GetIconIndex: a lit torch shows how much it has burnt, a
  * full waterskin, a worn Illumulet or Jewel Symal, a charged weapon and a
- * closed scroll have their own icon. (The compass doesn't exist yet.)
+ * closed scroll have their own icon, and the compass points where the
+ * party faces.
  */
 export function iconIndex(item: Item): number {
   const icon = objectInfo(item).iconIndex
   const charges = item.chargeCount ?? 0
+  if (icon === ICON_COMPASS_NORTH) return icon + compassParty.direction
   if (icon === ICON_TORCH_UNLIT) return item.lit ? icon + CHARGE_COUNT_TO_TORCH_TYPE[charges] : icon
   if (icon === ICON_WATER || icon === ICON_JEWEL_SYMAL_UNEQUIPPED || icon === ICON_ILLUMULET_UNEQUIPPED) return charges ? icon + 1 : icon
   if (ICONS_EMPTY_CHARGED_WEAPON.includes(icon)) return charges ? icon + 1 : icon

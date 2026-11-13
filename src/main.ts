@@ -16,7 +16,7 @@ import { SensorType, Sensors } from './dungeon/sensors.ts'
 import { TORCH_BURN_INTERVAL_MASK, decreaseTorchesLightPower, dungeonViewPaletteIndex, registerLightEvents } from './magic/light.ts'
 import { SYMBOL_STEP_NAMES, runeSequenceName } from './magic/runes.ts'
 import { getSpellFromSymbols } from './magic/spells.ts'
-import { itemName, leaderHandObjectName } from './items/items.ts'
+import { itemName, leaderHandObjectName, setCompassParty } from './items/items.ts'
 import { closeChest } from './items/chest.ts'
 import { clickOnSlot } from './items/leaderHand.ts'
 import { CreatureAttribute, creatureInfo, hasAttribute } from './creatures/creatureInfo.ts'
@@ -157,6 +157,7 @@ registerPoisonEvents(engine, party)
 registerPartySpellEvents(engine, party)
 registerHideDamageEvents(engine, party)
 setShieldingParty(party)
+setCompassParty(party)
 
 const paletteIndex = () => dungeonViewPaletteIndex(partyMap().difficulty, party)
 const experience: ExperienceContext = {
