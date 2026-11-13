@@ -619,12 +619,12 @@ const STEP_Y = [-1, 0, 1, 0] as const
 function itemOf(dat: DungeonDat, thing: ThingRef): Item | null {
   switch (thing.type) {
     case DatThingType.Weapon: {
-      const { type, chargeCount, lit, doNotDiscard } = dat.things.weapons[thing.index]
-      return { thingType: ThingType.Weapon, type, chargeCount, lit, doNotDiscard }
+      const { type, chargeCount, lit, doNotDiscard, cursed, poisoned, broken } = dat.things.weapons[thing.index]
+      return { thingType: ThingType.Weapon, type, chargeCount, lit, doNotDiscard, cursed, poisoned, broken }
     }
     case DatThingType.Armour: {
-      const { type, chargeCount, doNotDiscard } = dat.things.armours[thing.index]
-      return { thingType: ThingType.Armour, type, chargeCount, doNotDiscard }
+      const { type, chargeCount, doNotDiscard, cursed, broken } = dat.things.armours[thing.index]
+      return { thingType: ThingType.Armour, type, chargeCount, doNotDiscard, cursed, broken }
     }
     case DatThingType.Junk: {
       const { type, chargeCount, doNotDiscard } = dat.things.junks[thing.index]

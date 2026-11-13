@@ -2,7 +2,7 @@ import { random } from '../core/random.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { EventType } from '../core/timeline.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
-import { ICON_WATER, type Item, PotionType, ThingType, iconIndex, itemWeight, objectInfo } from '../items/items.ts'
+import { ICON_WATER, ICON_WATERSKIN, type Item, PotionType, ThingType, iconIndex, itemWeight, objectInfo } from '../items/items.ts'
 import { removeObjectFromLeaderHand } from '../items/leaderHand.ts'
 import { type Champion, Statistic } from './champion.ts'
 import { unpoisonChampion } from './poison.ts'
@@ -20,7 +20,6 @@ const FOOD_AMOUNTS = [500, 600, 650, 820, 550, 350, 990, 1400]
 const ICON_APPLE = 168
 const ICON_IRON_KEY = 176
 /** C009_ICON_JUNK_WATERSKIN (the full one). */
-const ICON_WATERSKIN = ICON_WATER + 1
 /** OBJECT_INFO.AllowedSlots MASK0x0001_MOUTH. */
 const MASK_MOUTH = 0x0001
 /** What a drink of water (800) and food can bring Water and Food up to. */

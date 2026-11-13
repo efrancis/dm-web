@@ -2,7 +2,7 @@ import type { A36MData } from '../data/a36m.ts'
 import type { TickEngine } from '../core/tickEngine.ts'
 import { TEXTS } from '../data/tables.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
-import { ICON_COMPASS_NORTH, ICON_COMPASS_WEST, type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
+import { ICON_COMPASS_NORTH, ICON_COMPASS_WEST, ICON_TORCH_LIT, ICON_TORCH_UNLIT, ICON_WATER, ICON_WATERSKIN, type Item, ThingType, iconIndex, itemWeight, objectInfo, panelObjectName } from '../items/items.ts'
 import { clickOnSlot } from '../items/leaderHand.ts'
 import { type Champion, SLOT_COUNT, Skill, Slot, Statistic, getSkillLevel } from '../party/champion.ts'
 import { CHEST_SLOT_COUNT, FIRST_CHEST_SLOT, closeChest, getChestSlot, getOpenChest, openAndFillChest } from '../items/chest.ts'
@@ -83,7 +83,7 @@ const Graphic = {
 /** G2013_ai_DirectionNames: the text of each direction (NORTH, EAST, SOUTH, WEST). */
 const DIRECTION_TEXTS = [22, 24, 23, 25] as const
 
-const Text = { PartyFacing: 21, Consumable: 26, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, KilogramWithPeriod: 39, Kilogram: 40, FirstStatisticName: 41, Health: 48 } as const
+const Text = { PartyFacing: 21, Consumable: 26, Poisoned: 27, Broken: 28, Cursed: 29, And: 30, BurntOut: 31, WaterskinEmpty: 32, LoadLabel: 36, Weighs: 37, DecimalSeparator: 38, KilogramWithPeriod: 39, Kilogram: 40, FirstStatisticName: 41, Health: 48 } as const
 /** G2014_ai_SkillLevelNames (levels 2-16) and G2015_ai_BaseSkillNames: text indices. */
 const SKILL_LEVEL_NAMES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
 const BASE_SKILL_NAMES = [0, 1, 3, 2]
@@ -454,7 +454,7 @@ export class InventoryView {
    * Port of F0342_INVENTORY_DrawPanel_Object for weapons, armour, potions and junk:
    * the icon in its circle, the name, then whether it is consumable and
    * what it weighs, in lines of up to 18 characters (F0335), and the eye
-   * (F0339). Cursed, poisoned and broken objects don't exist yet.
+   * (F0339).
    */
   private drawObjectPanel(item: Item): void {
     const { viewport: v, data } = this
@@ -488,10 +488,19 @@ export class InventoryView {
         y += LINE_HEIGHT
       }
     }
-    // A compass tells where the party faces (the icon is C000 + the direction).
-    if (icon >= ICON_COMPASS_NORTH && icon <= ICON_COMPASS_WEST) describe(TEXTS[Text.PartyFacing] + TEXTS[DIRECTION_TEXTS[icon - ICON_COMPASS_NORTH]])
-    // MASK0x0001_DESCRIPTION_CONSUMABLE: food and drinkable potions have bit 0 of their allowed slots set (F0336).
-    else if ((item.thingType === ThingType.Junk || item.thingType === ThingType.Potion) && objectInfo(item).allowedSlots & 0x0001) describe(`(${TEXTS[Text.Consumable]})`)
+    // MASK0x0001_DESCRIPTION_CONSUMABLE .. MASK0x0008_DESCRIPTION_CURSED, as F0336 lists them.
+    const attributes: boolean[] = []
+    if (item.thingType === ThingType.Weapon) {
+      attributes.push(false, !!item.poisoned, !!item.broken, !!item.cursed)
+      if (icon >= ICON_TORCH_UNLIT && icon <= ICON_TORCH_LIT && !item.chargeCount) describe(TEXTS[Text.BurntOut])
+    } else if (item.thingType === ThingType.Armour) attributes.push(false, false, !!item.broken, !!item.cursed)
+    // A compass tells where the party faces (the icon is C000 + the direction), a waterskin how full it is.
+    else if (icon >= ICON_COMPASS_NORTH && icon <= ICON_COMPASS_WEST) describe(TEXTS[Text.PartyFacing] + TEXTS[DIRECTION_TEXTS[icon - ICON_COMPASS_NORTH]])
+    else if (icon >= ICON_WATER && icon <= ICON_WATERSKIN) describe(TEXTS[Text.WaterskinEmpty + (item.chargeCount ?? 0)])
+    // Food and drinkable potions have bit 0 of their allowed slots set.
+    else attributes.push((objectInfo(item).allowedSlots & 0x0001) !== 0)
+    const names = [Text.Consumable, Text.Poisoned, Text.Broken, Text.Cursed].filter((_, bit) => attributes[bit]).map((text) => TEXTS[text])
+    if (names.length) describe(`(${names.length > 1 ? names.slice(0, -1).join(', ') + TEXTS[Text.And] + names.at(-1) : names[0]})`)
     const weight = itemWeight(item)
     const kilos = Math.trunc(weight / 10)
     describe(TEXTS[Text.Weighs] + kilos + TEXTS[Text.DecimalSeparator] + (weight - kilos * 10) + TEXTS[Text.KilogramWithPeriod])

@@ -1183,6 +1183,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
       if (possession & 0x8000 && random(2)) continue
       const item = itemFromObjectInfoIndex(possession & 0x7fff)
       if (item.thingType === ThingType.Weapon) weaponDropped = true
+      // An Animated Armour's armour and sword are cursed (the flag is set whatever the object type).
+      if (type === CreatureType.AnimatedArmour) item.cursed = true
       if (!this.objects.getUnusedThing(item.thingType, this.dungeon, this.party)) continue
       const dropCell = cell === CENTERED_CELL || !random(4) ? random(4) : cell
       this.mover.placeObject(item, mapIndex, x, y, dropCell)

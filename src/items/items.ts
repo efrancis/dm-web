@@ -21,6 +21,12 @@ export interface Item {
    * Jewel Symal is worn at the neck (F0300 / F0301).
    */
   chargeCount?: number
+  /** WEAPON.Cursed / ARMOUR.Cursed: from the dungeon file, or dropped by an Animated Armour (F0186). */
+  cursed?: boolean
+  /** WEAPON.Poisoned (only from the dungeon file). */
+  poisoned?: boolean
+  /** WEAPON.Broken / ARMOUR.Broken (only from the dungeon file). */
+  broken?: boolean
   /** WEAPON.Lit: only for torches, set while held in a hand (F0300 / F0301). */
   lit?: boolean
   /** POTION.Power (0-255): how strong a potion is, 40 per power rune (F0412). Absent = 0. */
@@ -140,10 +146,11 @@ export const ICON_SCROLL_OPEN = 30
 export const ICON_CHEST_CLOSED = 144
 
 /** C004_ICON_WEAPON_TORCH_UNLIT .. C007_ICON_WEAPON_TORCH_LIT. */
-const ICON_TORCH_UNLIT = 4
-const ICON_TORCH_LIT = 7
-/** C008_ICON_JUNK_WATER, C010_ICON_JUNK_JEWEL_SYMAL_UNEQUIPPED, C012_ICON_JUNK_ILLUMULET_UNEQUIPPED: the next icon is the full / worn one. */
+export const ICON_TORCH_UNLIT = 4
+export const ICON_TORCH_LIT = 7
+/** C008_ICON_JUNK_WATER (an empty waterskin), C009_ICON_JUNK_WATERSKIN (a full one), C010_ICON_JUNK_JEWEL_SYMAL_UNEQUIPPED, C012_ICON_JUNK_ILLUMULET_UNEQUIPPED: the next icon is the full / worn one. */
 export const ICON_WATER = 8
+export const ICON_WATERSKIN = 9
 export const ICON_JEWEL_SYMAL_UNEQUIPPED = 10
 export const ICON_ILLUMULET_UNEQUIPPED = 12
 /** C014 Flamitt, C016 Eye of Time, C018 Stormring, C020 Staff of Claws, C023 Bolt Blade / Storm, C025 Fury / Ra Blade: _EMPTY, the next icon is charged. */
