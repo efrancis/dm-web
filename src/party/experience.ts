@@ -43,12 +43,12 @@ export function addSkillExperience(ctx: ExperienceContext, championIndex: number
   if (difficulty) experience *= difficulty
   const champion = party.champions[championIndex]
   const baseSkill = skill >= SKILL_SWING ? (skill - SKILL_SWING) >> 2 : skill
-  const levelBefore = getSkillLevel(champion, baseSkill, true)
+  const levelBefore = getSkillLevel(champion, baseSkill, true, true)
   if (skill >= SKILL_SWING && party.lastCreatureAttackTime > gameTime - 25) experience <<= 1
   champion.skillExperience[skill] += experience
   if (champion.temporaryExperience[skill] < 32000) champion.temporaryExperience[skill] += Math.min(Math.max(experience >> 3, 1), 100)
   if (skill >= SKILL_SWING) champion.skillExperience[baseSkill] += experience
-  let levelAfter = getSkillLevel(champion, baseSkill, true)
+  let levelAfter = getSkillLevel(champion, baseSkill, true, true)
   if (levelAfter <= levelBefore) return
 
   const baseSkillLevel = levelAfter

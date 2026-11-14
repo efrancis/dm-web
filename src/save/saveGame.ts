@@ -6,9 +6,10 @@ import type { Dungeon } from '../dungeon/mockMap.ts'
 import { NO_CHAMPION, type Party } from '../dungeon/party.ts'
 import type { Explosion, Projectile, Projectiles } from '../dungeon/projectiles.ts'
 import type { Sensor } from '../dungeon/sensors.ts'
-import type { FloorItem } from '../items/items.ts'
+import { type FloorItem, iconIndex } from '../items/items.ts'
 import type { ObjectPool, ObjectPoolSnapshot } from '../items/objectPool.ts'
 import { closeChest, forgetOpenChest } from '../items/chest.ts'
+import { applyObjectModifiers } from '../party/champion.ts'
 import { resetRest } from '../party/rest.ts'
 import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
 
@@ -27,7 +28,9 @@ import { type EncodedGraph, decodeGraph, encodeGraph } from './graph.ts'
  */
 
 /** Bump when the saved state changes shape; older saves are refused. */
-export const SAVE_FORMAT_VERSION = 5
+export const SAVE_FORMAT_VERSION = 6
+/** Version 5 saves have the same shape, but their champions' statistics lack the modifiers of what they wear (F0299): loading adds them. */
+const SAVE_FORMAT_VERSION_WITHOUT_OBJECT_MODIFIERS = 5
 const FORMAT = 'dm-web saved game'
 /** The only dungeon saves are for: Amiga 3.6's DUNGEON.DAT. */
 const DUNGEON = 'A36M'
@@ -119,7 +122,7 @@ export function saveGame(ctx: SaveContext, gameId: number): SavedGame {
 export function checkSavedGame(file: unknown): 'damaged' | 'other game' | null {
   const save = file as Partial<SavedGame> | null
   if (!save || typeof save !== 'object' || save.format !== FORMAT) return 'damaged'
-  if (save.dungeon !== DUNGEON || save.version !== SAVE_FORMAT_VERSION) return 'other game'
+  if (save.dungeon !== DUNGEON || save.version !== SAVE_FORMAT_VERSION && save.version !== SAVE_FORMAT_VERSION_WITHOUT_OBJECT_MODIFIERS) return 'other game'
   if (!save.state || !Array.isArray(save.state.table)) return 'damaged'
   return null
 }
@@ -147,6 +150,9 @@ export function loadGame(ctx: SaveContext, save: SavedGame): void {
   for (const champion of party.champions) {
     champion.damageShown ??= 0
     champion.hideDamageReceivedEvent ??= null
+    if (save.version === SAVE_FORMAT_VERSION_WITHOUT_OBJECT_MODIFIERS) {
+      champion.slots.forEach((item, slot) => item && applyObjectModifiers(champion, slot, iconIndex(item), 1, item))
+    }
   }
   party.scents ??= []
   party.scentStrengths ??= []

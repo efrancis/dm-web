@@ -268,7 +268,7 @@ export class Endgame {
       const separator = ',;-'.includes(champion.title[0]) ? 0 : CHARACTER_WIDTH
       print(87 + CHARACTER_WIDTH * champion.name.length + separator, y++, Color.Gold, champion.title)
       for (let skill = 0; skill <= 3; skill++) {
-        const level = Math.min(16, getSkillLevel(champion, skill, true))
+        const level = Math.min(16, getSkillLevel(champion, skill, true, true))
         if (level === 1) continue
         print(105, (y += 8), Color.LightestGray, `${TEXTS[SKILL_LEVEL_NAMES[level - 2]]} ${TEXTS[BASE_SKILL_NAMES[skill]]}`)
       }

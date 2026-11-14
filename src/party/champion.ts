@@ -3,7 +3,7 @@ import type { Direction } from '../dungeon/party.ts'
 import { LIGHT_POWER_TO_LIGHT_AMOUNT } from '../data/tables.ts'
 import { isPartyResting } from './rest.ts'
 import { closeChest, getOpenChest } from '../items/chest.ts'
-import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, ThingType, isTorch, objectType } from '../items/items.ts'
+import { ICON_ILLUMULET_UNEQUIPPED, ICON_JEWEL_SYMAL_UNEQUIPPED, type Item, ThingType, iconIndex, isTorch, objectType } from '../items/items.ts'
 
 /**
  * Champion record: the gameplay subset of ReDMCSB's CHAMPION struct (DEFS.H).
@@ -108,13 +108,13 @@ export type Statistic = (typeof Statistic)[keyof typeof Statistic]
 export const Skill = { Fighter: 0, Ninja: 1, Priest: 2, Wizard: 3 } as const
 
 /**
- * Port of F0303_CHAMPION_GetSkillLevel, without object modifiers (the
- * Firestaff, pendants, ...). Temporary experience counts unless
- * `ignoreTemporaryExperience`. A hidden skill (4-19) averages its experience
+ * Port of F0303_CHAMPION_GetSkillLevel. Temporary experience counts unless
+ * `ignoreTemporaryExperience`, object modifiers unless
+ * `ignoreObjectModifiers`. A hidden skill (4-19) averages its experience
  * with its base class; level 1 below 500, +1 per doubling. While the party
  * rests every skill is level 1.
  */
-export function getSkillLevel(champion: Champion, skill: number, ignoreTemporaryExperience = false): number {
+export function getSkillLevel(champion: Champion, skill: number, ignoreTemporaryExperience = false, ignoreObjectModifiers = false): number {
   if (isPartyResting()) return 1
   const total = (s: number) => champion.skillExperience[s] + (ignoreTemporaryExperience ? 0 : champion.temporaryExperience[s])
   let experience = total(skill)
@@ -126,7 +126,126 @@ export function getSkillLevel(champion: Champion, skill: number, ignoreTemporary
     experience >>= 1
     level++
   }
+  if (ignoreObjectModifiers) return level
+  const actionHandIcon = slotIconIndex(champion, Slot.ActionHand)
+  if (actionHandIcon === ICON_FIRESTAFF) level++
+  else if (actionHandIcon === ICON_FIRESTAFF_COMPLETE) level += 2
+  const neckIcon = slotIconIndex(champion, Slot.Neck)
+  switch (skill) {
+    case Skill.Wizard:
+      if (neckIcon === ICON_PENDANT_FERAL) level++
+      break
+    case SKILL_DEFEND:
+      if (neckIcon === ICON_EKKHARD_CROSS) level++
+      break
+    case SKILL_HEAL:
+      // The Gem of Ages and the Sceptre of Lyf don't add up.
+      if (neckIcon === ICON_GEM_OF_AGES || actionHandIcon === ICON_SCEPTRE_OF_LYF) level++
+      break
+    case SKILL_INFLUENCE:
+      if (neckIcon === ICON_MOONSTONE) level++
+      break
+  }
   return level
+}
+
+/** C13_SKILL_HEAL, C14_SKILL_INFLUENCE, C15_SKILL_DEFEND. */
+const SKILL_HEAL = 13
+const SKILL_INFLUENCE = 14
+const SKILL_DEFEND = 15
+
+/** The icons F0299 and F0303 look for (DEFS.H C0nn_ICON_*). */
+const ICON_STAFF_OF_CLAWS_EMPTY = 20
+const ICON_STAFF_OF_CLAWS_FULL = 22
+const ICON_FIRESTAFF = 27
+const ICON_FIRESTAFF_COMPLETE = 28
+const ICON_DELTA_SIDE_SPLITTER = 38
+const ICON_VORPAL_BLADE = 40
+const ICON_THE_INQUISITOR_DRAGON_FANG = 41
+const ICON_MACE_OF_ORDER = 45
+const ICON_STAFF = 58
+const ICON_SCEPTRE_OF_LYF = 66
+const ICON_CLOAK_OF_NIGHT = 81
+const ICON_CROWN_OF_NERRA = 104
+const ICON_GEM_OF_AGES = 120
+const ICON_EKKHARD_CROSS = 121
+const ICON_MOONSTONE = 122
+const ICON_PENDANT_FERAL = 124
+const ICON_RABBITS_FOOT = 137
+const ICON_DEXHELM = 140
+const ICON_FLAMEBAIN = 141
+const ICON_POWERTOWERS = 142
+
+/** F0299's Mana boost per staff in the action hand, C058_ICON_WEAPON_STAFF .. C066_ICON_WEAPON_SCEPTRE_OF_LYF. */
+const STAFF_MANA_MODIFIERS = [2, 1, 6, 4, 10, 8, 16, 7, 5]
+
+/** C8_STATISTIC_MANA: F0299's stand-in index for the maximum mana. */
+const MANA = 8
+
+/** F0033_OBJECT_GetIconIndex of a champion's slot: -1 (CM1_ICON_NONE) when empty. */
+const slotIconIndex = (champion: Champion, slot: number) => {
+  const item = champion.slots[slot]
+  return item ? iconIndex(item) : -1
+}
+
+/**
+ * F0299's choice of the statistic (or MANA) an object changes in a slot,
+ * and by how much; null for none. A cursed weapon or armour anywhere on
+ * the body, in the hands or the quiver costs 3 Luck; a Rabbit's Foot
+ * anywhere on the champion gives 10; the rest only counts in its own slot.
+ */
+function objectModifier(item: Item, slot: number, icon: number): { statistic: number; modifier: number } | null {
+  if ((item.thingType === ThingType.Weapon || item.thingType === ThingType.Armour) && slot <= Slot.QuiverLine1_1 && item.cursed) {
+    return { statistic: Statistic.Luck, modifier: -3 }
+  }
+  if (icon === ICON_RABBITS_FOOT && slot < SLOT_COUNT) return { statistic: Statistic.Luck, modifier: 10 }
+  switch (slot) {
+    case Slot.ActionHand: {
+      if (icon === ICON_MACE_OF_ORDER) return { statistic: Statistic.Strength, modifier: 5 }
+      let modifier = 0
+      if (icon >= ICON_STAFF_OF_CLAWS_EMPTY && icon <= ICON_STAFF_OF_CLAWS_FULL) modifier = 4
+      else if (icon >= ICON_STAFF && icon <= ICON_SCEPTRE_OF_LYF) modifier = STAFF_MANA_MODIFIERS[icon - ICON_STAFF]
+      else if (icon === ICON_DELTA_SIDE_SPLITTER) modifier = 1
+      else if (icon === ICON_THE_INQUISITOR_DRAGON_FANG) modifier = 2
+      else if (icon === ICON_VORPAL_BLADE) modifier = 4
+      return modifier ? { statistic: MANA, modifier } : null
+    }
+    case Slot.Legs:
+      return icon === ICON_POWERTOWERS ? { statistic: Statistic.Strength, modifier: 10 } : null
+    case Slot.Head:
+      if (icon === ICON_CROWN_OF_NERRA) return { statistic: Statistic.Wisdom, modifier: 10 }
+      return icon === ICON_DEXHELM ? { statistic: Statistic.Dexterity, modifier: 10 } : null
+    case Slot.Torso:
+      if (icon === ICON_FLAMEBAIN) return { statistic: Statistic.AntiFire, modifier: 12 }
+      return icon === ICON_CLOAK_OF_NIGHT ? { statistic: Statistic.Dexterity, modifier: 8 } : null
+    case Slot.Neck:
+      if (icon === ICON_JEWEL_SYMAL_UNEQUIPPED || icon === ICON_JEWEL_SYMAL_UNEQUIPPED + 1) return { statistic: Statistic.AntiMagic, modifier: 15 }
+      if (icon === ICON_CLOAK_OF_NIGHT) return { statistic: Statistic.Dexterity, modifier: 8 }
+      return icon === ICON_MOONSTONE ? { statistic: MANA, modifier: 3 } : null
+    default:
+      return null
+  }
+}
+
+/**
+ * Port of F0299_CHAMPION_ApplyObjectModifiersToStatistics: add (factor 1)
+ * or take back (factor -1) what an object does to the champion in a slot.
+ * A statistic's maximum, current and minimum values all change. BUG0_38:
+ * they are bytes and nothing bounds them, so with 11 or more cursed
+ * objects the minimum Luck (30) wraps around to a large value.
+ */
+export function applyObjectModifiers(champion: Champion, slot: number, icon: number, factor: 1 | -1, item: Item): void {
+  const found = objectModifier(item, slot, icon)
+  if (!found) return
+  const modifier = found.modifier * factor
+  if (found.statistic === MANA) {
+    champion.maximumMana += modifier
+    return
+  }
+  const value = champion.statistics[found.statistic]
+  value.maximum = (value.maximum + modifier) & 0xff
+  value.current = (value.current + modifier) & 0xff
+  value.minimum = (value.minimum + modifier) & 0xff
 }
 
 /** DEFS.H C00_SLOT_READY_HAND .. C29_SLOT_BACKPACK_LINE1_9. */
@@ -199,7 +318,8 @@ const ILLUMULET_LIGHT_AMOUNT = LIGHT_POWER_TO_LIGHT_AMOUNT[2]
  * with what F0300 / F0301 do to the objects: a torch goes out when it
  * leaves a hand and is lit when put in one; a scroll unrolls in the action
  * hand and rolls up when it leaves it, and an open chest leaving the action
- * hand is closed; an Illumulet or Jewel Symal
+ * hand is closed; the object's modifiers (F0299) are added to the
+ * champion's statistics or taken back; an Illumulet or Jewel Symal
  * gets charge 1 while worn at the neck (its "equipped" icon), 0 when taken
  * off. Returns the change in the party's magical light amount (an
  * Illumulet put on or taken off), for the caller to add to
@@ -211,6 +331,9 @@ export function equip(champion: Champion, slot: number, item: Item | null, weigh
   if (slot === Slot.ActionHand && previous && previous === getOpenChest()) closeChest()
   champion.load += weight(item) - weight(previous)
   champion.slots[slot] = item
+  // F0300 / F0301 take the icon before changing the object (charges, lit, closed).
+  if (previous) applyObjectModifiers(champion, slot, iconIndex(previous), -1, previous)
+  if (item) applyObjectModifiers(champion, slot, iconIndex(item), 1, item)
   if (slot <= Slot.ActionHand) {
     if (previous && isTorch(previous)) previous.lit = false
     if (item && isTorch(item)) item.lit = true
