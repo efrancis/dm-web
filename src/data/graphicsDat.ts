@@ -73,21 +73,23 @@ export class GraphicsDat {
  *   1x01 cccc N [N2]     N + 1 literal pixels, two per byte (high nibble
  *                        first); if the count is odd the first pixel is c
  *   1x10 cccc [N [N2]]   skip pixels, leaving them as they were in the
- *                        destination (filled with `skipColor` here):
+ *                        destination (`into`, if given; else they are
+ *                        filled with `skipColor`):
  *                        s = (x << 4) | cccc; s < 0x1D skips s + 1, 0x1D
  *                        skips N + 1, 0x1E 0x100 + N + 1, 0x1F
  *                        (N << 8 | N2) + 1
  *
  * Bit 6 (x) set means the count is 16 bits (N, N2) rather than 8.
  */
-export function expandGraphic(g: Uint8Array, skipColor = 0): IndexedBitmap {
+export function expandGraphic(g: Uint8Array, skipColor = 0, into?: Uint8Array): IndexedBitmap {
   let i = 0
   while (g[i] === 0xff && g[i + 1] === 0x81) i += 2
   const width = (g[i] << 8) | g[i + 1]
   const height = (g[i + 2] << 8) | g[i + 3]
   const stride = width
   const total = stride * height
-  const out = new Uint8Array(total)
+  if (into && into.length !== total) throw new Error(`Bitmap of ${total} pixels expanded into ${into.length}`)
+  const out = into ?? new Uint8Array(total)
   let p = 0
   i += 4
   const put = (c: number) => {
@@ -112,7 +114,8 @@ export function expandGraphic(g: Uint8Array, skipColor = 0): IndexedBitmap {
         skip = (g[i] << 8) | g[i + 1]
         i += 2
       }
-      for (skip++; skip > 0; skip--) put(skipColor)
+      if (into) p += skip + 1
+      else for (skip++; skip > 0; skip--) put(skipColor)
       continue
     }
     let count = g[i++]

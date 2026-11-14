@@ -57,6 +57,7 @@ import { readSavedGame } from './save/storage.ts'
 import { Dialog } from './ui/dialog.ts'
 import { SaveMenu } from './ui/saveMenu.ts'
 import { Entrance } from './ui/entrance.ts'
+import { Intro } from './ui/intro.ts'
 import { importSavedGame } from './save/files.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
@@ -67,7 +68,11 @@ const hud = document.querySelector<HTMLDivElement>('#debug-hud')!
  * creatures and objects); the champions come from the file's mirrors either way.
  */
 // The dungeon and the graphics are Amiga 3.6 (public/a36m/, tools/export-a36m.ts).
-const [loaded, a36m] = await Promise.all([loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`), A36MData.load(`${import.meta.env.BASE_URL}a36m/`)])
+const [loaded, a36m, introFiles] = await Promise.all([
+  loadDungeon(`${import.meta.env.BASE_URL}a36m/Dungeon.DAT`),
+  A36MData.load(`${import.meta.env.BASE_URL}a36m/`),
+  Intro.loadFiles(`${import.meta.env.BASE_URL}a36m/`),
+])
 if (!a36m) throw new Error("Can't load public/a36m/Graphics.DAT (run npm run export-a36m)")
 const viewport = new ViewportA36M(a36m)
 /** G0348_Bitmap_Screen and G0296_puc_Bitmap_Viewport (shared with the dungeon view renderer). */
@@ -411,13 +416,17 @@ async function resume(): Promise<void> {
 }
 
 const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()))
-// The page starts at the entrance, as the game does; or straight in the saved game after a restart
-// or an import; ?mock and ?noentrance (automated checks) skip it.
+// Its key listener goes before the game's, which it holds back while it plays.
+const intro = introFiles && new Intro(a36m, introFiles, input, (samples, period, volume) => soundOutput.startSamples(0, samples, period, volume))
+// The page starts as the game does, with the FTL logo and the title, then the entrance; or straight
+// in the saved game after a restart or an import; ?mock and ?noentrance (automated checks) skip both.
 if (sessionStorage.getItem(RESUME_KEY)) {
   sessionStorage.removeItem(RESUME_KEY)
   void resume()
 } else if (useMockDungeon || params.has('noentrance')) {
   void startGame(false)
+} else if (intro) {
+  intro.play(() => entrance.show())
 } else {
   entrance.show()
 }
@@ -597,6 +606,12 @@ window.addEventListener('keydown', (e) => {
 startLoop((dtMs) => {
   const now = performance.now()
   const ctx = display.ctx
+  if (intro?.isShown) {
+    intro.frame(dtMs)
+    intro.draw(ctx)
+    display.present()
+    return
+  }
   if (entrance.isShown) {
     entrance.frame(dtMs)
     entrance.draw(ctx)

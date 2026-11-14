@@ -67,7 +67,23 @@ export class WebAudioOutput implements SoundOutput {
 
   start(voice: number, sound: number, volume: SoundVolume): void {
     const buffer = this.buffers[sound]
-    if (!buffer) return
+    if (buffer) this.play(voice, buffer, volume)
+  }
+
+  /**
+   * Play signed 8-bit `samples` at an Amiga channel `period` (no F0709
+   * conversion) on voice `voice`, if the browser lets audio play yet: a
+   * sound that can't start now is dropped, not delayed.
+   */
+  startSamples(voice: number, samples: Uint8Array, period: number, volume: SoundVolume): void {
+    if (this.context.state !== 'running' || !samples.length) return
+    const buffer = this.context.createBuffer(1, samples.length, PAL_CLOCK_HZ / period)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) data[i] = ((samples[i] << 24) >> 24) / 128
+    this.play(voice, buffer, volume)
+  }
+
+  private play(voice: number, buffer: AudioBuffer, volume: SoundVolume): void {
     const v = this.voices[voice]
     if (v.source) {
       v.source.onended = null
