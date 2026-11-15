@@ -16,27 +16,23 @@
  *                     pixel per bit, 128 glyphs of 8 x 6 (5 x 6 used, from
  *                     pixel 3)
  *   palettes.json     every palette as #rrggbb (Amiga 4-bit channels x 17)
- *   graphics.json     per graphic: kind, size, palette, transparent colour,
- *                     language, creature replacement colours
+ *   graphics.json     per graphic: kind, size in the game, palette,
+ *                     transparent colour, language, creature replacement
+ *                     colours (src/data/graphicsManifest.ts)
  *
  * Graphics.DAT has no names; graphic numbers are the A36M ones (DEFS.H).
  * Derived art (D2/D3 shrinks, mirrored walls) is made at runtime and not
  * exported.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GraphicsDat } from '../src/data/graphicsDat.ts'
+import type { GraphicEntry as Entry, PaletteName } from '../src/data/graphicsManifest.ts'
 import { CREATURE_ASPECTS, INTERFACE_PALETTE, POINTER_PALETTE } from '../src/data/tables.ts'
 import { DUNGEON_VIEW_PALETTES, REPLACEMENT_COLOR_SETS } from '../src/render/a36m/viewport.ts'
 import { type Rgb, encodePng } from './png.ts'
-
-const dataDir = process.argv[2] ?? fileURLToPath(new URL('../../data-a36m/', import.meta.url))
-const outDir = process.argv[3] ?? join(dataDir, 'png')
-mkdirSync(join(outDir, 'graphics'), { recursive: true })
-
-const dat = new GraphicsDat(new Uint8Array(readFileSync(join(dataDir, 'Graphics.DAT'))))
 
 /** A36M DATA.C: G0020 (entrance screen and its doors), G0019 (credits). */
 const ENTRANCE_PALETTE = [0x000, 0x666, 0x888, 0x840, 0xca8, 0x0c0, 0x080, 0x0a0, 0x864, 0xf00, 0xa86, 0x642, 0x444, 0xaaa, 0x620, 0xfff]
@@ -86,24 +82,6 @@ const creatureAspectOf = new Map<number, number>()
   })
 }
 
-type PaletteName = 'interface' | 'dungeonView' | 'entrance' | 'credits'
-interface Entry {
-  graphic: number
-  kind: string
-  width: number
-  height: number
-  /** The palettes.json palette the graphic is shown with ('dungeonView': the 6 light levels, PLTE has level 0). */
-  palette: PaletteName
-  /** The colour the game always draws as transparent (written to tRNS). */
-  transparent?: number
-  /** 'fr' / 'de' variant of the English graphic `variantOf`. */
-  language?: string
-  variantOf?: number
-  creatureAspect?: number
-  /** Replacement colour sets (palettes.json) for colours 9 and 10 in this creature's dungeon view palettes. */
-  replacementColorSets?: { 9: number; 10: number }
-}
-
 /** What the game uses graphic `g` for, and how it draws it. */
 function describe(g: number): Omit<Entry, 'graphic' | 'width' | 'height'> {
   const variantOf = LANGUAGE_VARIANTS[g]
@@ -149,41 +127,64 @@ const fixedPalettes: Record<Exclude<PaletteName, 'dungeonView'>, readonly number
   interface: INTERFACE_PALETTE, entrance: ENTRANCE_PALETTE, credits: CREDITS_PALETTE,
 }
 
-const entries: Entry[] = []
-for (let g = 0; g < dat.count; g++) {
-  const { width, height } = dat.size(g)
-  if (!width || !height || g >= G.FIRST_SOUND && !(g in LANGUAGE_VARIANTS)) continue // sounds, texts, layout, font, zero-sized
-  const bmp = dat.bitmap(g)
-  const entry: Entry = { graphic: g, ...describe(g), width: bmp.width, height: bmp.height }
-  const palette = entry.palette === 'dungeonView'
-    ? dungeonPalettes(entry.replacementColorSets)[0]
-    : fixedPalettes[entry.palette]
-  writeFileSync(join(outDir, 'graphics', `${String(g).padStart(3, '0')}.png`), encodePng(bmp, palette.map(toRgb), entry.transparent === undefined ? [] : [entry.transparent]))
-  entries.push(Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== undefined)) as unknown as Entry)
+/** Whether the PNG at `path` is wider than `width` (IHDR width): a higher-resolution replacement. */
+function isLarger(path: string, width: number): boolean {
+  return existsSync(path) && readFileSync(path).readUInt32BE(16) > width
 }
 
-// The font: 6 rows of 128 bytes, bit 7 leftmost; colour 1 = ink, 0 transparent.
-const font = dat.raw(G.FONT)
-const fontPixels = new Uint8Array(128 * 8 * 6)
-for (let i = 0; i < fontPixels.length; i++) fontPixels[i] = (font[i >> 3] >> (7 - (i & 7))) & 1
-writeFileSync(join(outDir, 'font.png'), encodePng({ width: 1024, height: 6, pixels: fontPixels }, [[0, 0, 0], [255, 255, 255]], [0]))
+/**
+ * Write graphics/, font.png, palettes.json and graphics.json for `dat` to
+ * `outDir`. With `keepLarger`, a graphic's PNG that is already larger than
+ * the original (a higher-resolution replacement) is left as it is.
+ */
+export function exportPngs(dat: GraphicsDat, outDir: string, keepLarger = false): void {
+  mkdirSync(join(outDir, 'graphics'), { recursive: true })
+  const kept: number[] = []
+  const entries: Entry[] = []
+  for (let g = 0; g < dat.count; g++) {
+    const { width, height } = dat.size(g)
+    if (!width || !height || g >= G.FIRST_SOUND && !(g in LANGUAGE_VARIANTS)) continue // sounds, texts, layout, font, zero-sized
+    const bmp = dat.bitmap(g)
+    const entry: Entry = { graphic: g, ...describe(g), width: bmp.width, height: bmp.height }
+    const palette = entry.palette === 'dungeonView'
+      ? dungeonPalettes(entry.replacementColorSets)[0]
+      : fixedPalettes[entry.palette]
+    const file = join(outDir, 'graphics', `${String(g).padStart(3, '0')}.png`)
+    if (keepLarger && isLarger(file, bmp.width)) kept.push(g)
+    else writeFileSync(file, encodePng(bmp, palette.map(toRgb), entry.transparent === undefined ? [] : [entry.transparent]))
+    entries.push(Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== undefined)) as unknown as Entry)
+  }
 
-const palettes = {
-  note: 'Colours as #rrggbb from Amiga 12-bit $0RGB (channel x 17). Index = the pixel value in the PNGs.',
-  interface: INTERFACE_PALETTE.map(hex),
-  pointer: POINTER_PALETTE.map(hex),
-  entrance: ENTRANCE_PALETTE.map(hex),
-  credits: CREDITS_PALETTE.map(hex),
-  dungeonViewNote: 'G0021: light levels 0 (full light) to 5 (darkest), with colours 9 and 10 set to replacement sets 8 and 12. On a map, each creature type allowed there may replace 9 and/or 10 with its own sets (graphics.json replacementColorSets), for every graphic of the view.',
-  dungeonView: dungeonPalettes().map((p) => p.map(hex)),
-  lightAmountByLevel: [99, 75, 50, 25, 1, 0],
-  replacementColorSetsNote: 'G0220: colour per light level 0-5.',
-  replacementColorSets: REPLACEMENT_COLOR_SETS.map((s) => s.rgb.map(hex)),
+  // The font: 6 rows of 128 bytes, bit 7 leftmost; colour 1 = ink, 0 transparent.
+  const font = dat.raw(G.FONT)
+  const fontPixels = new Uint8Array(128 * 8 * 6)
+  for (let i = 0; i < fontPixels.length; i++) fontPixels[i] = (font[i >> 3] >> (7 - (i & 7))) & 1
+  if (keepLarger && isLarger(join(outDir, 'font.png'), 1024)) kept.push(G.FONT)
+  else writeFileSync(join(outDir, 'font.png'), encodePng({ width: 1024, height: 6, pixels: fontPixels }, [[0, 0, 0], [255, 255, 255]], [0]))
+
+  const palettes = {
+    note: 'Colours as #rrggbb from Amiga 12-bit $0RGB (channel x 17). Index = the pixel value in the PNGs.',
+    interface: INTERFACE_PALETTE.map(hex),
+    pointer: POINTER_PALETTE.map(hex),
+    entrance: ENTRANCE_PALETTE.map(hex),
+    credits: CREDITS_PALETTE.map(hex),
+    dungeonViewNote: 'G0021: light levels 0 (full light) to 5 (darkest), with colours 9 and 10 set to replacement sets 8 and 12. On a map, each creature type allowed there may replace 9 and/or 10 with its own sets (graphics.json replacementColorSets), for every graphic of the view.',
+    dungeonView: dungeonPalettes().map((p) => p.map(hex)),
+    lightAmountByLevel: [99, 75, 50, 25, 1, 0],
+    replacementColorSetsNote: 'G0220: colour per light level 0-5.',
+    replacementColorSets: REPLACEMENT_COLOR_SETS.map((s) => s.rgb.map(hex)),
+  }
+  writeFileSync(join(outDir, 'palettes.json'), JSON.stringify(palettes, null, 1).replace(/\[\s+("#[^\]]+?)\s+\]/g, (_, colors: string) => `[${colors.replace(/\s+/g, ' ')}]`) + '\n')
+  writeFileSync(join(outDir, 'graphics.json'), JSON.stringify(entries).replace(/\},\{/g, '},\n{') + '\n')
+
+  const kinds = new Map<string, number>()
+  for (const e of entries) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1)
+  console.log(`${entries.length} graphics written: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(', ')}`)
+  console.log(`Output in ${outDir}`)
+  if (kept.length) console.log(`Kept ${kept.length} higher-resolution PNGs: ${kept.join(', ')}`)
 }
-writeFileSync(join(outDir, 'palettes.json'), JSON.stringify(palettes, null, 1).replace(/\[\s+("#[^\]]+?)\s+\]/g, (_, colors: string) => `[${colors.replace(/\s+/g, ' ')}]`) + '\n')
-writeFileSync(join(outDir, 'graphics.json'), JSON.stringify(entries).replace(/\},\{/g, '},\n{') + '\n')
 
-const kinds = new Map<string, number>()
-for (const e of entries) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1)
-console.log(`${entries.length} graphics written: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(', ')}`)
-console.log(`Output in ${outDir}`)
+if (import.meta.main) {
+  const dataDir = process.argv[2] ?? fileURLToPath(new URL('../../data-a36m/', import.meta.url))
+  exportPngs(new GraphicsDat(new Uint8Array(readFileSync(join(dataDir, 'Graphics.DAT')))), process.argv[3] ?? join(dataDir, 'png'))
+}

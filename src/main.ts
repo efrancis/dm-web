@@ -73,7 +73,6 @@ const [loaded, a36m, introFiles] = await Promise.all([
   A36MData.load(`${import.meta.env.BASE_URL}a36m/`),
   Intro.loadFiles(`${import.meta.env.BASE_URL}a36m/`),
 ])
-if (!a36m) throw new Error("Can't load public/a36m/Graphics.DAT (run npm run export-a36m)")
 const viewport = new ViewportA36M(a36m)
 /** G0348_Bitmap_Screen and G0296_puc_Bitmap_Viewport (shared with the dungeon view renderer). */
 const screen = a36m.surface(SCREEN_WIDTH, SCREEN_HEIGHT)
@@ -153,7 +152,7 @@ registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
 initSound(party, engine)
 // Browsers keep audio suspended until a user gesture.
-const soundOutput = new WebAudioOutput(a36m.dat)
+const soundOutput = new WebAudioOutput(a36m.sounds)
 setSoundOutput(soundOutput)
 for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => soundOutput.resume())
 registerChampionActionEvents(engine, party)

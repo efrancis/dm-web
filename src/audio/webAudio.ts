@@ -1,5 +1,3 @@
-import { SOUNDS } from '../data/tables.ts'
-import type { GraphicsDat } from '../data/graphicsDat.ts'
 import type { SoundOutput, SoundVolume } from './sound.ts'
 
 /**
@@ -11,8 +9,6 @@ import type { SoundOutput, SoundVolume } from './sound.ts'
 
 /** PAL Amiga colour clock: a channel plays one sample every `period` ticks of it. */
 const PAL_CLOCK_HZ = 3546895
-/** F0709: ioa_Period = 72800 / SOUND_DATA.Period. */
-const PERIOD_DIVIDEND = 72800
 /** Amiga channel volumes go up to 64. */
 const MAXIMUM_VOLUME = 64
 /** Two channels share each side. */
@@ -30,20 +26,14 @@ export class WebAudioOutput implements SoundOutput {
   private readonly voices: Voice[]
 
   /**
-   * Decode every sound of SOUNDS from Graphics.DAT: a big-endian word
-   * sample count, then signed 8-bit samples (F0709 skips the word).
+   * Decode the sounds (WAV files by sound index, tools/export-a36m.ts). Until
+   * one is decoded, starting it plays nothing.
    */
-  constructor(dat: GraphicsDat, context = new AudioContext()) {
+  constructor(sounds: readonly (ArrayBuffer | null)[], context = new AudioContext()) {
     this.context = context
-    this.buffers = SOUNDS.map(({ graphicIndex, period }) => {
-      const raw = dat.raw(graphicIndex)
-      const count = raw.length - 2
-      if (count <= 0) return null
-      const rate = PAL_CLOCK_HZ / Math.floor(PERIOD_DIVIDEND / period)
-      const buffer = context.createBuffer(1, count, rate)
-      const samples = buffer.getChannelData(0)
-      for (let i = 0; i < count; i++) samples[i] = ((raw[i + 2] << 24) >> 24) / 128
-      return buffer
+    this.buffers = sounds.map(() => null)
+    sounds.forEach((wav, index) => {
+      if (wav) void context.decodeAudioData(wav).then((buffer) => (this.buffers[index] = buffer), () => console.warn(`Sound ${index} can't be decoded`))
     })
     const merger = context.createChannelMerger(2)
     merger.connect(context.destination)
