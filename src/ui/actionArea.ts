@@ -66,8 +66,12 @@ export class ActionArea {
   private readonly targets: MeleeTargets
   private readonly projectiles: Projectiles
   private readonly experience: ExperienceContext
-  /** G0513_i_ActionDamage: shown in place of the icons until the champion's action is ready again. */
-  private damage: { value: number | 'cantReach' | 'needAmmo'; championIndex: number; untilTick: number } | null = null
+  /**
+   * G0513_i_ActionDamage: shown in place of the icons for one tick. F0390
+   * draws it at the end of the action's tick and, G0508 still being set,
+   * the icons again at the end of the next one.
+   */
+  private damage: { value: number | 'cantReach' | 'needAmmo'; untilTick: number } | null = null
   private readonly screen: Surface
   private readonly data: A36MData
   /** The icons recoloured by G0498, by icon index. */
@@ -113,14 +117,14 @@ export class ActionArea {
     return this.actingChampionIndex
   }
 
-  /** F0387_MENUS_DrawActionArea (or F0385's damage, until the champion can act again). */
+  /** F0387_MENUS_DrawActionArea (or F0385's damage, for one tick). */
   draw(now: number): void {
     this.screen.fillZone(Zone.ActionArea, COLOR_BLACK)
     if (this.actingChampionIndex !== NO_CHAMPION && !this.party.champions[this.actingChampionIndex].currentHealth) {
       this.clearActingChampion()
     }
     const damage = this.damage
-    if (damage && this.engine.gameTime >= damage.untilTick && !this.party.champions[damage.championIndex]?.actionDisabled) this.damage = null
+    if (damage && this.engine.gameTime >= damage.untilTick) this.damage = null
     if (this.actingChampionIndex === NO_CHAMPION && this.damage) this.drawDamage(this.damage.value)
     else if (this.actingChampionIndex === NO_CHAMPION) this.party.champions.forEach((champion, i) => this.drawActionIcon(champion, i))
     else this.drawMenu()
@@ -204,7 +208,7 @@ export class ActionArea {
       )
       if (result.performed) this.engine.stopWaitingForInput()
       if (result.damage !== null) {
-        this.damage = { value: result.damage, championIndex: this.actingChampionIndex, untilTick: this.engine.gameTime + 1 }
+        this.damage = { value: result.damage, untilTick: this.engine.gameTime + 2 }
       }
       this.clearActingChampion()
       return
@@ -227,10 +231,9 @@ export class ActionArea {
     this.actionList = []
   }
 
-  /** Two champions' status boxes were swapped (party/reorder.ts): no action menu stays open, and the damage shown follows its champion. */
-  championsSwapped(a: number, b: number): void {
+  /** Two champions' status boxes were swapped (party/reorder.ts): no action menu stays open. */
+  championsSwapped(): void {
     this.clearActingChampion()
-    if (this.damage) this.damage.championIndex = this.damage.championIndex === a ? b : this.damage.championIndex === b ? a : this.damage.championIndex
   }
 
   private flash(zone: number): void {

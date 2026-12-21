@@ -294,7 +294,7 @@ const actionTargets: MeleeTargets = {
 const actionArea = new ActionArea(input, screen, a36m, engine, dungeon, party, actionTargets, projectiles, experience)
 statusPanel.actingChampion = () => actionArea.actingChampion
 // Dragging a status box onto another swaps the two champions (not in 3.6).
-statusPanel.swapChampions = (a, b) => swapChampions({ party, dungeon, engine, projectiles, championsSwapped: (x, y) => actionArea.championsSwapped(x, y) }, a, b)
+statusPanel.swapChampions = (a, b) => swapChampions({ party, dungeon, engine, projectiles, championsSwapped: () => actionArea.championsSwapped() }, a, b)
 /** F0319: a dead champion's objects and bones fall onto the party's square. */
 const death: DeathContext = { party, engine, dungeon, mover, objects, actingChampion: () => actionArea.actingChampion, clearActingChampion: () => actionArea.clearActingChampion() }
 const movementEnabled = () => party.inventoryIndex === NO_CHAMPION

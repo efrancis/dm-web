@@ -20,8 +20,8 @@ export interface ReorderContext {
   readonly dungeon: Dungeon
   readonly engine: TickEngine
   readonly projectiles: Projectiles
-  /** The action area forgets its menu and remaps the champion whose damage it shows. */
-  readonly championsSwapped: (a: number, b: number) => void
+  /** The action area forgets its menu. */
+  readonly championsSwapped: () => void
 }
 
 /** Whether two status boxes may be swapped now: two different champions, nobody on trial in a mirror. */
@@ -77,5 +77,5 @@ export function swapChampions(ctx: ReorderContext, a: number, b: number): void {
   for (const champion of party.champions) champion.slots.forEach(fixBones)
   fixBones(party.leaderHandObject)
   for (const projectile of ctx.projectiles.projectiles) fixBones(projectile.item)
-  ctx.championsSwapped(a, b)
+  ctx.championsSwapped()
 }
