@@ -46,9 +46,9 @@ export class WebAudioOutput implements SoundOutput {
     })
   }
 
-  /** Browsers only let audio start after a user gesture: call this from one. */
-  resume(): void {
-    if (this.context.state === 'suspended') void this.context.resume()
+  /** Browsers only let audio start after a user gesture: call this from one. Resolves once sounds can play. */
+  resume(): Promise<void> {
+    return this.context.state === 'suspended' ? this.context.resume().catch(() => {}) : Promise.resolve()
   }
 
   isVoiceIdle(voice: number): boolean {

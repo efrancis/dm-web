@@ -58,6 +58,7 @@ import { Dialog } from './ui/dialog.ts'
 import { SaveMenu } from './ui/saveMenu.ts'
 import { Entrance } from './ui/entrance.ts'
 import { Intro } from './ui/intro.ts'
+import { showWelcome } from './ui/welcome.ts'
 import { importSavedGame } from './save/files.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
@@ -417,17 +418,18 @@ async function resume(): Promise<void> {
 const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()))
 // Its key listener goes before the game's, which it holds back while it plays.
 const intro = introFiles && new Intro(a36m, introFiles, input, (samples, period, volume) => soundOutput.startSamples(0, samples, period, volume))
-// The page starts as the game does, with the FTL logo and the title, then the entrance; or straight
-// in the saved game after a restart or an import; ?mock and ?noentrance (automated checks) skip both.
+// The page starts with dm-web's welcome page, then as the game does, with the FTL logo and the title,
+// then the entrance; or straight in the saved game after a restart or an import; ?mock and ?noentrance
+// (automated checks) skip them all. The welcome's button lets the swoosh be heard: sound waits for it.
 if (sessionStorage.getItem(RESUME_KEY)) {
   sessionStorage.removeItem(RESUME_KEY)
   void resume()
 } else if (useMockDungeon || params.has('noentrance')) {
   void startGame(false)
-} else if (intro) {
-  intro.play(() => entrance.show())
 } else {
-  entrance.show()
+  void showWelcome()
+    .then(() => soundOutput.resume())
+    .then(() => (intro ? intro.play(() => entrance.show()) : entrance.show()))
 }
 if (import.meta.env.DEV) Object.assign(window, { __dm: { party, engine, creatures, viewport, dungeon, loaded, mover, sensors, projectiles, soundOutput, saveContext, actionTargets, endgame } })
 
