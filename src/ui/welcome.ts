@@ -91,6 +91,13 @@ const HTML = `
     <li>Not done yet: the message area's scrolling animation.</li>
   </ul>
 
+  <h2>Source code and bugs</h2>
+  <p>
+    The source code is on GitHub: <a href="https://github.com/efrancis/dm-web" target="_blank" rel="noopener">github.com/efrancis/dm-web</a>.
+    Found something that doesn't work, or works differently from the Amiga game?
+    <a href="https://github.com/efrancis/dm-web/issues" target="_blank" rel="noopener">Report it there</a>.
+  </p>
+
   <div class="welcome-start">
     <button type="button">Start</button>
   </div>
@@ -138,6 +145,8 @@ export function openWelcome(): void {
   // The game's own key handlers don't see the keys meanwhile; Return (or Space on the button) starts.
   const onKey = (e: KeyboardEvent) => {
     e.stopImmediatePropagation()
+    // Return on a focused link opens it.
+    if (document.activeElement instanceof HTMLAnchorElement) return
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || (e.code === 'Space' && document.activeElement === button)) {
       e.preventDefault()
       if (!e.repeat) start()

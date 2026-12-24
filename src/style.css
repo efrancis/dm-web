@@ -90,6 +90,15 @@ body {
   font-weight: 600;
 }
 
+#welcome a {
+  color: var(--welcome-accent);
+}
+
+#welcome a:hover,
+#welcome a:focus-visible {
+  color: #fff;
+}
+
 #welcome dl {
   margin: 0;
 }

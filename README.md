@@ -5,7 +5,10 @@ for the Amiga. The code follows the original routines as reconstructed by Christ
 ReDMCSB project, and the dungeon, graphics and sounds are 3.6's own.
 Only the English version is implemented.
 
-The welcome page that opens the game explains how to play and what differs from the Amiga version.
+**Play it at [dm.ricky.lu](https://dm.ricky.lu)**, nothing to install. The welcome page that opens the game
+explains how to play and what differs from the Amiga version.
+
+Bugs, and differences from the Amiga game, can be reported in the [issues](https://github.com/efrancis/dm-web/issues).
 
 ## Running it
 
