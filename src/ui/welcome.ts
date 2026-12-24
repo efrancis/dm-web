@@ -66,7 +66,7 @@ const HTML = `
     <li>The icons at the top right <strong>save</strong> the game, <strong>sleep</strong> (click or press Return to wake up) and <strong>close</strong> the inventory.</li>
   </ul>
   <p>
-    Keys: move with the numeric keypad (7 / 9 turn, 8 / 5 forward / back, 4 / 6 sideways), the arrow keys
+    Keys: move with the numeric keypad (7 / 9 turn, 8 forward, 5 or 2 back, 4 / 6 sideways), the arrow keys
     (Shift + &larr; / &rarr; steps sideways) or Q W E / A S D. Esc closes the inventory, wakes the party, or else freezes the game. Keep the champions fed and watered, sleep
     to get health, stamina and mana back, and carry spare torches: they burn down.
   </p>
@@ -79,8 +79,8 @@ const HTML = `
     <li>Dragging a champion's status box onto another swaps the two champions.</li>
     <li>Clicking a fountain fills every champion's water, not only the leader's.</li>
     <li>Esc closes an open inventory (in the Hall of Champions, it cancels), and wakes a sleeping party; it freezes the game only from the dungeon view.</li>
-    <li>The Amiga moves with Del / &uarr; / Help (turn left, forward, turn right) and &larr; / &darr; / &rarr; (sideways and back).
-      Here the numeric keypad, the arrow keys (&larr; / &rarr; turn) and Q W E / A S D move instead.</li>
+    <li>On the Amiga, &larr; / &rarr; step sideways; here they turn, and Shift + &larr; / &rarr; steps sideways.
+      Q W E / A S D also move (the numeric keypad, &uarr; / &darr;, Del and Help work as on the Amiga).</li>
     <li>Texts show the exclamation mark, which is blank in 3.6's font.</li>
     <li>No language choice and no copy protection.</li>
     <li>There are no disks to load: short pauses stand in for the loading between the logo, the title and the game.

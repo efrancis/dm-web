@@ -462,9 +462,10 @@ function runCommand(command: Command): void {
   })
 }
 
-// Movement, DM keypad layout:  7 turn left  8 forward  9 turn right
-//                              4 strafe L   5 back     6 strafe R
-// Arrows also work: Up/Down move, Left/Right turn, Shift+Left/Right strafe.
+// Movement, as in 3.6 (G0459, with INPUT.C turning the numeric pad into those keys):
+//   numpad 7 / Del turn left    8 forward       9 / Help turn right
+//   numpad 4 strafe left        5 / 2 back      6 strafe right
+// Not in 3.6: Left/Right arrows turn (3.6 strafes), Shift+Left/Right strafe;
 // QWEASD (by key position): Q/E turn, W/S move, A/D strafe.
 // Mouse: click the arrow panel at the bottom right.
 const KEY_COMMANDS: Record<string, Command> = {
@@ -473,7 +474,10 @@ const KEY_COMMANDS: Record<string, Command> = {
   Numpad9: Command.TurnRight,
   Numpad4: Command.MoveLeft,
   Numpad5: Command.MoveBackward,
+  Numpad2: Command.MoveBackward,
   Numpad6: Command.MoveRight,
+  Delete: Command.TurnLeft,
+  Help: Command.TurnRight,
   ArrowUp: Command.MoveForward,
   ArrowDown: Command.MoveBackward,
   KeyQ: Command.TurnLeft,
