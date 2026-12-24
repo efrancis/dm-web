@@ -325,6 +325,12 @@ const viewportClicks = new ViewportClicks(
   },
   movementEnabled,
 )
+// G0448's last entry, C083_COMMAND_TOGGLE_INVENTORY_LEADER: the right button anywhere else opens the leader's inventory.
+{
+  const z = screen.zone(ZONE_SCREEN)!
+  const box = { x1: z.x, x2: z.x + z.width - 1, y1: z.y, y2: z.y + z.height - 1 }
+  input.addRegion({ box, buttons: MouseButton.Right, enabled: () => gameStarted && movementEnabled() && party.leaderIndex !== NO_CHAMPION, onPress: () => toggleInventory(party, party.leaderIndex) })
+}
 
 let showDebug = false
 /** F10: Amiga 3.6 layout zones (null until public/a36m/ loads, or if it was never exported). */

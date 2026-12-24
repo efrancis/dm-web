@@ -32,7 +32,7 @@ const HTML = `
     <dd>
       One per champion: name, hands, and bars for health, stamina and mana. Click a name to make that
       champion the <strong>leader</strong>, the one whose hand picks up, drops and throws. Click the bars, right-click
-      the box or press F1&ndash;F4 to open the champion's inventory.
+      the box or press F1&ndash;F4 to open the champion's inventory; right-click anywhere else for the leader's.
     </dd>
     <dt>Formation (top right)</dt>
     <dd>Where each champion stands. Click an icon, then another spot, to move them. Only the two in front can hit with hand weapons.</dd>
