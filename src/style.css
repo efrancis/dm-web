@@ -138,3 +138,59 @@ body {
   color: #000;
   outline: none;
 }
+
+/* Start clicked before the game has loaded: a box in the middle of the black screen until it has. */
+#welcome.loading {
+  display: grid;
+  place-items: center;
+}
+
+.welcome-loading {
+  width: min(320px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 2px solid var(--welcome-accent);
+  border-radius: 2px;
+  text-align: center;
+}
+
+.welcome-loading p {
+  margin: 0 0 14px;
+  color: #fff;
+  font: 600 18px/1.2 Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.04em;
+}
+
+.welcome-loading-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  background: var(--welcome-rule);
+}
+
+.welcome-loading-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--welcome-accent);
+  animation: welcome-loading 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes welcome-loading {
+  to {
+    transform: translateX(233%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-loading-bar::after {
+    width: 100%;
+    animation: none;
+  }
+}
+
+.welcome-failed {
+  margin-top: 32px;
+  text-align: center;
+  color: #fff;
+}

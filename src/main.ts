@@ -1,4 +1,3 @@
-import './style.css'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from './core/constants.ts'
 import { startLoop } from './core/loop.ts'
 import { TickEngine } from './core/tickEngine.ts'
@@ -58,7 +57,8 @@ import { Dialog } from './ui/dialog.ts'
 import { SaveMenu } from './ui/saveMenu.ts'
 import { Entrance } from './ui/entrance.ts'
 import { Intro } from './ui/intro.ts'
-import { showWelcome } from './ui/welcome.ts'
+import { welcomeStarted } from './ui/welcome.ts'
+import { audioContext } from './audio/context.ts'
 import { importSavedGame } from './save/files.ts'
 
 const display = new Display(document.querySelector<HTMLCanvasElement>('#screen')!)
@@ -153,7 +153,7 @@ registerDoorEvents(engine, dungeon)
 registerLightEvents(engine, party)
 initSound(party, engine)
 // Browsers keep audio suspended until a user gesture.
-const soundOutput = new WebAudioOutput(a36m.sounds)
+const soundOutput = new WebAudioOutput(a36m.sounds, audioContext())
 setSoundOutput(soundOutput)
 for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => soundOutput.resume())
 registerChampionActionEvents(engine, party)
@@ -424,7 +424,7 @@ async function resume(): Promise<void> {
 const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()))
 // Its key listener goes before the game's, which it holds back while it plays.
 const intro = introFiles && new Intro(a36m, introFiles, input, (samples, period, volume) => soundOutput.startSamples(0, samples, period, volume))
-// The page starts with dm-web's welcome page, then as the game does, with the FTL logo and the title,
+// The page starts with dm-web's welcome page (boot.ts), then as the game does, with the FTL logo and the title,
 // then the entrance; or straight in the saved game after a restart or an import; ?mock and ?noentrance
 // (automated checks) skip them all. The welcome's button lets the swoosh be heard: sound waits for it.
 if (sessionStorage.getItem(RESUME_KEY)) {
@@ -433,7 +433,7 @@ if (sessionStorage.getItem(RESUME_KEY)) {
 } else if (useMockDungeon || params.has('noentrance')) {
   void startGame(false)
 } else {
-  void showWelcome()
+  void welcomeStarted()
     .then(() => soundOutput.resume())
     .then(() => (intro ? intro.play(() => entrance.show()) : entrance.show()))
 }

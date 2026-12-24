@@ -4,6 +4,7 @@
  * Its button is also the user gesture browsers want before playing sound,
  * so the FTL logo's swoosh is heard.
  */
+import { audioContext } from '../audio/context.ts'
 
 const HTML = `
 <div class="welcome-page">
@@ -96,29 +97,71 @@ const HTML = `
 </div>
 `
 
-/** Show the welcome page; resolves when its button is clicked (or Return pressed), from within that gesture. */
-export function showWelcome(): Promise<void> {
-  const page = document.createElement('div')
+const LOADING_HTML = `
+<div class="welcome-loading" role="status">
+  <p>Loading the game&hellip;</p>
+  <div class="welcome-loading-bar"></div>
+</div>
+`
+const FAILED_HTML = `<p class="welcome-failed" role="alert">The game could not be loaded. Reload the page to try again.</p>`
+
+/** The welcome page, from openWelcome() until the game starts. */
+let page: HTMLDivElement | null = null
+/** Start was clicked (or Return pressed). */
+let started = false
+/** main.ts has loaded and waits in welcomeStarted(). */
+let onStart: (() => void) | null = null
+
+/**
+ * Show the welcome page (boot.ts, before the game loads). Its button starts
+ * the game; clicked before the game has loaded, it shows a loading box
+ * until welcomeStarted() is called.
+ */
+export function openWelcome(): void {
+  page = document.createElement('div')
   page.id = 'welcome'
   page.innerHTML = HTML
   document.body.append(page)
   const button = page.querySelector('button')!
   button.focus({ preventScroll: true })
+  const start = () => {
+    window.removeEventListener('keydown', onKey, true)
+    started = true
+    // From within the click: browsers let audio start only from a user gesture.
+    void audioContext().resume().catch(() => {})
+    if (onStart) onStart()
+    else if (page) {
+      page.innerHTML = LOADING_HTML
+      page.classList.add('loading')
+    }
+  }
+  // The game's own key handlers don't see the keys meanwhile; Return (or Space on the button) starts.
+  const onKey = (e: KeyboardEvent) => {
+    e.stopImmediatePropagation()
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || (e.code === 'Space' && document.activeElement === button)) {
+      e.preventDefault()
+      if (!e.repeat) start()
+    }
+  }
+  window.addEventListener('keydown', onKey, true)
+  button.addEventListener('click', start)
+}
+
+/** Called by main.ts once the game has loaded: resolves (and removes the page) when Start has been clicked; at once if it already was. */
+export function welcomeStarted(): Promise<void> {
   return new Promise((resolve) => {
-    const close = () => {
-      window.removeEventListener('keydown', onKey, true)
-      page.remove()
+    onStart = () => {
+      page?.remove()
+      page = null
       resolve()
     }
-    // The game's own key handlers don't see the keys meanwhile; Return (or Space on the button) starts.
-    const onKey = (e: KeyboardEvent) => {
-      e.stopImmediatePropagation()
-      if (e.code === 'Enter' || e.code === 'NumpadEnter' || (e.code === 'Space' && document.activeElement === button)) {
-        e.preventDefault()
-        if (!e.repeat) close()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    button.addEventListener('click', close)
+    if (started || !page) onStart()
   })
+}
+
+/** The game failed to load: say so where the button or the loading box was. */
+export function welcomeLoadFailed(): void {
+  if (!page) return
+  const place = page.querySelector('.welcome-start, .welcome-loading')
+  if (place) place.outerHTML = FAILED_HTML
 }
