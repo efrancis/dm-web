@@ -77,7 +77,7 @@ const HTML = `
     <li>Ctrl-S / Cmd-S saves at once, without the menu.</li>
     <li>Dragging a champion's status box onto another swaps the two champions.</li>
     <li>Clicking a fountain fills every champion's water, not only the leader's.</li>
-    <li>Esc closes an open inventory and wakes a sleeping party; it freezes the game only from the dungeon view.</li>
+    <li>Esc closes an open inventory (in the Hall of Champions, it cancels), and wakes a sleeping party; it freezes the game only from the dungeon view.</li>
     <li>The Amiga moves with Del / &uarr; / Help (turn left, forward, turn right) and &larr; / &darr; / &rarr; (sideways and back).
       Here the numeric keypad, the arrow keys (&larr; / &rarr; turn) and Q W E / A S D move instead.</li>
     <li>Texts show the exclamation mark, which is blank in 3.6's font.</li>

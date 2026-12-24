@@ -30,7 +30,7 @@ import { swapChampions } from './party/reorder.ts'
 import type { ExperienceContext } from './party/experience.ts'
 import { AttackType, type DeathContext, registerHideDamageEvents, setShieldingParty, applyPendingDamage, damageAllChampions, isTimeEffectsTick, applyTimeEffects, isPartyDead, turnChampionsTowardAttackers } from './party/championTime.ts'
 import { createMockParty } from './party/mockParty.ts'
-import { RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, registerViAltarRebirthEvent } from './party/revive.ts'
+import { PanelCommand, RENAME_CHARACTERS, RenameKey, type ReviveContext, addCandidateChampionToParty, clickInResurrectReincarnatePanel, registerViAltarRebirthEvent } from './party/revive.ts'
 import { initSound, playPendingSounds, setSoundOutput } from './audio/sound.ts'
 import { WebAudioOutput } from './audio/webAudio.ts'
 import { ObjectPool } from './items/objectPool.ts'
@@ -554,15 +554,15 @@ window.addEventListener('keydown', (e) => {
     return
   }
   // C147_COMMAND_FREEZE_GAME: Esc, in 3.6 while playing or resting. Here (not in 3.6) Esc wakes a
-  // resting party and closes an open inventory (not a candidate's, which only its panel closes);
+  // resting party and closes an open inventory (a candidate's as the panel's Cancel does);
   // it freezes only from the dungeon view.
   if (e.code === 'Escape') {
     e.preventDefault()
     if (e.repeat || !gameStarted || isPartyDead(party)) return
     if (isPartyResting()) wakeUp()
-    else if (party.inventoryIndex !== NO_CHAMPION) {
-      if (party.candidateIndex === NO_CHAMPION) toggleInventory(party, party.inventoryIndex)
-    } else freezeGame()
+    else if (party.candidateIndex !== NO_CHAMPION) clickInResurrectReincarnatePanel(revive, PanelCommand.Cancel)
+    else if (party.inventoryIndex !== NO_CHAMPION) toggleInventory(party, party.inventoryIndex)
+    else freezeGame()
     return
   }
   if (isPartyResting()) {
