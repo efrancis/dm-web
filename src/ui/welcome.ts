@@ -40,7 +40,7 @@ const HTML = `
     <dd>
       Click an object on the floor to take it into the leader's hand (it becomes the pointer); click the floor to
       put it down, or the middle of the view to throw it. Click buttons, levers, switches and door buttons to work
-      them; click a keyhole with the key in hand; click a fountain to drink.
+      them; click a keyhole with the key in hand; click a fountain and the whole party drinks.
     </dd>
     <dt>Spells (right, top)</dt>
     <dd>
@@ -66,7 +66,7 @@ const HTML = `
   </ul>
   <p>
     Keys: move with the numeric keypad (7 / 9 turn, 8 / 5 forward / back, 4 / 6 sideways), the arrow keys
-    (Shift + &larr; / &rarr; steps sideways) or Q W E / A S D. Esc freezes the game. Keep the champions fed and watered, sleep
+    (Shift + &larr; / &rarr; steps sideways) or Q W E / A S D. Esc closes the inventory, wakes the party, or else freezes the game. Keep the champions fed and watered, sleep
     to get health, stamina and mana back, and carry spare torches: they burn down.
   </p>
 
@@ -76,6 +76,8 @@ const HTML = `
       <em>Format floppy</em> is replaced by <em>Export/Import</em>, to download a save as a file or load one.</li>
     <li>Ctrl-S / Cmd-S saves at once, without the menu.</li>
     <li>Dragging a champion's status box onto another swaps the two champions.</li>
+    <li>Clicking a fountain fills every champion's water, not only the leader's.</li>
+    <li>Esc closes an open inventory and wakes a sleeping party; it freezes the game only from the dungeon view.</li>
     <li>The Amiga moves with Del / &uarr; / Help (turn left, forward, turn right) and &larr; / &darr; / &rarr; (sideways and back).
       Here the numeric keypad, the arrow keys (&larr; / &rarr; turn) and Q W E / A S D move instead.</li>
     <li>Texts show the exclamation mark, which is blank in 3.6's font.</li>

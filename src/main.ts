@@ -553,10 +553,16 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
-  // C147_COMMAND_FREEZE_GAME: Esc, while playing or resting.
+  // C147_COMMAND_FREEZE_GAME: Esc, in 3.6 while playing or resting. Here (not in 3.6) Esc wakes a
+  // resting party and closes an open inventory (not a candidate's, which only its panel closes);
+  // it freezes only from the dungeon view.
   if (e.code === 'Escape') {
     e.preventDefault()
-    if (!e.repeat && gameStarted && !isPartyDead(party)) freezeGame()
+    if (e.repeat || !gameStarted || isPartyDead(party)) return
+    if (isPartyResting()) wakeUp()
+    else if (party.inventoryIndex !== NO_CHAMPION) {
+      if (party.candidateIndex === NO_CHAMPION) toggleInventory(party, party.inventoryIndex)
+    } else freezeGame()
     return
   }
   if (isPartyResting()) {

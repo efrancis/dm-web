@@ -63,7 +63,7 @@ export interface ViewportClickContext extends ThrowContext {
  *     a creature), or from the alcove ahead;
  *   - touches the wall ahead by clicking its ornament (F0372): its sensors
  *     react (F0275), e.g. a lever or button works a door; at a fountain the
- *     leader drinks their fill;
+ *     whole party drinks its fill (3.6: only the leader);
  *   - knocks on the wall ahead elsewhere in the middle of the view (F0664).
  *
  * With an object in hand, the leader throws it by clicking the middle rows
@@ -162,9 +162,9 @@ export class ViewportClicks {
       }
       if (type === Element.Wall && this.onFrontOrnament(x, y)) {
         const ornament = ctx.frontOrnament()
-        // An empty hand at a fountain fills the leader's water.
+        // An empty hand at a fountain fills every living champion's water (3.6 fills only the leader's).
         if (ornament !== null && FOUNTAIN_ORNAMENT_INDICES.includes(ornament)) {
-          party.champions[party.leaderIndex].water = FULL_WATER
+          for (const champion of party.champions) if (champion.currentHealth) champion.water = FULL_WATER
           requestPlaySound(Sound.Swallow, party.mapIndex, party.x, party.y, SoundMode.PlayImmediately)
         }
         if (ornament === null || !ALCOVE_ORNAMENT_INDICES.includes(ornament)) return this.touchFrontWall(ahead.x, ahead.y)
