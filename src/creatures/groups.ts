@@ -1144,6 +1144,8 @@ export class Creatures implements ProjectileTargets, MoveCreatures {
         })
         for (const event of shifted) {
           const index = event.eventType - (event.eventType < EventType.UpdateBehaviorGroup ? EventType.UpdateAspectCreature0 : EventType.UpdateBehaviorCreature0)
+          // The events of the creatures before the dead one stay as they are.
+          if (index < creatureIndex) continue
           this.engine.timeline.delete(event)
           if (index > creatureIndex) {
             this.engine.timeline.add({ ...event, eventType: (event.eventType - 1) as GroupEventType, payload: event.payload as GroupEventPayload })
