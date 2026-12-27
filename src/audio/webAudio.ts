@@ -13,6 +13,9 @@ const PAL_CLOCK_HZ = 3546895
 const MAXIMUM_VOLUME = 64
 /** Two channels share each side. */
 const CHANNEL_SHARE = 0.5
+/** How long resume() waits for the audio clock to move, checking this often. */
+const DEVICE_START_TIMEOUT_MS = 1000
+const DEVICE_START_POLL_MS = 10
 
 interface Voice {
   readonly left: GainNode
@@ -46,9 +49,21 @@ export class WebAudioOutput implements SoundOutput {
     })
   }
 
-  /** Browsers only let audio start after a user gesture: call this from one. Resolves once sounds can play. */
-  resume(): Promise<void> {
-    return this.context.state === 'suspended' ? this.context.resume().catch(() => {}) : Promise.resolve()
+  /**
+   * Browsers only let audio start after a user gesture: call this from one.
+   * Resolves once sounds can play: the context runs and its clock moves,
+   * which it only does once the output device takes samples. On the first
+   * page load the device can take a moment to start after resume() has
+   * resolved, which cut or delayed the first sound (the FTL swoosh).
+   */
+  async resume(): Promise<void> {
+    if (this.context.state === 'suspended') await this.context.resume().catch(() => {})
+    if (this.context.state !== 'running') return
+    const start = this.context.currentTime
+    const giveUp = performance.now() + DEVICE_START_TIMEOUT_MS
+    while (this.context.currentTime === start && performance.now() < giveUp) {
+      await new Promise((resolve) => setTimeout(resolve, DEVICE_START_POLL_MS))
+    }
   }
 
   isVoiceIdle(voice: number): boolean {
