@@ -13,14 +13,15 @@ import { MouseButton, type PointerInput } from './input.ts'
  * closed doors on graphic #4, with ENTER (or Return), RESUME and CREDITS.
  * The button chosen shows pressed with a click; ENTER then opens the doors
  * onto a little corridor (F0438, the doors rattling as they slide apart)
- * and the new game begins; RESUME loads the saved game. QUIT, which went
- * back to the Amiga's Workbench, has no use in a browser and is left out.
+ * and the new game begins; RESUME loads the saved game. QUIT went back to
+ * the Amiga's Workbench (C216_COMMAND_QUIT, F0666_endgame); here it goes
+ * back to the welcome page.
  */
 
 /** C002 / C003_GRAPHIC_ENTRANCE_LEFT / RIGHT_DOOR, C004_GRAPHIC_ENTRANCE, C005_GRAPHIC_CREDITS, C011_GRAPHIC_ENTRANCE_BUTTONS. */
 const Graphic = { LeftDoor: 2, RightDoor: 3, Entrance: 4, Credits: 5, Buttons: 11 } as const
-/** C407 / C409 / C411 buttons; C427 / C429 where the animated area is and its size; C430-C432 doors and view in it; C435 + choice the pressed button. */
-const Zone = { Enter: 407, Resume: 409, Credits: 411, AnimationArea: 427, AnimationAreaSize: 429, LeftDoor: 430, RightDoor: 431, View: 432, PressedButton: 435 } as const
+/** C407 / C409 / C411 / C434 buttons; C427 / C429 where the animated area is and its size; C430-C432 doors and view in it; C435 + choice the pressed button. */
+const Zone = { Enter: 407, Resume: 409, Credits: 411, Quit: 434, AnimationArea: 427, AnimationAreaSize: 429, LeftDoor: 430, RightDoor: 431, View: 432, PressedButton: 435 } as const
 /** G2347_ / G2348_: a pressed button image; G2349_: pixels the doors move per step. */
 const BUTTON_WIDTH = 14
 const BUTTON_HEIGHT = 13
@@ -55,7 +56,7 @@ export class Entrance {
   private readonly viewport: ViewportA36M
   private readonly onChoice: (choice: EntranceChoice) => void
 
-  constructor(data: A36MData, viewport: ViewportA36M, input: PointerInput, onChoice: (choice: EntranceChoice) => void) {
+  constructor(data: A36MData, viewport: ViewportA36M, input: PointerInput, onChoice: (choice: EntranceChoice) => void, quit: () => void) {
     this.data = data
     this.viewport = viewport
     this.onChoice = onChoice
@@ -70,6 +71,8 @@ export class Entrance {
     }
     button(Zone.Enter, () => this.press('enter'))
     button(Zone.Resume, () => this.press('resume'))
+    // C216_COMMAND_QUIT: no pressed button, no sound.
+    button(Zone.Quit, quit)
     button(Zone.Credits, () => this.enter('credits'))
     // F0442: any key or click leaves the credits.
     for (const type of ['keydown', 'pointerdown'] as const) {

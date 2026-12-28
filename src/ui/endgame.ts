@@ -17,7 +17,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../core/constants.ts'
  * 900 vertical blanks for a click (F1011_). Then the credits fade in; a
  * key or click there brings THE END and the two buttons back
  * (CHANGE7_37_IMPROVEMENT), or quits (F0666_endgame) when there is no game
- * to restart. Quitting goes back to the entrance.
+ * to restart. Quitting goes back to the welcome page.
  */
 
 /** C005_GRAPHIC_CREDITS, C006_GRAPHIC_THE_END. */
@@ -148,6 +148,11 @@ export class Endgame {
     void this.restart.restart().then((restarted) => {
       if (!restarted) this.enter({ kind: 'fade', from: PALETTE_RESTART, to: PALETTE_DARK_BLUE, image: 'theEnd' })
     })
+  }
+
+  /** F0444 hides the pointer (M522) but shows it (M523) while the restart buttons wait for a click. */
+  get showsPointer(): boolean {
+    return this.phase?.kind === 'restartChoice'
   }
 
   /** Whether the endgame has begun: the game takes no more input. */

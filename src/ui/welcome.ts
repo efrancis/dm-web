@@ -82,6 +82,7 @@ const HTML = `
     <li>On the Amiga, &larr; / &rarr; step sideways; here they turn, and Shift + &larr; / &rarr; steps sideways.
       Q W E / A S D also move (the numeric keypad, &uarr; / &darr;, Del and Help work as on the Amiga).</li>
     <li>Texts show the exclamation mark, which is blank in 3.6's font.</li>
+    <li>QUIT, on the entrance or after the party dies, comes back to this page.</li>
     <li>No language choice and no copy protection.</li>
     <li>There are no disks to load: short pauses stand in for the loading between the logo, the title and the game.
       This page and its button exist because browsers only play sound after a click.</li>

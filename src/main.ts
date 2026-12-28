@@ -217,7 +217,7 @@ if (useMockDungeon) {
 }
 
 const input = new PointerInput(display)
-// F0666_endgame quits the game; here the page goes back to the entrance.
+// F0666_endgame quits the game; here the page reloads, back to the welcome page.
 const endgame = new Endgame(a36m, party, input, () => location.reload(), {
   // G0524_B_RestartGameAllowed is cleared once the game is won.
   allowed: () => saveMenu.restartGameAllowed && !party.gameWon,
@@ -421,7 +421,7 @@ async function resume(): Promise<void> {
   }
 }
 
-const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()))
+const entrance = new Entrance(a36m, viewport, input, (choice) => void (choice === 'enter' ? startGame(false) : resume()), () => location.reload())
 // Its key listener goes before the game's, which it holds back while it plays.
 const intro = introFiles && new Intro(a36m, introFiles, input, (samples, period, volume) => soundOutput.startSamples(0, samples, period, volume))
 // The page starts with dm-web's welcome page (boot.ts), then as the game does, with the FTL logo and the title,
@@ -651,6 +651,7 @@ startLoop((dtMs) => {
   endgame.frame(dtMs)
   if (endgame.ownsScreen) {
     endgame.draw(ctx)
+    if (endgame.showsPointer) pointer.draw(ctx, input.position, party)
     display.present()
     return
   }
